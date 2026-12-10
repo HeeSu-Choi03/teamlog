@@ -214,3 +214,24 @@ class AuthApi(
         return org.springframework.http.ResponseEntity.noContent().header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, "", java.time.Duration.ZERO)).build()
     }
 }
+
+@RestController
+class SlackApiRoutes(
+    private val slack: kr.teamlog.ingest.SlackInstallService,
+    @Value("\${teamlog.web-url:/}") private val webUrl: String,
+) {
+    @PostMapping("/api/teams/{t}/slack/install") fun install(me: Me, @PathVariable t: Long) = mapOf("url" to slack.installUrl(t, me.userId))
+    @GetMapping("/api/teams/{t}/slack") fun workspace(me: Me, @PathVariable t: Long) = mapOf("workspace" to slack.workspace(t, me.userId))
+    @DeleteMapping("/api/teams/{t}/slack") fun uninstall(me: Me, @PathVariable t: Long) = slack.uninstall(t, me.userId)
+    @PostMapping("/api/teams/{t}/channels/SLACK/{channel}/sync") fun syncSlack(me: Me, @PathVariable t: Long, @PathVariable channel: String) = slack.syncSlack(t, me.userId, channel)
+    @PostMapping("/api/teams/{t}/channels/DISCORD/{channel}/sync") fun syncDiscord(me: Me, @PathVariable t: Long, @PathVariable channel: String) = slack.syncDiscord(t, me.userId, channel)
+
+    /** 슬랙 설치 화면에서 돌아옴(로그인 쿠키 없이도: state가 팀·사람을 안다). 끝나면 팀 설정 화면으로 */
+    @GetMapping("/api/slack/callback") fun back(@RequestParam(required = false) code: String?, @RequestParam state: String,
+                                                @RequestParam(required = false) error: String?): org.springframework.http.ResponseEntity<Void> {
+        val base = webUrl.trimEnd('/')
+        if (code == null || error != null) return org.springframework.http.ResponseEntity.status(302).location(java.net.URI.create("$base/?slack=cancel")).build()
+        val team = slack.finish(code!!, state)
+        return org.springframework.http.ResponseEntity.status(302).location(java.net.URI.create("$base/teams/$team/settings?slack=ok")).build()
+    }
+}
