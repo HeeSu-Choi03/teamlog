@@ -167,3 +167,4 @@ li+li>.row.note{border-top:1px solid var(--line)}
 .bell{position:relative}
 .bell .dot{position:absolute;top:11px;right:11px;box-shadow:0 0 0 2px var(--bg)}
 .row.note.new .meta{color:var(--ink-2)}
+@media (min-width:1024px){.app:has(.tabs)>.ended{width:100%;max-width:760px;margin:8px auto 0;border-radius:var(--r-lg)}}
