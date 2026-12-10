@@ -1,13 +1,14 @@
 "use client"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
-import { useParams, useRouter } from "next/navigation"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { api, day, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { useToast } from "@/components/useToast"
 
 type Channel = { kind: string; channel: string }
+const TITLE: Record<string, string> = { members: "멤버", reports: "들어온 신고", invite: "초대 링크", import: "대화 가져오기", me: "내 정보와 팀 데이터" }
 
 /** D1 팀 탭 + D2 멤버·승인 + D4 초대 링크 + D11 대화 가져오기 연결 + D7 삭제 예약 + P5 내 메시지 빼기 */
 export default function TeamTab() {
@@ -16,6 +17,7 @@ export default function TeamTab() {
   const team = useTeam()
   const { toast, view } = useToast()
   const org = team?.role === "ORGANIZER"
+  const sec = useSearchParams().get("s") // D1: 없으면 메뉴, 있으면 그 하위 화면
   const [members, setMembers] = useState<Member[]>([])
   const [pending, setPending] = useState<Member[]>([])
   const [names, setNames] = useState<Record<number, string>>({})
@@ -53,14 +55,31 @@ export default function TeamTab() {
 
   return (
     <main className="body">
-      <h1 className="mt">{team?.name}</h1>
-      <p className="sub">{team && day(team.endsOn)}까지 · {org ? "정리 담당" : "팀원"}</p>
+      {sec ? <>
+        <Link className="back" href={`/teams/${t}/team`}><Icon n="back" />팀 설정</Link>
+        <h1 style={{ marginBottom: "var(--s4)" }}>{TITLE[sec] ?? "팀 설정"}{sec === "members" && ` ${members.length}`}</h1>
+      </> : <>
+        <h1 className="mt">팀 설정</h1>
+        <p className="sub">{team?.name}, {team && day(team.endsOn)}까지. 나는 {org ? "정리 담당" : "팀원"}</p>
+      </>}
       {err && <p className="err" role="alert">{err}</p>}
 
       {deletionAt && <div className="warn mt"><div className="topic">삭제 예약됨</div><p style={{ marginTop: 4 }}>{new Date(deletionAt).toLocaleString("ko-KR")}에 팀의 모든 기록을 지워요</p>
         {org && <div className="acts"><button className="btn sm" onClick={() => act(() => api(`/teams/${t}/deletion`, { method: "DELETE" }), "삭제 예약을 취소했어요")}>예약 취소</button></div>}</div>}
 
-      {org && pending.length > 0 && <>
+      {!sec && <>
+        <div className="list mt">
+          <Link className="row go" href="?s=members"><span>멤버</span><span className="meta">{members.length}명{org && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
+          {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
+          {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
+          <Link className="row go" href="?s=import"><span>대화 가져오기</span><span className="meta">{[...new Set(channels.map(c => c.kind === "SLACK" ? "슬랙" : "디스코드"))].join(", ") || "카톡"}</span><Icon n="chev" /></Link>
+        </div>
+        <div className="list mt">
+          <Link className="row go" href="?s=me"><span>내 정보와 팀 데이터<span className="sub" style={{ display: "block", margin: 0 }}>내 메시지 빼기, 팀 나가기{org && ", 삭제 예약"}, 로그아웃</span></span><Icon n="chev" /></Link>
+        </div>
+      </>}
+
+      {sec === "members" && org && pending.length > 0 && <>
         <h2>승인을 기다리는 사람 {pending.length}</h2>
         <div className="list">
           {pending.map(p => (
@@ -77,8 +96,7 @@ export default function TeamTab() {
         </div>
       </>}
 
-      {org && reports.length > 0 && <>
-        <h2>들어온 신고 {reports.length}</h2>
+      {sec === "reports" && org && reports.length > 0 && <>
         <div className="list">
           {reports.map(r => (
             <div key={r.id} className="row">
@@ -93,7 +111,7 @@ export default function TeamTab() {
         </div>
       </>}
 
-      <h2>멤버 {members.length}</h2>
+      {sec === "members" && <>
       <div className="list">
         {members.map(m => (
           <div key={m.id} className="stat">
@@ -109,13 +127,14 @@ export default function TeamTab() {
         ))}
       </div>
 
-      {org && <>
-        <h2>초대 링크</h2>
+      </>}
+
+      {sec === "invite" && org && <>
         <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
           <button className="btn sm" onClick={() => navigator.clipboard.writeText(link).then(() => toast("링크를 복사했어요"))}><Icon n="copy" />복사</button></div>
       </>}
 
-      <h2>대화 가져오기 연결</h2>
+      {sec === "import" && <>
       <div className="list">
         <div className="stat"><span>슬랙{slack ? ` · ${slack}` : ""}</span>
           {org && (slack ? <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/slack`, { method: "DELETE" }), "슬랙 연결을 끊었어요")}>연결 끊기</button>
@@ -150,13 +169,16 @@ export default function TeamTab() {
         </div>
       </>}
 
-      <h2>내 정보</h2>
+      </>}
+
+      {sec === "me" && <>
       <div className="list">
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => confirm("지금까지 올린 대화에서 내 메시지를 지우고, 앞으로도 넣지 않을까요? 되돌릴 수 없어요") && act(() => api(`/teams/${t}/opt-out`, { method: "POST" }), "내 메시지를 뺐어요")}>내 메시지 빼기</button>
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => confirm("팀에서 나갈까요?") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); router.replace("/start") })}>팀 나가기</button>
         {org && !deletionAt && <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => confirm("7일 뒤 팀의 모든 기록을 지울까요? 그 전에는 취소할 수 있어요") && act(() => api(`/teams/${t}/deletion`, { method: "POST" }), "삭제를 예약했어요")}>팀 삭제 예약</button>}
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => api("/auth/logout", { method: "POST" }).finally(() => router.replace("/login"))}><Icon n="out" />로그아웃</button>
       </div>
+      </>}
       {view}
     </main>
   )
