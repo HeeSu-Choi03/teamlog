@@ -14,7 +14,7 @@ data class Plan(val plan: String, val used: Int, val freeLimit: Int, val price: 
 class PlanService(private val db: JdbcClient, private val members: MembershipService, @Value("\${teamlog.billing:false}") private val billing: Boolean) {
     companion object { const val FREE_UPLOADS = 3; const val PRICE = 4900 }
 
-    private fun used(teamId: Long) = db.sql("select count(*) from source where team_id = ?").param(teamId).query(Long::class.java).single().toInt()
+    private fun used(teamId: Long) = db.sql("select count(*) from source where team_id = ? and kind <> 'NOTE'").param(teamId).query(Long::class.java).single().toInt()
 
     fun plan(teamId: Long, userId: Long): Plan {
         members.requireApproved(teamId, userId)

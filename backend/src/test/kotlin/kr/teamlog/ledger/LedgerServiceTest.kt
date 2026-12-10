@@ -177,6 +177,24 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `메시지 하나로 기록하면 확인 필요, 확정된 결정이면 후보, 빼기한 사람 말은 거절`() {
+        val k1 = ingest.note(team, minjae, "서연", "발표는 18일 금요일로 하자")
+        ledger.apply(team, Extraction(listOf(Decision("최종 발표일", "18일(금)", evidence = listOf(k1)))), listOf(k1))
+        val d = ledger.decisions(team, minjae).single()
+        assertEquals("NEEDS_CHECK", d.status)
+        ledger.confirm(team, minjae, d.id, d.value)
+        val k2 = ingest.note(team, minjae, "서연", "교수님이 17일 목요일 3시로 당기셨대")
+        ledger.apply(team, Extraction(listOf(Decision("최종 발표일", "17일(목) 15시", evidence = listOf(k2)))), listOf(k2))
+        val after = ledger.decisions(team, minjae).single()
+        assertEquals("18일(금)", after.value); assertEquals("17일(목) 15시", after.proposed)
+        assertEquals("NOTE", ingest.sources(team, minjae)[0].kind)
+        // 빼기를 요청한 사람(민재)의 말은 기록할 수 없다
+        db.sql("update team_member set chat_name = '민재' where team_id = ? and user_id = ?").params(team, minjae).update()
+        ingest.optOut(team, minjae)
+        kotlin.test.assertFailsWith<IllegalStateException> { ingest.note(team, minjae, "민재", "회의는 화요일") }
+    }
+
+    @Test
     fun `빼기한 메시지만 근거인 결정과 할 일은 들어가지 않는다`() {
         db.sql("update message set excluded = true, body = null where team_id = ? and author_name = '도윤'").param(team).update()
         ledger.apply(team, Extraction(todos = listOf(Todo("표 넣기", "도윤", evidence = listOf(key.getValue("표 : 3쪽에 넣을게"))))))

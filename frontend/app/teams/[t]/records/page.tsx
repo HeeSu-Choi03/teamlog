@@ -1,11 +1,12 @@
 "use client"
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useParams } from "next/navigation"
 import { api, arrowKeys, day, isEnded, type IngestResult, type Plan } from "@/lib/api"
 import { useTeam } from "@/components/team"
 
 type Source = { id: number; kind: string; uploader: string | null; coveredUntil: string | null; uploadedAt: string; messages: number }
-const KIND: Record<string, string> = { KAKAO_FILE: "카톡 파일", PASTE: "붙여넣기", MEETING: "회의 기록", SLACK: "슬랙", DISCORD: "디스코드" }
+const KIND: Record<string, string> = { KAKAO_FILE: "카톡 파일", PASTE: "붙여넣기", MEETING: "회의 기록", SLACK: "슬랙", DISCORD: "디스코드", NOTE: "메시지 하나" }
 import { Icon } from "@/components/Icon"
 
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
@@ -91,6 +92,7 @@ export default function Records() {
       <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 몇십 초 걸릴 수 있어요</p>
       <button className="btn block mt" onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "정리하는 중" : "지금 정리하기"}</button>
       </>}
+      {!isEnded(team) && <Link className="row go list mt" href={`/teams/${t}/record`}><span>메시지 하나로 결정 기록</span><Icon n="chev" /></Link>}
       <h2>올린 기록</h2>
       {srcErr ? <div className="info" role="alert"><span>올린 기록을 못 불러왔어요</span><button className="btn sm" onClick={() => setSrcTry(n => n + 1)}>다시 불러오기</button></div> :
         sources === null ? <div className="skel" /> : sources.length === 0 ? <p className="sub">아직 올린 대화가 없어요</p> : (

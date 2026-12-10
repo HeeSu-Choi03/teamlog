@@ -151,7 +151,18 @@ class IngestApi(private val ingest: IngestService) {
 
 @RestController
 @RequestMapping("/api/teams/{t}")
-class LedgerApi(private val ledger: LedgerService, private val board: BoardService, private val ask: AskService, private val reports: kr.teamlog.ledger.ReportService) {
+class LedgerApi(private val ledger: LedgerService, private val board: BoardService, private val ask: AskService, private val reports: kr.teamlog.ledger.ReportService,
+                private val ingest: IngestService) {
+    /** B18 메시지 1개로 결정 기록: 메시지를 근거로 넣고 정리와 같은 길로 반영(새 값은 확인 필요, 확정된 결정이면 후보) */
+    @PostMapping("/notes") fun note(me: Me, @PathVariable t: Long, @RequestBody b: NewNote): Map<String, Any?> {
+        val topic = b.topic.trim(); val value = b.value.trim()
+        require(topic.length in 1..100 && kr.teamlog.ledger.normTopic(topic).isNotEmpty()) { "어떤 결정인지 적어 주세요" }
+        require(value.length in 1..200) { "바뀐 내용은 1~200자로 적어 주세요" }
+        val key = ingest.note(t, me.userId, b.author, b.text)
+        ledger.apply(t, kr.teamlog.extract.Extraction(listOf(kr.teamlog.extract.Decision(topic, value, evidence = listOf(key)))), listOf(key))
+        return mapOf("id" to ledger.decisions(t, me.userId).firstOrNull { kr.teamlog.ledger.normTopic(it.topic) == kr.teamlog.ledger.normTopic(topic) }?.id)
+    }
+
     @PostMapping("/decisions/{d}/reports") fun report(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: NewReport) = reports.report(t, me.userId, d, b.kind, b.note)
     @GetMapping("/reports") fun openReports(me: Me, @PathVariable t: Long) = reports.open(t, me.userId)
     @PostMapping("/reports/{r}/resolve") fun resolve(me: Me, @PathVariable t: Long, @PathVariable r: Long) = reports.resolve(t, me.userId, r)
@@ -284,6 +295,7 @@ data class Consent(val age14: Boolean = false, val terms: Boolean = false, val p
 data class Marketing(val on: Boolean = false)
 
 data class Seen(val upTo: Long = 0)
+data class NewNote(val text: String = "", val author: String = "", val topic: String = "", val value: String = "")
 
 @RestController
 @RequestMapping("/api/notices")
