@@ -380,19 +380,19 @@ class IngestService(
     }
 
     /** 본인 대화 속 이름의 메시지를 지금부터 계속 빼고, 이미 저장된 본문도 지운다(슬랙·디스코드의 다른 이름으로 저장된 것까지) */
-    @Transactional
     /** C1 올린 기록: 최근 50개. 올린 사람은 지금 승인된 팀원일 때만 이름을 보인다 */
     fun sources(teamId: Long, userId: Long): List<SourceRow> {
         members.requireApproved(teamId, userId)
         return db.sql(
             """select s.id, s.kind, case when m.status = 'APPROVED' then coalesce(m.chat_name, m.written_name) end,
-                      to_char(s.covered_until, 'YYYY-MM-DD"T"HH24:MI'), to_char(s.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI'),
+                      to_char(s.covered_until at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI'), to_char(s.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI'),
                       (select count(*) from message x where x.source_id = s.id and not x.excluded)
                from source s left join team_member m on m.id = s.uploaded_by
                where s.team_id = ? order by s.created_at desc, s.id desc limit 50""",
         ).param(teamId).query { rs, _ -> SourceRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getLong(6)) }.list()
     }
 
+    @Transactional
     fun optOut(teamId: Long, userId: Long) {
         db.lockTeam(teamId)
         val me = members.requireFormerOrCurrent(teamId, userId)

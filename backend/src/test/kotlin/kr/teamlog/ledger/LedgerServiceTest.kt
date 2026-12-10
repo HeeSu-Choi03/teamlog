@@ -118,6 +118,13 @@ class LedgerServiceTest {
         assertEquals(KakaoParser.parse(text).messages.size.toLong(), rows[0].messages)
         val stranger = db.sql("insert into app_user(email, display_name) values (?, 's') returning id").param("x${System.nanoTime()}@ex.test").query(Long::class.java).single()
         kotlin.test.assertFails { ingest.sources(team, stranger) }
+        // 빼기한 메시지는 세지 않고, 올린 사람이 나가면 이름을 가린다
+        db.sql("update message set excluded = true where id = (select min(id) from message where team_id = ?)").param(team).update()
+        assertEquals(rows[0].messages - 1, ingest.sources(team, minjae)[0].messages)
+        val other = db.sql("insert into app_user(email, display_name) values (?, '수진') returning id").param("o${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        db.sql("insert into team_member(team_id, user_id, status, written_name) values (?, ?, 'APPROVED', '수진')").params(team, other).update()
+        db.sql("update team_member set status = 'LEFT' where team_id = ? and user_id = ?").params(team, minjae).update()
+        kotlin.test.assertNull(ingest.sources(team, other)[0].uploader)
     }
 
     @Test

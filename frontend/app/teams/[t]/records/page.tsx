@@ -25,7 +25,9 @@ export default function Records() {
   useEffect(() => { api<Plan>(`/teams/${t}/plan`).then(setPlan).catch(() => {}) }, [t, result])
   // C1 올린 기록: 올리거나 정리할 때마다 다시 불러온다
   const [sources, setSources] = useState<Source[] | null>(null)
-  useEffect(() => { api<Source[]>(`/teams/${t}/sources`).then(setSources).catch(() => setSources([])) }, [t, result])
+  const [srcErr, setSrcErr] = useState(false)
+  const [srcTry, setSrcTry] = useState(0)
+  useEffect(() => { api<Source[]>(`/teams/${t}/sources`).then(x => { setSources(x); setSrcErr(false) }).catch(() => setSrcErr(true)) }, [t, result, srcTry])
 
   async function pick(f: File | undefined) {
     if (!f) return
@@ -86,7 +88,8 @@ export default function Records() {
       <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 몇십 초 걸릴 수 있어요</p>
       <button className="btn block mt" onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "정리하는 중" : "지금 정리하기"}</button>
       <h2>올린 기록</h2>
-      {sources === null ? <div className="skel" /> : sources.length === 0 ? <p className="sub">아직 올린 대화가 없어요</p> : (
+      {srcErr ? <div className="info" role="alert"><span>올린 기록을 못 불러왔어요</span><button className="btn sm" onClick={() => setSrcTry(n => n + 1)}>다시 불러오기</button></div> :
+        sources === null ? <div className="skel" /> : sources.length === 0 ? <p className="sub">아직 올린 대화가 없어요</p> : (
         <ul className="list plain">
           {sources.map(x => (
             <li key={x.id} className="row">
