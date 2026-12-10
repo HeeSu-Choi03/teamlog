@@ -76,4 +76,22 @@ class BoardServiceTest {
         val x = user("낯선"); members.requestJoin(team, x, "낯선")
         assertFailsWith<AccessDenied> { board.board(team, x) }
     }
+
+    @Test
+    fun `정리 담당이 담당자를 정하고, 바뀌면 완료가 풀리고, 나간 팀원은 이름 대신 나간 팀원`() {
+        val t = todo("발표 자료", null)
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { board.assign(team, harin, t, memberId(harin)) }
+        board.assign(team, minjae, t, memberId(harin))
+        board.setDone(team, harin, t, true)
+        board.assign(team, minjae, t, memberId(harin)) // 같은 사람이면 완료 그대로
+        kotlin.test.assertTrue(board.board(team, minjae).single { it.id == t }.done)
+        board.assign(team, minjae, t, memberId(minjae))
+        kotlin.test.assertFalse(board.board(team, minjae).single { it.id == t }.done)
+        board.assign(team, minjae, t, memberId(harin))
+        members.leave(team, harin)
+        val done = todo("끝낸 일", null)
+        db.sql("update todo set owner_id = (select id from team_member where team_id = ? and user_id = ?), done = true where id = ?").params(team, harin, done).update()
+        kotlin.test.assertEquals("나간 팀원", board.board(team, minjae).single { it.id == done }.ownerName)
+        kotlin.test.assertFailsWith<IllegalArgumentException> { board.assign(team, minjae, t, 999_999) }
+    }
 }
