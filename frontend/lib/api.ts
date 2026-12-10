@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react"
 // 백엔드 호출: 같은 출처(/api, next.config의 rewrites)로 보내 세션 쿠키가 따라가게 한다
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
@@ -80,3 +81,7 @@ export const jo = (w: string, a: string, b: string) => {
   const c = ch.charCodeAt(0) - 0xac00
   return c >= 0 && c < 11172 && c % 28 ? a : b
 }
+
+/** P4 연결 끊김: 브라우저가 아는 온라인 여부 */
+const onlineSub = (f: () => void) => { addEventListener("online", f); addEventListener("offline", f); return () => { removeEventListener("online", f); removeEventListener("offline", f) } }
+export const useOnline = () => useSyncExternalStore(onlineSub, () => navigator.onLine, () => true)
