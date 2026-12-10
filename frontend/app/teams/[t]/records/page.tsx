@@ -1,0 +1,83 @@
+"use client"
+import { useEffect, useState } from "react"
+import { useParams } from "next/navigation"
+import { api, type IngestResult, type Plan } from "@/lib/api"
+import { Icon } from "@/components/Icon"
+
+const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
+
+/** B1 대화 올리기(카톡 파일·붙여넣기) + C2 회의 기록 올리기 + B2 정리 */
+export default function Records() {
+  const { t } = useParams<{ t: string }>()
+  const [mode, setMode] = useState<"file" | "paste" | "meeting">("file")
+  const [text, setText] = useState(""); const [fileName, setFileName] = useState("")
+  const [date, setDate] = useState(today())
+  const [start, setStart] = useState(`${today()}T14:00`); const [att, setAtt] = useState(""); const [ext, setExt] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [plan, setPlan] = useState<Plan | null>(null)
+
+  useEffect(() => { api<Plan>(`/teams/${t}/plan`).then(setPlan).catch(() => {}) }, [t, result])
+
+  async function pick(f: File | undefined) {
+    if (!f) return
+    if (f.size > 10 * 1024 * 1024) { setErr("10MB보다 큰 파일은 나눠서 올려 주세요"); return }
+    setFileName(f.name); setText(await f.text()); setErr(null)
+  }
+  const split = (s: string) => s.split(/[,\n]/).map(x => x.trim()).filter(Boolean)
+
+  async function upload(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr(null); setResult(null)
+    try {
+      const r = mode === "file" ? await api<IngestResult>(`/teams/${t}/uploads/kakao`, { text })
+        : mode === "paste" ? await api<IngestResult>(`/teams/${t}/uploads/paste`, { body: { text, date } })
+        : await api<IngestResult>(`/teams/${t}/uploads/meeting`, { body: { text, startedAt: `${start}:00`, attendees: split(att), externals: split(ext) } })
+      setResult(`새 메시지 ${r.added}개를 넣었어요` + (r.duplicate ? `, 이미 있던 ${r.duplicate}개는 건너뛰었어요` : "") + (r.excluded ? `, 빼기를 요청한 ${r.excluded}개는 넣지 않았어요` : ""))
+      setText(""); setFileName("")
+    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+  async function summarize() {
+    setBusy(true); setErr(null)
+    try {
+      const r = await api<{ parts: number; failed: number }>(`/teams/${t}/summarize`, { method: "POST" })
+      setResult(r.failed ? `${r.parts - r.failed}조각을 정리했고 ${r.failed}조각은 다음에 다시 정리해요` : "정리를 마쳤어요. 결정 탭에서 확인해 주세요")
+    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+
+  return (
+    <main className="body">
+      <h1 className="mt">대화 올리기</h1>
+      {plan && <p className="sub">{plan.plan === "PAID" ? "결제한 팀이에요" : plan.billing ? `무료로 ${Math.max(0, plan.freeLimit - plan.used)}번 더 올릴 수 있어요` : `지금은 무료로 쓰는 기간이에요 (${plan.used}번 올림)`}</p>}
+      <div className="seg" role="tablist">
+        {([["file", "카톡 파일"], ["paste", "붙여넣기"], ["meeting", "회의 기록"]] as const).map(([k, l]) =>
+          <button key={k} role="tab" aria-selected={mode === k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null) }}>{l}</button>)}
+      </div>
+      <form onSubmit={upload}>
+        {mode === "file" && (
+          <div className="field">
+            <label htmlFor="f">카톡에서 내보낸 대화 파일(.txt)</label>
+            <input id="f" type="file" accept=".txt,text/plain" className="input" style={{ paddingTop: 10 }} onChange={e => pick(e.target.files?.[0])} />
+            <p className="help">단톡방 설정에서 대화 내보내기를 누르면 받을 수 있어요{fileName && `. 고른 파일: ${fileName}`}</p>
+          </div>
+        )}
+        {mode === "paste" && <>
+          <div className="field"><label htmlFor="d">대화한 날</label><input id="d" type="date" className="input" value={date} max={today()} onChange={e => setDate(e.target.value)} /></div>
+          <div className="field"><label htmlFor="p">복사한 대화</label><textarea id="p" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder="[민재] [오후 9:31] 발표는 17일로 하자" /></div>
+        </>}
+        {mode === "meeting" && <>
+          <div className="field"><label htmlFor="s">회의 시작</label><input id="s" type="datetime-local" className="input" value={start} onChange={e => setStart(e.target.value)} /></div>
+          <div className="field"><label htmlFor="a">참석한 팀원 (단톡방 이름, 쉼표로)</label><input id="a" className="input" value={att} onChange={e => setAtt(e.target.value)} /></div>
+          <div className="field"><label htmlFor="x">팀 밖 참석자 (선택)</label><input id="x" className="input" value={ext} onChange={e => setExt(e.target.value)} placeholder="교수님" /></div>
+          <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>
+        </>}
+        {err && <p className="err" role="alert">{err}</p>}
+        <button className="btn primary block mt" disabled={busy || !text}><Icon n="up" />{busy ? "올리는 중" : "올리기"}</button>
+      </form>
+      {result && <div className="info" role="status"><span>{result}</span></div>}
+      <h2>정리</h2>
+      <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 몇십 초 걸릴 수 있어요</p>
+      <button className="btn block mt" onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "정리하는 중" : "지금 정리하기"}</button>
+    </main>
+  )
+}

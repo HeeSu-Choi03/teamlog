@@ -1,0 +1,33 @@
+// 백엔드 호출: 같은 출처(/api, next.config의 rewrites)로 보내 세션 쿠키가 따라가게 한다
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message) }
+}
+
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; text?: string } = {}): Promise<T> {
+  const headers: Record<string, string> = {}
+  let body: BodyInit | undefined
+  if (opts.text !== undefined) { headers["Content-Type"] = "text/plain;charset=UTF-8"; body = opts.text }
+  else if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.body) }
+  const res = await fetch(`/api${path}`, { method: opts.method ?? (body ? "POST" : "GET"), headers, body, credentials: "same-origin" })
+  if (!res.ok) {
+    let msg = "잠시 문제가 생겼어요. 다시 해 주세요"
+    try { const j = await res.json(); if (j?.detail) msg = j.detail } catch {}
+    throw new ApiError(res.status, msg)
+  }
+  const t = await res.text()
+  return (t ? JSON.parse(t) : undefined) as T
+}
+
+export type Team = { id: number; name: string; role: string; endsOn: string; deletionAt: string | null; memberId: number }
+export type Decision = { id: number; topic: string; value: string; status: "NEEDS_CHECK" | "AI_CONFIDENT" | "CONFIRMED"; history: string[]; proposed: string | null }
+export type Todo = { id: number; task: string; ownerId: number | null; ownerName: string | null; due: string | null; done: boolean; recheck: boolean; ownerLeft: boolean }
+export type Member = { id: number; role: string; chatName: string | null; writtenName: string }
+export type Plan = { plan: string; used: number; freeLimit: number; price: number; billing: boolean }
+export type IngestResult = { added: number; duplicate: number; excluded: number; skippedLines: number }
+
+/** 2026-12-16 → 12월 16일(수) */
+export function day(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number)
+  const w = "일월화수목금토"[new Date(y, m - 1, d).getDay()]
+  return `${m}월 ${d}일(${w})`
+}

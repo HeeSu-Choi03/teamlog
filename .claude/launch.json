@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "teamlog-web", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "C:/Users/cv368/dev/teamlog/frontend", "run", "dev", "--", "-p", "3210"], "port": 3210 }
+  ]
+}
