@@ -92,10 +92,10 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
 
       {quotes.length > 0 && <>
         <h2>근거 대화</h2>
-        {quotes.map((q, i) => <div key={i} className="mt">
+        <ul className="plain">{quotes.map((q, i) => <li key={i} className="mt">
           <div className="sub" style={{ margin: "0 0 4px" }}>{day(q.at)} {q.at.slice(11, 16)}, {q.author}</div>
           <div className="quote" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{q.body}</div>
-        </div>)}
+        </li>)}</ul>
       </>}
 
       {todos.length > 0 && <>

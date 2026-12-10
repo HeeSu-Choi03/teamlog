@@ -1,6 +1,6 @@
 "use client"
 import Link from "next/link"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { api, day, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
@@ -19,6 +19,8 @@ export default function TeamTab() {
   const org = team?.role === "ORGANIZER"
   const raw = useSearchParams().get("s") // D1: 없으면 메뉴, 있으면 그 하위 화면
   const sec = raw && raw in TITLE && (org || !["invite", "reports"].includes(raw)) ? raw : null
+  const head = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (sec) head.current?.focus() }, [sec]) // 하위 화면으로 가면 제목에서 읽기 시작
   const [members, setMembers] = useState<Member[]>([])
   const [pending, setPending] = useState<Member[]>([])
   const [names, setNames] = useState<Record<number, string>>({})
@@ -58,10 +60,10 @@ export default function TeamTab() {
     <main className="body">
       {sec ? <>
         <Link className="back" href={`/teams/${t}/team`}><Icon n="back" />팀 설정</Link>
-        <h1 style={{ marginBottom: "var(--s4)" }}>{TITLE[sec] ?? "팀 설정"}{sec === "members" && ` ${members.length}`}</h1>
+        <h1 ref={head} tabIndex={-1} style={{ marginBottom: "var(--s4)", outline: "none" }}>{TITLE[sec] ?? "팀 설정"}{sec === "members" && ` ${members.length}`}</h1>
       </> : <>
         <h1 className="mt">팀 설정</h1>
-        <p className="sub">{team?.name}, {team && day(team.endsOn)}까지. 나는 {org ? "정리 담당" : "팀원"}</p>
+        <p className="sub">{team?.name} · {org ? "정리 담당" : "팀원"} · {team && day(team.endsOn)}까지</p>
       </>}
       {err && <p className="err" role="alert">{err}</p>}
 
@@ -73,7 +75,7 @@ export default function TeamTab() {
           <Link className="row go" href="?s=members"><span>멤버</span><span className="meta">{members.length}명{org && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
-          <Link className="row go" href="?s=import"><span>대화 가져오기</span><span className="meta">{[...new Set(channels.map(c => c.kind === "SLACK" ? "슬랙" : "디스코드"))].join(", ") || "카톡"}</span><Icon n="chev" /></Link>
+          <Link className="row go" href="?s=import"><span>대화 가져오기</span><span className="meta">{[...new Set(channels.map(c => c.kind === "SLACK" ? "슬랙" : "디스코드"))].join(", ") || "연결 없음"}</span><Icon n="chev" /></Link>
         </div>
         <div className="list mt">
           <Link className="row go" href="?s=me"><span>내 정보와 팀 데이터<span className="sub" style={{ display: "block", margin: 0 }}>내 메시지 빼기, 팀 나가기{org && ", 삭제 예약"}, 로그아웃</span></span><Icon n="chev" /></Link>
@@ -113,6 +115,7 @@ export default function TeamTab() {
       </>}
 
       {sec === "members" && <>
+      {org && pending.length > 0 && <h2>멤버</h2>}
       <div className="list">
         {members.map(m => (
           <div key={m.id} className="stat">
