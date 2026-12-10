@@ -1,0 +1,78 @@
+"use client"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { useParams } from "next/navigation"
+import { api, type Decision, type Member } from "@/lib/api"
+import { useTeam } from "@/components/team"
+import { Icon } from "@/components/Icon"
+
+const LABEL = { NEEDS_CHECK: "확인 필요", AI_CONFIDENT: "AI 정리", CONFIRMED: "확인됨" } as const
+
+/** B6 결정 장부 + B10 검색 + B16 물어보기 */
+export default function Ledger() {
+  const { t } = useParams<{ t: string }>()
+  const team = useTeam()
+  const [ds, setDs] = useState<Decision[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [f, setF] = useState<"all" | "check" | "changed">("all")
+  const [q, setQ] = useState("")
+  const [answer, setAnswer] = useState<{ text: string; decisionIds: number[] } | null>(null)
+  const [asking, setAsking] = useState(false)
+  const [pending, setPending] = useState(0)
+
+  const load = useCallback(() => api<Decision[]>(`/teams/${t}/decisions`).then(setDs).catch(e => setErr(e.message)), [t])
+  useEffect(() => { load() }, [load])
+  useEffect(() => { if (team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/pending`).then(p => setPending(p.length)).catch(() => {}) }, [t, team])
+
+  const shown = useMemo(() => (ds ?? []).filter(d =>
+    (f === "all" || (f === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (f === "changed" && d.history.length > 1)) &&
+    (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, f, q])
+  const count = (k: typeof f) => (ds ?? []).filter(d => k === "all" || (k === "check" ? d.status === "NEEDS_CHECK" || d.proposed : d.history.length > 1)).length
+
+  async function ask(e: React.FormEvent) {
+    e.preventDefault(); if (!q.trim()) return
+    setAsking(true); setAnswer(null)
+    try { setAnswer(await api(`/teams/${t}/ask`, { body: { question: q } })) } catch (x) { setAnswer({ text: (x as Error).message, decisionIds: [] }) } finally { setAsking(false) }
+  }
+
+  return (
+    <main className="body">
+      <form onSubmit={ask} className="search mt" role="search">
+        <Icon n="search" />
+        <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null) }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
+        {q.trim() && <button className="btn ghost sm" disabled={asking}>{asking ? "찾는 중" : "물어보기"}</button>}
+      </form>
+      {answer && <div className="answer" aria-live="polite">{answer.text}</div>}
+
+      <div className="chips" role="tablist">
+        {([["all", "전체"], ["check", "확인 필요"], ["changed", "바뀐 것"]] as const).map(([k, l]) =>
+          <button key={k} role="tab" aria-selected={f === k} className={`chip${f === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
+      </div>
+
+      {pending > 0 && <div className="info"><span>들어오려는 사람 <b>{pending}명</b>이 승인을 기다려요</span><Link className="btn primary sm" href={`/teams/${t}/team`}>확인</Link></div>}
+
+      {err && <p className="err" role="alert">{err}</p>}
+      {ds === null && !err && <><div className="skel" /><div className="skel" /></>}
+      {ds && ds.length === 0 && (
+        <div className="empty">
+          <p>아직 정리된 결정이 없어요</p>
+          <p className="sub">단톡방 대화를 올리면 바뀐 결정을 모아 드려요</p>
+          <Link className="btn primary mt" href={`/teams/${t}/records`}><Icon n="up" />대화 올리기</Link>
+        </div>
+      )}
+      {ds && ds.length > 0 && shown.length === 0 && <div className="empty"><p>맞는 결정이 없어요</p></div>}
+      {shown.length > 0 && (
+        <div className="list mt">
+          {shown.map(d => (
+            <Link key={d.id} href={`/teams/${t}/d/${d.id}`} className="row">
+              <div className="topic"><span>{d.topic}</span>
+                <span className={`tag${d.status === "CONFIRMED" ? " ok" : d.status === "AI_CONFIDENT" ? " guess" : ""}`}>{d.status === "CONFIRMED" && <Icon n="check" />}{d.proposed ? "바뀐 값 확인" : LABEL[d.status]}</span></div>
+              <div className="now">{d.value}</div>
+              {d.history.length > 1 && <div className="was">{d.history[d.history.length - 2]}</div>}
+            </Link>
+          ))}
+        </div>
+      )}
+    </main>
+  )
+}

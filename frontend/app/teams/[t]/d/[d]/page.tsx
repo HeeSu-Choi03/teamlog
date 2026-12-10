@@ -1,0 +1,109 @@
+"use client"
+import { useCallback, useEffect, useState } from "react"
+import { useParams, useRouter } from "next/navigation"
+import { api, type Decision } from "@/lib/api"
+import { useTeam } from "@/components/team"
+import { Icon } from "@/components/Icon"
+import { useToast } from "@/components/useToast"
+
+/** B8 결정 상세 + B9 결정 고치기 + 문제 신고 */
+export default function Detail() {
+  const { t, d } = useParams<{ t: string; d: string }>()
+  const router = useRouter()
+  const team = useTeam()
+  const { toast, view } = useToast()
+  const [dec, setDec] = useState<Decision | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [edit, setEdit] = useState<string | null>(null)
+  const [report, setReport] = useState(false)
+  const [kind, setKind] = useState<"WRONG" | "PRIVACY">("WRONG")
+  const [note, setNote] = useState("")
+  const [err, setErr] = useState<string | null>(null)
+
+  const load = useCallback(() => api<Decision[]>(`/teams/${t}/decisions`).then(all => {
+    const x = all.find(y => String(y.id) === d); if (x) setDec(x); else setMissing(true)
+  }).catch(e => setErr(e.message)), [t, d])
+  const [sheetErr, setSheetErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!report) return
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setReport(false) }
+    window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc)
+  }, [report])
+  useEffect(() => { load() }, [load])
+  const canConfirm = team != null // 승인된 팀원 누구나 확인할 수 있다(백엔드와 같게)
+
+  async function confirm(value: string) {
+    setErr(null)
+    try { await api(`/teams/${t}/decisions/${d}/confirm`, { body: { value } }); setEdit(null); toast("확인한 결정으로 바꿨어요"); load() } catch (x) { setErr((x as Error).message) }
+  }
+  async function unconfirm() {
+    try { await api(`/teams/${t}/decisions/${d}/unconfirm`, { method: "POST" }); load() } catch (x) { setErr((x as Error).message) }
+  }
+  async function sendReport(e: React.FormEvent) {
+    e.preventDefault(); if (busy) return
+    setBusy(true); setSheetErr(null)
+    try { await api(`/teams/${t}/decisions/${d}/reports`, { body: { kind, note } }); setReport(false); setNote(""); toast("신고했어요. 정리 담당이 확인해요") }
+    catch (x) { setSheetErr((x as Error).message) } finally { setBusy(false) }
+  }
+
+  if (missing) return <main className="body"><button className="back" onClick={() => router.back()}><Icon n="back" />결정 장부</button><div className="empty"><p>없는 결정이에요</p></div></main>
+  if (!dec) return <main className="body">{err ? <p className="err" role="alert">{err}</p> : <><div className="skel" /><div className="skel" /></>}</main>
+  const hist = [...dec.history].reverse()
+
+  return (
+    <main className="body">
+      <button className="back" onClick={() => router.push(`/teams/${t}`)}><Icon n="back" />결정 장부</button>
+      <div className="topic mt"><span>{dec.topic}</span>{dec.status === "CONFIRMED" && <span className="tag ok"><Icon n="check" />확인됨</span>}</div>
+      <h1 style={{ marginTop: 4, overflowWrap: "anywhere" }}>{dec.value}</h1>
+
+      {dec.proposed && (
+        <div className="warn mt">
+          <div className="topic">AI가 다르게 읽은 값</div>
+          <p style={{ marginTop: 4 }}><b>{dec.proposed}</b></p>
+          {canConfirm && <div className="acts"><button className="btn sm" onClick={() => confirm(dec.proposed!)}>이 값으로 바꾸기</button><button className="btn ghost sm" onClick={() => confirm(dec.value)}>지금 값 그대로</button></div>}
+        </div>
+      )}
+
+      {hist.length > 1 && <>
+        <h2>바뀐 과정</h2>
+        <div className="tl">
+          {hist.map((h, i) => <div key={i} className={`step${i === 0 ? " cur" : ""}`}><div className="quote" style={i ? { color: "var(--ink-2)" } : undefined}>{h}</div></div>)}
+        </div>
+      </>}
+
+      {edit !== null && (
+        <form className="mt2" onSubmit={e => { e.preventDefault(); confirm(edit) }}>
+          <div className="field"><label htmlFor="v">맞는 값</label><input id="v" className="input" autoFocus maxLength={200} value={edit} onChange={e => setEdit(e.target.value)} /></div>
+          <div className="acts"><button className="btn primary" disabled={!edit.trim()}>저장</button><button type="button" className="btn" onClick={() => setEdit(null)}>취소</button></div>
+        </form>
+      )}
+      {err && <p className="err" role="alert">{err}</p>}
+
+      <button className="btn sm mt2" onClick={() => setReport(true)}>잘못 뽑혔거나 개인정보가 보이면 신고</button>
+
+      {canConfirm && edit === null && (
+        <div className="foot">
+          <button className="btn" onClick={() => setEdit(dec.value)}><Icon n="edit" />고치기</button>
+          {dec.status === "CONFIRMED" ? <button className="btn" onClick={unconfirm}>확인 풀기</button> : <button className="btn primary" onClick={() => confirm(dec.value)}>맞아요</button>}
+        </div>
+      )}
+
+      {report && (
+        <div className="sheet-bg" onClick={() => setReport(false)}>
+          <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="rp" onClick={e => e.stopPropagation()} onSubmit={sendReport}>
+            <h1 id="rp" style={{ fontSize: 19 }}>무엇이 문제인가요?</h1>
+            <div className="mt" role="radiogroup">
+              {([["WRONG", "잘못 정리됐어요"], ["PRIVACY", "개인정보가 보여요"]] as const).map(([k, l]) =>
+                <button type="button" key={k} role="radio" aria-checked={kind === k} autoFocus={kind === k} className={`opt${kind === k ? " on" : ""}`} onClick={() => setKind(k)}><span className="radio" />{l}</button>)}
+            </div>
+            <div className="field"><label htmlFor="nt">메모 (선택)</label><textarea id="nt" className="input" style={{ minHeight: 96 }} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></div>
+            {sheetErr && <p className="err" role="alert">{sheetErr}</p>}
+            <div className="acts"><button className="btn primary" style={{ flex: 1 }} disabled={busy}>신고하기</button><button type="button" className="btn" onClick={() => setReport(false)}>취소</button></div>
+          </form>
+        </div>
+      )}
+      {view}
+    </main>
+  )
+}

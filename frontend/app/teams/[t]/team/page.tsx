@@ -1,0 +1,144 @@
+"use client"
+import { useCallback, useEffect, useState } from "react"
+import { useParams, useRouter } from "next/navigation"
+import { api, day, type Member } from "@/lib/api"
+import { useTeam } from "@/components/team"
+import { Icon } from "@/components/Icon"
+import { useToast } from "@/components/useToast"
+
+type Channel = { kind: string; channel: string }
+
+/** D1 팀 탭 + D2 멤버·승인 + D4 초대 링크 + D11 대화 가져오기 연결 + D7 삭제 예약 + P5 내 메시지 빼기 */
+export default function TeamTab() {
+  const { t } = useParams<{ t: string }>()
+  const router = useRouter()
+  const team = useTeam()
+  const { toast, view } = useToast()
+  const org = team?.role === "ORGANIZER"
+  const [members, setMembers] = useState<Member[]>([])
+  const [pending, setPending] = useState<Member[]>([])
+  const [names, setNames] = useState<Record<number, string>>({})
+  const [channels, setChannels] = useState<Channel[]>([])
+  const [slack, setSlack] = useState<string | null>(null)
+  const [accounts, setAccounts] = useState<{ account: string; name: string }[]>([])
+  const [deletionAt, setDeletionAt] = useState<string | null>(null)
+  const [kind, setKind] = useState("SLACK"); const [ch, setCh] = useState("")
+  const [err, setErr] = useState<string | null>(null)
+
+  const load = useCallback(() => {
+    api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {})
+    api<Channel[]>(`/teams/${t}/channels`).then(setChannels).catch(() => {})
+    api<{ workspace: string | null }>(`/teams/${t}/slack`).then(r => setSlack(r.workspace)).catch(() => {})
+    api<{ account: string; name: string }[]>(`/teams/${t}/accounts/unlinked`).then(setAccounts).catch(() => {})
+    api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(() => {})
+    if (org) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(() => {})
+  }, [t, org])
+  useEffect(() => { load() }, [load])
+
+  const [busy, setBusy] = useState(false)
+  async function act(fn: () => Promise<unknown>, done?: string): Promise<boolean> {
+    if (busy) return false
+    setBusy(true); setErr(null)
+    try { await fn(); if (done) toast(done); load(); return true }
+    catch (x) { setErr((x as Error).message); toast((x as Error).message); return false } finally { setBusy(false) }
+  }
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get("slack") === "ok" || q.get("discord") === "ok") toast("연결했어요")
+  }, [toast])
+  const link = typeof window !== "undefined" ? `${window.location.origin}/join/${t}` : ""
+
+  return (
+    <main className="body">
+      <h1 className="mt">{team?.name}</h1>
+      <p className="sub">{team && day(team.endsOn)}까지 · {org ? "정리 담당" : "팀원"}</p>
+      {err && <p className="err" role="alert">{err}</p>}
+
+      {deletionAt && <div className="warn mt"><div className="topic">삭제 예약됨</div><p style={{ marginTop: 4 }}>{new Date(deletionAt).toLocaleString("ko-KR")}에 팀의 모든 기록을 지워요</p>
+        {org && <div className="acts"><button className="btn sm" onClick={() => act(() => api(`/teams/${t}/deletion`, { method: "DELETE" }), "삭제 예약을 취소했어요")}>예약 취소</button></div>}</div>}
+
+      {org && pending.length > 0 && <>
+        <h2>승인을 기다리는 사람 {pending.length}</h2>
+        <div className="list">
+          {pending.map(p => (
+            <div key={p.id} className="row">
+              <div style={{ fontWeight: 700 }}>{p.writtenName}</div>
+              <div className="field" style={{ marginTop: 8 }}><label htmlFor={`c${p.id}`}>단톡방에서 이 사람 이름</label>
+                <input id={`c${p.id}`} className="input" value={names[p.id] ?? p.writtenName} onChange={e => setNames({ ...names, [p.id]: e.target.value })} /></div>
+              <div className="acts">
+                <button className="btn primary sm" onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
+                <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }))}>거절</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </>}
+
+      <h2>멤버 {members.length}</h2>
+      <div className="list">
+        {members.map(m => (
+          <div key={m.id} className="stat">
+            <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}><span className="av">{(m.chatName ?? m.writtenName).slice(0, 1)}</span>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.chatName ?? m.writtenName}</span>{m.role === "ORGANIZER" && <span className="tag">정리 담당</span>}</span>
+            {org && m.id !== team?.memberId && (
+              <span style={{ display: "flex", gap: 4 }}>
+                <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }))}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>
+                <button className="btn sm danger" onClick={() => confirm(`${m.chatName ?? m.writtenName} 님을 내보낼까요?`) && act(() => api(`/teams/${t}/members/${m.id}/remove`, { method: "POST" }))}>내보내기</button>
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {org && <>
+        <h2>초대 링크</h2>
+        <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
+          <button className="btn sm" onClick={() => navigator.clipboard.writeText(link).then(() => toast("링크를 복사했어요"))}><Icon n="copy" />복사</button></div>
+      </>}
+
+      <h2>대화 가져오기 연결</h2>
+      <div className="list">
+        <div className="stat"><span>슬랙{slack ? ` · ${slack}` : ""}</span>
+          {org && (slack ? <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/slack`, { method: "DELETE" }), "슬랙 연결을 끊었어요")}>연결 끊기</button>
+            : <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/slack/install`, { method: "POST" }); window.location.href = r.url })}>슬랙 연결</button>)}</div>
+        <div className="stat"><span>디스코드</span>
+          {org && <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/discord/install`, { method: "POST" }); window.location.href = r.url })}>봇 초대</button>}</div>
+        {channels.map(c => (
+          <div key={c.kind + c.channel} className="stat">
+            <span className="sub" style={{ marginTop: 0 }}>{c.kind === "SLACK" ? "슬랙" : "디스코드"} 채널 {c.channel}</span>
+            <span style={{ display: "flex", gap: 4 }}>
+              <button className="btn sm" onClick={() => act(async () => { const r = await api<{ added: number } | null>(`/teams/${t}/channels/${c.kind}/${c.channel}/sync`, { method: "POST" }); toast(r ? `새 메시지 ${r.added}개를 가져왔어요` : "새 메시지가 없어요") })}>가져오기</button>
+              {org && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/channels/${c.kind}/${c.channel}`, { method: "DELETE" }))} aria-label="채널 연결 해제"><Icon n="x" /></button>}
+            </span>
+          </div>
+        ))}
+      </div>
+      {org && (
+        <form className="acts" onSubmit={e => { e.preventDefault(); act(() => api(`/teams/${t}/channels`, { body: { kind, channel: ch.trim() } }), "채널을 연결했어요").then(ok => { if (ok) setCh("") }) }}>
+          <select className="input" style={{ width: 120 }} value={kind} onChange={e => setKind(e.target.value)} aria-label="종류"><option value="SLACK">슬랙</option><option value="DISCORD">디스코드</option></select>
+          <input className="input" style={{ flex: 1, minWidth: 140 }} value={ch} onChange={e => setCh(e.target.value)} placeholder="채널 ID" aria-label="채널 ID" />
+          <button className="btn" disabled={!ch.trim()}><Icon n="plus" />연결</button>
+        </form>
+      )}
+
+      {accounts.length > 0 && <>
+        <h2>슬랙·디스코드에서 내 계정 찾기</h2>
+        <div className="list">
+          {accounts.map(a => (
+            <div key={a.account} className="stat"><span>{a.name} <span className="sub">{a.account.startsWith("slack") ? "슬랙" : "디스코드"}</span></span>
+              <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "POST" }), "내 계정으로 연결했어요")}>이건 나예요</button></div>
+          ))}
+        </div>
+      </>}
+
+      <h2>내 정보</h2>
+      <div className="list">
+        <button className="opt" style={{ padding: "0 16px" }} onClick={() => confirm("지금까지 올린 대화에서 내 메시지를 지우고, 앞으로도 넣지 않을까요? 되돌릴 수 없어요") && act(() => api(`/teams/${t}/opt-out`, { method: "POST" }), "내 메시지를 뺐어요")}>내 메시지 빼기</button>
+        <button className="opt" style={{ padding: "0 16px" }} onClick={() => confirm("팀에서 나갈까요?") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); router.replace("/start") })}>팀 나가기</button>
+        {org && !deletionAt && <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => confirm("7일 뒤 팀의 모든 기록을 지울까요? 그 전에는 취소할 수 있어요") && act(() => api(`/teams/${t}/deletion`, { method: "POST" }), "삭제를 예약했어요")}>팀 삭제 예약</button>}
+        <button className="opt" style={{ padding: "0 16px" }} onClick={() => api("/auth/logout", { method: "POST" }).finally(() => router.replace("/login"))}><Icon n="out" />로그아웃</button>
+      </div>
+      {view}
+    </main>
+  )
+}

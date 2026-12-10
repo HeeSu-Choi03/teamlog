@@ -1,0 +1,79 @@
+"use client"
+import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { api, ApiError, day, type Team } from "@/lib/api"
+import { Icon } from "@/components/Icon"
+
+/** A4 시작 방법 + A5 팀 만들기 + A4b 팀 링크 붙여넣기 + B11 팀 전환 */
+export default function Start() {
+  const router = useRouter()
+  const [teams, setTeams] = useState<Team[] | null>(null)
+  const [mode, setMode] = useState<"pick" | "new" | "link">("pick")
+  const [name, setName] = useState(""); const [me, setMe] = useState(""); const [ends, setEnds] = useState("")
+  const [link, setLink] = useState("")
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const [notice, setNotice] = useState<string | null>(null)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const r = q.get("slack") ?? q.get("discord")
+    if (r === "fail" || r === "cancel") Promise.resolve().then(() => setNotice(r === "fail" ? "연결하지 못했어요. 팀 탭에서 다시 해 주세요" : "연결을 취소했어요"))
+    api<Team[]>("/teams").then(setTeams).catch(e => { if (!(e instanceof ApiError && e.status === 401)) setErr(e.message) })
+  }, [router])
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr(null)
+    try { const r = await api<{ id: number }>("/teams", { body: { name, creatorName: me, endsOn: ends } }); router.push(`/teams/${r.id}`) }
+    catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+  function go(e: React.FormEvent) {
+    e.preventDefault()
+    const m = link.match(/join\/(\d+)/) ?? link.trim().match(/^(\d+)$/)
+    if (!m) { setErr("팀 링크를 그대로 붙여 넣어 주세요"); return }
+    router.push(`/join/${m[1]}`)
+  }
+
+  return (
+    <main className="body plain" style={{ paddingTop: 24 }}>
+      {notice && <div className="info" role="status">{notice}</div>}
+      {mode === "pick" && <>
+        <h1>{teams && teams.length ? "어느 팀으로 갈까요?" : "팀로그를 시작해요"}</h1>
+        {err && mode === "pick" && <p className="err" role="alert">{err}</p>}
+        {teams === null ? (err ? null : <div className="skel" />) : teams.length > 0 && (
+          <div className="list mt">
+            {teams.map(t => (
+              <Link key={t.id} className="row" href={`/teams/${t.id}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 56 }}>
+                <span><b>{t.name}</b><span className="sub" style={{ display: "block" }}>{t.role === "ORGANIZER" ? "정리 담당" : "팀원"} · {day(t.endsOn)}까지</span></span>
+                <Icon n="chev" />
+              </Link>
+            ))}
+          </div>
+        )}
+        <button className="btn primary block mt2" onClick={() => setMode("new")}>새 팀 만들기</button>
+        <button className="btn block mt" onClick={() => setMode("link")}>받은 팀 링크로 들어가기</button>
+      </>}
+
+      {mode === "new" && <form onSubmit={create}>
+        <button type="button" className="back" onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
+        <h1>팀 만들기</h1>
+        <div className="field"><label htmlFor="n">팀 이름</label><input id="n" className="input" required maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder="도시재생 캡스톤 3조" /></div>
+        <div className="field"><label htmlFor="m">단톡방에서 내 이름</label><input id="m" className="input" required maxLength={30} value={me} onChange={e => setMe(e.target.value)} />
+          <p className="help">단톡방에 보이는 이름 그대로 적어 주세요. 내 말을 찾는 데 써요</p></div>
+        <div className="field"><label htmlFor="e">팀이 끝나는 날</label><input id="e" className="input" type="date" required value={ends} onChange={e => setEnds(e.target.value)} />
+          <p className="help">끝나는 날 다음 날부터 30일 뒤 대화 원문을 지워요</p></div>
+        {err && <p className="err" role="alert">{err}</p>}
+        <button className="btn primary block mt2" disabled={busy}>만들기</button>
+      </form>}
+
+      {mode === "link" && <form onSubmit={go}>
+        <button type="button" className="back" onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
+        <h1>팀 링크 붙여넣기</h1>
+        <div className="field"><label htmlFor="l">정리 담당에게 받은 링크</label><input id="l" className="input" required value={link} onChange={e => setLink(e.target.value)} /></div>
+        {err && <p className="err" role="alert">{err}</p>}
+        <button className="btn primary block mt2">들어가기</button>
+      </form>}
+    </main>
+  )
+}

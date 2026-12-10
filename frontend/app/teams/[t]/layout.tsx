@@ -1,0 +1,44 @@
+"use client"
+import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useParams, usePathname, useRouter } from "next/navigation"
+import { api, ApiError, type Team } from "@/lib/api"
+import { Icon } from "@/components/Icon"
+import { TeamCtx } from "@/components/team"
+
+
+
+
+/** 위쪽 팀 이름(전환) + 아래 탭 4개(결정, 할 일, 기록, 팀) */
+export default function TeamLayout({ children }: { children: React.ReactNode }) {
+  const { t } = useParams<{ t: string }>()
+  const path = usePathname()
+  const router = useRouter()
+  const [team, setTeam] = useState<Team | null>(null)
+
+  useEffect(() => {
+    api<Team[]>("/teams").then(ts => {
+      const mine = ts.find(x => String(x.id) === t)
+      if (!mine) router.replace("/start"); else setTeam(mine)
+    }).catch(e => router.replace(e instanceof ApiError && e.status === 401 ? "/login" : "/start"))
+  }, [t, router])
+
+  const base = `/teams/${t}`
+  const tabs = [
+    { href: base, n: "list", label: "결정", on: path === base || path.startsWith(`${base}/d/`) },
+    { href: `${base}/todos`, n: "todo", label: "할 일", on: path.startsWith(`${base}/todos`) },
+    { href: `${base}/records`, n: "file", label: "기록", on: path.startsWith(`${base}/records`) },
+    { href: `${base}/team`, n: "team", label: "팀", on: path.startsWith(`${base}/team`) },
+  ]
+  return (
+    <TeamCtx.Provider value={team}>
+      <header className="apphead">
+        <Link href="/start" className="teamsw" aria-label="팀 바꾸기"><b>{team?.name ?? " "}</b><Icon n="down" /></Link>
+      </header>
+      {team ? children : <div className="body"><div className="skel" /><div className="skel" /></div>}
+      <nav className="tabs" aria-label="메뉴">
+        {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
+      </nav>
+    </TeamCtx.Provider>
+  )
+}
