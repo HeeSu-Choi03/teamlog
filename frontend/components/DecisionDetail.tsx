@@ -76,7 +76,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
 
       {dec.proposed && (
         <div className="warn mt">
-          <div className="topic">AI가 다르게 읽은 값</div>
+          <div className="topic">대화에서 새로 나온 값</div>
           <p style={{ marginTop: 4 }}><b>{dec.proposed}</b></p>
           {canConfirm && <div className="acts"><button className="btn sm" onClick={() => confirm(dec.proposed!)}>이 값으로 바꾸기</button><button className="btn ghost sm" onClick={() => confirm(dec.value)}>지금 값 그대로</button></div>}
         </div>
