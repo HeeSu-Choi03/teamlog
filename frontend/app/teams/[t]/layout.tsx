@@ -17,6 +17,9 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   const [team, setTeam] = useState<Team | null>(null)
   const [me, setMe] = useState<{ name: string } | null>(null)
   useEffect(() => { api<{ name: string }>("/auth/me").then(setMe).catch(() => {}) }, [])
+  // 탭을 옮길 때마다 새 알림이 있는지 다시 본다
+  const [unread, setUnread] = useState(0)
+  useEffect(() => { api<{ count: number }>("/notices/unread").then(x => setUnread(x.count)).catch(() => {}) }, [path])
 
   useEffect(() => {
     api<Team[]>("/teams").then(ts => {
@@ -36,7 +39,10 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
     <TeamCtx.Provider value={team}>
       <header className="apphead">
         <Link href="/start" className="teamsw" aria-label="팀 바꾸기"><b>{team?.name ?? " "}</b><Icon n="down" /></Link>
+        <span style={{ display: "flex" }}>
+        <Link href="/notices" className="me-link bell" aria-label={unread ? `알림, 새 알림 ${unread}개` : "알림"}><Icon n="bell" />{unread > 0 && <span className="dot" aria-hidden />}</Link>
         <Link href="/me" className="me-link" aria-label="내 계정"><span className="av" aria-hidden>{me?.name.slice(0, 1) ?? ""}</span></Link>
+        </span>
       </header>
       <nav className="tabs" aria-label="메뉴">
         {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
