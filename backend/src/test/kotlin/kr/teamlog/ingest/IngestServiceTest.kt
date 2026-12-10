@@ -166,4 +166,16 @@ class IngestServiceTest {
         members.cancelDeletion(team, minjae)
         svc.uploadKakao(team, minjae, full)
     }
+
+    @Test
+    fun `붙여넣기 - 날짜 없는 복사본은 고른 날짜로, 같은 대화를 PC 내보내기로 다시 올리면 중복`() {
+        val copied = "[민재] [오후 3:12] 발표 18일로 하자\n[하린] [오후 3:13] 좋아요\n그날 봐요"
+        val r = svc.uploadPaste(team, minjae, copied, java.time.LocalDate.of(2026, 12, 9))
+        assertEquals(2, r.added)
+        assertEquals(listOf("민재" to "발표 18일로 하자", "하린" to "좋아요\n그날 봐요"), bodies())
+        val export = "--------------- 2026년 12월 9일 수요일 ---------------\n$copied"
+        assertEquals(2, svc.uploadKakao(team, harin, export).duplicate)
+        assertEquals(0, svc.uploadPaste(team, minjae, full, java.time.LocalDate.of(2026, 1, 1)).duplicate) // 내보내기 전체도 그대로 받는다
+        assertFailsWith<IllegalArgumentException> { svc.uploadPaste(team, minjae, "그냥 글", java.time.LocalDate.of(2026, 12, 9)) }
+    }
 }

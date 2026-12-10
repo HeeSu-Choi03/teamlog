@@ -52,6 +52,23 @@ class IngestService(
     }
 
     /**
+     * 대화 텍스트 붙여넣기(기획안 76줄: 파일 형식이 안 맞을 때도 열려 있는 길).
+     * 내보내기 텍스트면 그대로, 카톡에서 여러 메시지를 복사한 "[이름] [오후 3:12] 내용"(날짜 없음)이면 고른 날짜의 PC 내보내기로 읽는다.
+     * 키가 파일 올리기와 같아 나중에 같은 대화를 내보내기로 올려도 중복으로 들어가지 않는다.
+     * ponytail: 작성자 없는 글 한 개(공유하기로 받은 본문)는 받지 않는다. 카톡 공유 시트 지원을 확인한 뒤(기획안 v1.5)
+     */
+    @Transactional
+    fun uploadPaste(teamId: Long, userId: Long, text: String, date: java.time.LocalDate): IngestResult {
+        val me = members.requireApproved(teamId, userId)
+        require(text.length <= 300_000) { "붙여넣은 글이 너무 길어요. 파일로 올려 주세요" }
+        val dow = "월화수목금토일"[date.dayOfWeek.value - 1]
+        val parsed = KakaoParser.parse(text).takeIf { it.messages.isNotEmpty() }
+            ?: KakaoParser.parse("--------------- ${date.year}년 ${date.monthValue}월 ${date.dayOfMonth}일 ${dow}요일 ---------------\n$text")
+        require(parsed.messages.isNotEmpty()) { "카톡 대화 형식을 읽지 못했어요. 카톡에서 메시지를 길게 눌러 복사해 주세요" }
+        return insert(teamId, me.id, "PASTE", parsed.messages).let { it.copy(skippedLines = it.skippedLines + parsed.skipped) }
+    }
+
+    /**
      * 회의 받아쓰기·회의록 붙여넣기(기획안 3-4, C2). 파일(txt·srt·vtt)은 화면이 텍스트로 읽어 보낸다.
      * - 말한 사람: 팀원 대화 속 이름이면 그 이름(빼기가 그대로 적용), 외부 참석자 이름이면 "외부 참석자", "참석자 1" 같은 번호 이름은 그대로(정리 때 AI가 추정), 없으면 "회의"
      * - 시각: 회의 시작 + 받아쓰기의 경과 시간
