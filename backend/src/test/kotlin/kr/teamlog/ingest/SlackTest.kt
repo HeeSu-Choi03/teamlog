@@ -73,7 +73,7 @@ class SlackSyncTest {
     @Test
     fun `지난번 이후만 가져오고, 빼기한 사람 본문은 저장하지 않는다`() {
         val minjae = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("m${System.nanoTime()}@ex.test").query(Long::class.java).single()
-        val team = members.createTeam("t", minjae, "민재")
+        val team = members.createTeam("t", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
         db.sql("insert into opt_out(team_id, chat_name) values (?, '하린')").param(team).update()
         val api = FakeSlack(listOf(msg("1765357200.000100", "U1", "a"), msg("1765357201.000200", "U2", "b"), msg("1765357202.000300", "U1", "c")))
         kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { svc.syncSlack(team, minjae, "C0000001A", api) }
@@ -94,7 +94,7 @@ class SlackSyncTest {
     @Test
     fun `슬랙 이름이 카톡 이름과 달라도 다른 이름 중 하나가 맞으면 빼고, 나중에 빼기해도 지운다`() {
         val minjae = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("m${System.nanoTime()}@ex.test").query(Long::class.java).single()
-        val team = members.createTeam("t", minjae, "민재")
+        val team = members.createTeam("t", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
         svc.connectChannel(team, minjae, "SLACK", "C0000002B")
         // 표시 이름은 "harin.k", 실명이 "하린"
         val api = object : SlackApi {
@@ -115,7 +115,7 @@ class SlackSyncTest {
     @Test
     fun `지워진 사용자 글은 건너뛰고 계속, 연결 오류면 멈추고 위치는 그대로`() {
         val minjae = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("m${System.nanoTime()}@ex.test").query(Long::class.java).single()
-        val team = members.createTeam("t", minjae, "민재")
+        val team = members.createTeam("t", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
         svc.connectChannel(team, minjae, "SLACK", "C0000003C")
         val inner = FakeSlack(listOf(msg("1765357200.000100", "UGONE", "비밀"), msg("1765357201.000100", "U1", "<@UGONE> 확인"),
             mapOf("ts" to "1765357202.000100", "user" to "UBOT", "bot_id" to "B1", "subtype" to null, "text" to "배포 완료")))
@@ -137,7 +137,7 @@ class SlackSyncTest {
     @Test
     fun `채널 ID 형식이 아니면 연결하지 않는다`() {
         val minjae = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("m${System.nanoTime()}@ex.test").query(Long::class.java).single()
-        val team = members.createTeam("t", minjae, "민재")
+        val team = members.createTeam("t", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
         for ((k, c) in listOf("SLACK" to "c9", "DISCORD" to "0123", "DISCORD" to "abc"))
             kotlin.test.assertFailsWith<IllegalArgumentException>(c) { svc.connectChannel(team, minjae, k, c) }
     }

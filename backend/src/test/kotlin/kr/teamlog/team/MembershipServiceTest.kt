@@ -37,7 +37,7 @@ class MembershipServiceTest {
     @BeforeEach
     fun setUp() {
         minjae = user("민재"); harin = user("하린")
-        team = svc.createTeam("도시재생 캡스톤 3조", minjae, "민재")
+        team = svc.createTeam("도시재생 캡스톤 3조", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
     }
 
     @Test

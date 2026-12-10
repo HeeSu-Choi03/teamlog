@@ -79,7 +79,7 @@ class DiscordSyncTest {
     @Test
     fun `지난번 이후만 가져오고, 빼기한 사람 본문은 저장하지 않는다`() {
         val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("m${System.nanoTime()}@ex.test").query(Long::class.java).single()
-        val team = members.createTeam("t", me, "민재")
+        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4))
         db.sql("insert into opt_out(team_id, chat_name) values (?, '하린')").param(team).update()
         val api = FakeDiscord(listOf(dmsg(100, minjae, "a"), dmsg(101, harin, "b")))
         kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { svc.syncDiscord(team, me, "123456789012345678", api) }

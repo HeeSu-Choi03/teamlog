@@ -40,6 +40,7 @@ class IngestService(
     private val db: JdbcClient,
     private val members: MembershipService,
     private val tx: TransactionTemplate,
+    private val retention: kr.teamlog.team.RetentionService,
 ) {
 
     @Transactional
@@ -184,6 +185,8 @@ class IngestService(
         // 삭제 예약 중인 팀에는 새로 넣지 않는다(지울 데이터가 늘고 정리 때 AI로 나가지 않게). 예약을 취소하면 다시 된다
         val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
         check(!scheduled) { "삭제가 예약된 팀이에요. 예약을 취소한 뒤 올려 주세요" }
+        // 보관 기간이 지난 팀: 넣어도 바로 지워질 원문이 AI로 나가지 않게 막는다
+        check(!retention.rawExpired(teamId)) { "보관 기간이 지난 팀이에요" }
         val optedOut = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - "" // 빈 이름은 아무와도 맞추지 않는다
         val coveredUntil = ms.maxOf { LocalDateTime.parse(it.at) }
         val sourceId = db.sql("insert into source(team_id, kind, uploaded_by, covered_until) values (?, ?, ?, ?) returning id")
