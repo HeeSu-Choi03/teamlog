@@ -72,7 +72,8 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
     <W className={embedded ? undefined : "body"}>
       {!embedded && <button className="back" onClick={() => router.push(`/teams/${t}`)}><Icon n="back" />결정 장부</button>}
       <div className="topic mt"><span>{dec.topic}</span>{dec.status === "CONFIRMED" && <span className="tag ok"><Icon n="check" />확인됨</span>}</div>
-      <h1 style={{ marginTop: 4, overflowWrap: "anywhere" }}>{dec.value}</h1>
+      {/* 장부 옆 패널이면 페이지 제목(h1)이 따로 있으니 h2 */}
+      {embedded ? <h2 className="h1" style={{ marginTop: 4, overflowWrap: "anywhere" }}>{dec.value}</h2> : <h1 style={{ marginTop: 4, overflowWrap: "anywhere" }}>{dec.value}</h1>}
 
       {dec.proposed && (
         <div className="warn mt">
