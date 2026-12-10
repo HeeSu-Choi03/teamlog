@@ -16,16 +16,17 @@ export default function Ledger() {
   const [ds, setDs] = useState<Decision[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [exportErr, setExportErr] = useState<string | null>(null)
+  const [exporting, setExporting] = useState(false)
   // 실패하면 오류 JSON이 파일로 받아지지 않게 먼저 받아 본다
   async function download() {
-    setExportErr(null)
+    setExportErr(null); setExporting(true)
     try {
       const r = await fetch(`/api/teams/${t}/export`)
       if (!r.ok) throw new Error()
       const url = URL.createObjectURL(await r.blob())
       const a = Object.assign(document.createElement("a"), { href: url, download: `${(team?.name ?? "팀로그").replace(/[\\/:*?"<>|]/g, "_")} 결정 장부.md` })
       a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) // 바로 지우면 사파리·파이어폭스에서 못 받는다
-    } catch { setExportErr("내보내지 못했어요. 잠시 뒤 다시 해 주세요") }
+    } catch { setExportErr("내보내지 못했어요. 잠시 뒤 다시 해 주세요") } finally { setExporting(false) }
   }
   const [f, setF] = useState<"all" | "check" | "changed">("all")
   const [q, setQ] = useState("")
@@ -76,7 +77,7 @@ export default function Ledger() {
     <main className="body">
       <h1 className="sr-only">결정</h1>
       {isEnded(team) && <>
-        <button className="btn primary block mt" onClick={download}>결정 장부 내보내기</button>
+        <button className="btn primary block mt" onClick={download} disabled={exporting}>{exporting ? "내보내는 중" : "결정 장부 내보내기"}</button>
         {exportErr && <p className="err" role="alert">{exportErr}</p>}
       </>}
       <form onSubmit={ask} className="search mt" role="search">
