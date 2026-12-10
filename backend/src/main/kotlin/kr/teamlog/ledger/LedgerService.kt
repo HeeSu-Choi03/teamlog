@@ -12,7 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 
-data class EvidenceQuote(val author: String, val at: String, val body: String)
+data class EvidenceQuote(val author: String, val at: String, val body: String, val recordedBy: String? = null)
 
 data class LedgerDecision(
     val id: Long,
@@ -279,15 +279,18 @@ class LedgerService(
         ).param(teamId).query(String::class.java).list().filterNotNull().toSet()
         return db.sql(
             """select m.author_name, to_char(m.at, 'YYYY-MM-DD"T"HH24:MI'),
-                      case when length(m.body) > 300 then left(m.body, 300) || '…' else m.body end, coalesce(m.author_aliases, '{}')
+                      case when length(m.body) > 300 then left(m.body, 300) || '…' else m.body end, coalesce(m.author_aliases, '{}'),
+                      case when s.kind = 'NOTE' then coalesce(u.written_name, '나간 팀원') end
                from decision_evidence e join decision d on d.id = e.decision_id join message m on m.id = e.message_id
+               left join source s on s.id = m.source_id
+               left join team_member u on u.id = s.uploaded_by and u.status = 'APPROVED'
                where d.team_id = ? and d.id = ? and m.team_id = d.team_id and not m.excluded and m.body is not null
                order by m.at desc, m.seq desc limit 50""",
         ).params(teamId, decisionId).query { rs, _ ->
             @Suppress("UNCHECKED_CAST")
             val aliases = (rs.getArray(4).array as Array<String?>).filterNotNull()
             val gone = kr.teamlog.ingest.normName(rs.getString(1)) in goneNames || aliases.any { it in goneIds || kr.teamlog.ingest.normName(it) in goneNames }
-            if (gone) null else EvidenceQuote(rs.getString(1), rs.getString(2), rs.getString(3))
+            if (gone) null else EvidenceQuote(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(5))
         }.list().filterNotNull().take(3)
     }
 

@@ -30,7 +30,7 @@ export type Team = {
   ended: boolean; extended: boolean; rawPurgeOn: string; teamPurgeOn: string // 끝남·지우는 날은 서버가 정한다
 }
 export type Decision = { id: number; topic: string; value: string; status: "NEEDS_CHECK" | "AI_CONFIDENT" | "CONFIRMED"; history: string[]; historyAt?: (string | null)[]; proposed: string | null }
-export type Quote = { author: string; at: string; body: string }
+export type Quote = { author: string; at: string; body: string; recordedBy: string | null }
 export type Todo = { id: number; task: string; ownerId: number | null; ownerName: string | null; due: string | null; done: boolean; recheck: boolean; ownerLeft: boolean; decisionId?: number | null }
 export type Member = { id: number; role: string; chatName: string | null; writtenName: string }
 export type Plan = { plan: string; used: number; freeLimit: number; price: number; billing: boolean }
@@ -72,3 +72,11 @@ export const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().sl
 export const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10)
 /** 끝나는 날이 지난 팀(읽기 전용) */
 export const isEnded = (t: Team | null) => !!t?.ended
+
+// 받침 있으면 a, 없으면 b. 끝의 괄호·따옴표는 건너뛰고, 숫자는 읽는 소리로(1·3·6·7·8·0은 받침). 영문 등은 b
+export const jo = (w: string, a: string, b: string) => {
+  const ch = w.replace(/[\s)\]}"'”’.!?]+$/, "").slice(-1)
+  if (/\d/.test(ch)) return "013678".includes(ch) ? a : b
+  const c = ch.charCodeAt(0) - 0xac00
+  return c >= 0 && c < 11172 && c % 28 ? a : b
+}
