@@ -15,6 +15,8 @@ import java.time.LocalDateTime
 // NFKC(전각 영문·분해된 한글을 한 모양으로) 뒤 공백·제어·서식·결합 문자와 한글 채움 문자 등을 빼고 소문자로: 보이지 않는 글자로 빼기를 피하지 못하게
 private val NAME_DROP = setOf(Character.CONTROL, Character.FORMAT, Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.PRIVATE_USE).map { it.toInt() }.toSet() // 미지정(JDK보다 새 이모지 등)은 남긴다
 private val NAME_BLANK = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
+data class SourceRow(val id: Long, val kind: String, val uploader: String?, val coveredUntil: String?, val uploadedAt: String, val messages: Long)
+
 fun normName(s: String): String {
     // 소문자로 먼저 바꾼다: İ → i + 결합 점, 결합 점은 아래에서 빠진다
     val n = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC).lowercase()
@@ -379,6 +381,18 @@ class IngestService(
 
     /** 본인 대화 속 이름의 메시지를 지금부터 계속 빼고, 이미 저장된 본문도 지운다(슬랙·디스코드의 다른 이름으로 저장된 것까지) */
     @Transactional
+    /** C1 올린 기록: 최근 50개. 올린 사람은 지금 승인된 팀원일 때만 이름을 보인다 */
+    fun sources(teamId: Long, userId: Long): List<SourceRow> {
+        members.requireApproved(teamId, userId)
+        return db.sql(
+            """select s.id, s.kind, case when m.status = 'APPROVED' then coalesce(m.chat_name, m.written_name) end,
+                      to_char(s.covered_until, 'YYYY-MM-DD"T"HH24:MI'), to_char(s.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI'),
+                      (select count(*) from message x where x.source_id = s.id and not x.excluded)
+               from source s left join team_member m on m.id = s.uploaded_by
+               where s.team_id = ? order by s.created_at desc, s.id desc limit 50""",
+        ).param(teamId).query { rs, _ -> SourceRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getLong(6)) }.list()
+    }
+
     fun optOut(teamId: Long, userId: Long) {
         db.lockTeam(teamId)
         val me = members.requireFormerOrCurrent(teamId, userId)

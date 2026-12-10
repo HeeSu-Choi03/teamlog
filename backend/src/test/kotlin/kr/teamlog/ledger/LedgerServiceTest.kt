@@ -110,6 +110,17 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `올린 기록은 승인된 팀원에게만, 올린 사람 이름과 메시지 수`() {
+        val rows = ingest.sources(team, minjae)
+        assertEquals(1, rows.size)
+        assertEquals("KAKAO_FILE", rows[0].kind)
+        assertEquals("민재", rows[0].uploader)
+        assertEquals(KakaoParser.parse(text).messages.size.toLong(), rows[0].messages)
+        val stranger = db.sql("insert into app_user(email, display_name) values (?, 's') returning id").param("x${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        kotlin.test.assertFails { ingest.sources(team, stranger) }
+    }
+
+    @Test
     fun `빼기한 메시지만 근거인 결정과 할 일은 들어가지 않는다`() {
         db.sql("update message set excluded = true, body = null where team_id = ? and author_name = '도윤'").param(team).update()
         ledger.apply(team, Extraction(todos = listOf(Todo("표 넣기", "도윤", evidence = listOf(key.getValue("표 : 3쪽에 넣을게"))))))
