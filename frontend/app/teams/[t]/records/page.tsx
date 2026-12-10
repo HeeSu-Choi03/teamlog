@@ -1,7 +1,8 @@
 "use client"
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
-import { api, arrowKeys, day, type IngestResult, type Plan } from "@/lib/api"
+import { api, arrowKeys, day, isEnded, type IngestResult, type Plan } from "@/lib/api"
+import { useTeam } from "@/components/team"
 
 type Source = { id: number; kind: string; uploader: string | null; coveredUntil: string | null; uploadedAt: string; messages: number }
 const KIND: Record<string, string> = { KAKAO_FILE: "카톡 파일", PASTE: "붙여넣기", MEETING: "회의 기록", SLACK: "슬랙", DISCORD: "디스코드" }
@@ -12,6 +13,7 @@ const hourAgo = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 1
 
 /** B1 대화 올리기(카톡 파일·붙여넣기) + C2 회의 기록 올리기 + B2 정리 */
 export default function Records() {
+  const team = useTeam()
   const { t } = useParams<{ t: string }>()
   const [mode, setMode] = useState<"file" | "paste" | "meeting">("file")
   const [text, setText] = useState(""); const [fileName, setFileName] = useState("")
@@ -57,6 +59,7 @@ export default function Records() {
   return (
     <main className="body">
       <h1 className="mt">대화 올리기</h1>
+      {isEnded(team) ? <p className="sub">끝난 팀이라 더 올리거나 정리할 수 없어요</p> : <>
       {plan && <p className="sub">{plan.plan === "PAID" ? "결제한 팀이에요" : plan.billing ? `무료로 ${Math.max(0, plan.freeLimit - plan.used)}번 더 올릴 수 있어요` : `지금은 무료로 쓰는 기간이에요 (${plan.used}번 올림)`}</p>}
       <div className="seg" role="tablist" onKeyDown={arrowKeys}>
         {([["file", "카톡 파일"], ["paste", "붙여넣기"], ["meeting", "회의 기록"]] as const).map(([k, l]) =>
@@ -87,6 +90,7 @@ export default function Records() {
       <h2>정리</h2>
       <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 몇십 초 걸릴 수 있어요</p>
       <button className="btn block mt" onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "정리하는 중" : "지금 정리하기"}</button>
+      </>}
       <h2>올린 기록</h2>
       {srcErr ? <div className="info" role="alert"><span>올린 기록을 못 불러왔어요</span><button className="btn sm" onClick={() => setSrcTry(n => n + 1)}>다시 불러오기</button></div> :
         sources === null ? <div className="skel" /> : sources.length === 0 ? <p className="sub">아직 올린 대화가 없어요</p> : (

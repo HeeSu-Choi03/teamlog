@@ -62,3 +62,11 @@ export function safePath(n: string | null) {
     return u.origin === window.location.origin ? u.pathname + u.search + u.hash : "/"
   } catch { return "/" }
 }
+
+/** 한국 시간 오늘(YYYY-MM-DD) */
+export const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
+/** YYYY-MM-DD에 n일·n년 더하기 */
+export const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10)
+export const addYears = (iso: string, n: number) => `${Number(iso.slice(0, 4)) + n}${iso.slice(4, 10)}`
+/** 끝나는 날이 지난 팀(읽기 전용) */
+export const isEnded = (t: Team | null) => !!t && t.endsOn < kstToday()

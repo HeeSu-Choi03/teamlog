@@ -128,6 +128,20 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `끝난 팀은 읽기만 된다`() {
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        val d = ledger.decisions(team, minjae).single()
+        db.sql("update team set ends_on = current_date - 1 where id = ?").param(team).update()
+        val e = kotlin.test.assertFailsWith<IllegalStateException> { ledger.confirm(team, minjae, d.id, d.value) }
+        kotlin.test.assertTrue(e.message!!.startsWith("끝난 팀"))
+        kotlin.test.assertFailsWith<IllegalStateException> { ingest.uploadKakao(team, minjae, text) }
+        kotlin.test.assertFailsWith<IllegalStateException> { ledger.summarize(team, minjae) }
+        assertEquals(1, ledger.decisions(team, minjae).size) // 읽기는 된다
+        db.sql("update team set ends_on = current_date where id = ?").param(team).update()
+        ledger.confirm(team, minjae, d.id, d.value) // 끝나는 날 당일까지는 쓸 수 있다
+    }
+
+    @Test
     fun `빼기한 메시지만 근거인 결정과 할 일은 들어가지 않는다`() {
         db.sql("update message set excluded = true, body = null where team_id = ? and author_name = '도윤'").param(team).update()
         ledger.apply(team, Extraction(todos = listOf(Todo("표 넣기", "도윤", evidence = listOf(key.getValue("표 : 3쪽에 넣을게"))))))

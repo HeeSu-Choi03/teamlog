@@ -147,3 +147,9 @@ textarea.input:focus{padding:11px 13px}
 .tag.prev{text-decoration:none;display:inline-block;margin-right:6px;font-size:12px;padding:0 6px;background:var(--surface)}
 .foot.col{border-top:1px solid var(--line)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* D9 끝난 팀 */
+.ended{background:var(--warn-bg);color:var(--warn-ink);font-size:14px;padding:10px 16px;margin:0}
+.kv .row{display:flex;justify-content:space-between;gap:12px;margin:0}
+.kv dt{color:var(--ink-2)}
+.kv dd{margin:0;font-weight:700;text-align:right}
+.list.kv .row:first-child{border-top:0}

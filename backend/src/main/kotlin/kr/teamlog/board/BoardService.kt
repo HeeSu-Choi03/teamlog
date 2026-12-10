@@ -1,5 +1,6 @@
 package kr.teamlog.board
 
+import kr.teamlog.team.requireOpen
 import kr.teamlog.ledger.lockTeam
 import kr.teamlog.team.AccessDenied
 import kr.teamlog.team.MembershipService
@@ -36,6 +37,7 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
 
     @Transactional
     fun setDone(teamId: Long, userId: Long, todoId: Long, done: Boolean) {
+        db.requireOpen(teamId)
         db.lockTeam(teamId) // 나가기와 겹칠 때 나간 사람이 체크하지 못하게
         val me = members.requireApproved(teamId, userId)
         val n = db.sql("update todo set done = ?, recheck = false where id = ? and team_id = ? and owner_id = ?").params(done, todoId, teamId, me.id).update()
@@ -44,6 +46,7 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
 
     @Transactional
     fun claim(teamId: Long, userId: Long, todoId: Long) {
+        db.requireOpen(teamId)
         db.lockTeam(teamId) // 나가기와 겹칠 때 나간 사람이 담당으로 남지 않게
         val me = members.requireApproved(teamId, userId)
         val n = db.sql("update todo set owner_id = ? where id = ? and team_id = ? and owner_id is null").params(me.id, todoId, teamId).update()
@@ -56,6 +59,7 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
      */
     @Transactional
     fun assign(teamId: Long, organizerUserId: Long, todoId: Long, memberId: Long?) {
+        db.requireOpen(teamId)
         db.lockTeam(teamId)
         members.requireOrganizer(teamId, organizerUserId)
         if (memberId != null) {

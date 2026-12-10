@@ -1,5 +1,6 @@
 package kr.teamlog.ledger
 
+import kr.teamlog.team.requireOpen
 import kr.teamlog.extract.DecisionExtractor
 import kr.teamlog.extract.Extraction
 import kr.teamlog.extract.ExtractionFailed
@@ -81,6 +82,7 @@ class LedgerService(
      */
     fun summarize(teamId: Long, userId: Long, limit: Int = CHUNK_CHARS): SummarizeResult {
         members.requireApproved(teamId, userId)
+        db.requireOpen(teamId)
         val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
         check(!scheduled) { "삭제가 예약된 팀은 정리하지 않아요" } // 지울 대화를 AI로 보내지 않게
         check(!retention.rawExpired(teamId)) { "보관 기간이 지난 팀은 정리하지 않아요" }
@@ -209,6 +211,7 @@ class LedgerService(
      */
     fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String) {
         val me = members.requireApproved(teamId, userId)
+        db.requireOpen(teamId)
         val v = value.trim()
         val ok = v.codePointCount(0, v.length) in 1..200 &&
             // 제어·서식(양방향 제어, 제로폭 등)·줄 구분 문자, 짝 없는 서로게이트는 거절
@@ -237,6 +240,7 @@ class LedgerService(
     /** 확정을 푼다: 다음 정리부터 AI가 다시 값을 바꿀 수 있다. 확정되지 않은 결정은 그대로 둔다 */
     fun unconfirm(teamId: Long, userId: Long, decisionId: Long) {
         members.requireApproved(teamId, userId)
+        db.requireOpen(teamId)
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             current(teamId, decisionId)

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api, arrowKeys, type Decision, type Member } from "@/lib/api"
+import { addDays, addYears, api, arrowKeys, day, isEnded, type Decision, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
@@ -48,6 +48,7 @@ export default function Ledger() {
 
   return (
     <main className="body">
+      {isEnded(team) && <a className="btn primary block mt" href={`/api/teams/${t}/export`} download>결정 장부 내보내기</a>}
       <form onSubmit={ask} className="search mt" role="search">
         <Icon n="search" />
         <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null) }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
@@ -100,6 +101,12 @@ export default function Ledger() {
         </div>
         {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} /></aside>}
       </div>}
+      {isEnded(team) && (() => { const e = team!.endsOn; const y = (iso: string) => `${iso.slice(0, 4)}년 ${day(iso)}`; return (
+        <dl className="list kv mt">
+          <div className="row"><dt>원문·인용문 삭제</dt><dd>{y(addDays(e, 31))}</dd></div>
+          <div className="row"><dt>결정·할 일 삭제</dt><dd>{y(addYears(e, 1))}</dd></div>
+          <div className="row"><dt>끝나는 날 늘리기</dt><dd>정리 담당, 1번, 최대 30일</dd></div>
+        </dl>) })()}
     </main>
   )
 }
