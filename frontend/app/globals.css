@@ -103,3 +103,14 @@ textarea.input:focus{padding:11px 13px}
 .skel{background:#efebe5;border-radius:12px;height:72px;margin-top:12px}
 @media (prefers-reduced-motion:no-preference){.skel{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.6}}}
 @media (min-width:768px){.app{border-left:1px solid var(--line);border-right:1px solid var(--line)}}
+
+/* W: 넓은 화면은 왼쪽 메뉴 + 가운데 본문(모바일 탭을 세로 메뉴로) */
+@media (min-width:1024px){
+  .app:has(.tabs){max-width:none;margin:0;padding-left:232px;border:0}
+  .app:has(.tabs)>.apphead,.app:has(.tabs)>.body{width:100%;max-width:760px;margin:0 auto}
+  .app:has(.tabs)>.body{padding-bottom:var(--s6)}
+  .tabs{top:0;right:auto;width:232px;max-width:none;height:auto;margin:0;padding:72px 12px 12px;flex-direction:column;gap:4px;border-top:0;border-right:1px solid var(--line)}
+  .tab{flex:none;flex-direction:row;justify-content:flex-start;gap:10px;padding:0 12px;border-radius:10px;font-size:15px;color:var(--ink-2)}
+  .tab.on{background:var(--accent-weak)}
+  .tab:hover:not(.on){background:var(--bg)}
+}
