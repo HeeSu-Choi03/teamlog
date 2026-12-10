@@ -1,0 +1,92 @@
+"use client"
+import { useEffect, useState } from "react"
+import { useParams, useRouter } from "next/navigation"
+import { api, type Decision, type Member } from "@/lib/api"
+import { useTeam } from "@/components/team"
+import { Icon } from "@/components/Icon"
+
+const NEW = "new"
+
+/** B18 메시지 1개로 결정 기록: 카톡에서 복사한 메시지 하나를 근거로, 다른 팀원이 확인하면 확정 */
+export default function Record() {
+  const { t } = useParams<{ t: string }>()
+  const router = useRouter()
+  const team = useTeam()
+  const [ds, setDs] = useState<Decision[] | null>(null)
+  const [text, setText] = useState("")
+  const [author, setAuthor] = useState("")
+  const [names, setNames] = useState<string[]>([])
+  // 메시지 시각(기기 시간 기준 지금, 분까지). 실제로 말한 때를 적어야 이후 대화가 값을 바로잡을 수 있다
+  const [at, setAt] = useState(() => { const d = new Date(); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) })
+  const [pick, setPick] = useState(NEW)
+  const [topic, setTopic] = useState("")
+  const [value, setValue] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    api<Decision[]>(`/teams/${t}/decisions`).then(x => { setDs(x); if (x.length) setPick(String(x[0].id)) }).catch(() => setDs([]))
+    api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.map(m => m.chatName ?? m.writtenName))).catch(() => {})
+    // 공유로 들어오면 ?text= 로 메시지를 채운다
+    const q = new URLSearchParams(window.location.search).get("text")
+    if (q) Promise.resolve().then(() => setText(q.slice(0, 2000)))
+  }, [t])
+
+  const cur = ds?.find(d => String(d.id) === pick)
+  const name = pick === NEW ? topic : cur?.topic ?? ""
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr(null)
+    try {
+      const r = await api<{ id: number | null }>(`/teams/${t}/notes`, { body: { text, author, topic: name, value, at } })
+      router.push(r.id ? `/teams/${t}/d/${r.id}` : `/teams/${t}`)
+    } catch (x) { setErr((x as Error).message); setBusy(false) }
+  }
+
+  if (team?.ended) return <main className="body"><p className="sub mt">끝난 팀이라 기록할 수 없어요</p></main>
+  return (
+    <main className="body plain">
+      <button className="back" onClick={() => router.back()}><Icon n="back" />닫기</button>
+      <h1>결정으로 기록</h1>
+      <form onSubmit={save}>
+        <div className="field">
+          <label htmlFor="msg">메시지</label>
+          <textarea id="msg" className="input" rows={3} required maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder="카톡에서 길게 눌러 복사한 메시지" />
+        </div>
+        <div className="field">
+          <label htmlFor="who">말한 사람</label>
+          <select id="who" className="input" value={author} onChange={e => setAuthor(e.target.value)}>
+            <option value="">나</option>
+            {names.map(n => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="at">말한 때</label>
+          <input id="at" type="datetime-local" className="input" required value={at} onChange={e => setAt(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="dec">어떤 결정인가요</label>
+          <select id="dec" className="input" value={pick} onChange={e => setPick(e.target.value)} disabled={ds === null}>
+            {ds?.map(d => <option key={d.id} value={d.id}>{d.topic} (지금: {d.value})</option>)}
+            <option value={NEW}>새 결정</option>
+          </select>
+        </div>
+        {pick === NEW && (
+          <div className="field">
+            <label htmlFor="topic">결정 이름</label>
+            <input id="topic" className="input" required maxLength={100} value={topic} onChange={e => setTopic(e.target.value)} placeholder="예: 최종 발표일" />
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor="val">바뀐 내용</label>
+          <input id="val" className="input" required maxLength={200} value={value} onChange={e => setValue(e.target.value)} placeholder="예: 12월 17일(목) 15시" />
+          <p className="help">확인 필요로 기록되고, 팀원이 확인하면 확정돼요</p>
+        </div>
+        {err && <p className="err" role="alert">{err}</p>}
+        <div className="foot">
+          <button type="button" className="btn" onClick={() => router.back()}>취소</button>
+          <button className="btn primary" disabled={busy || !text.trim() || !name.trim() || !value.trim()}>{busy ? "기록하는 중" : "기록하기"}</button>
+        </div>
+      </form>
+    </main>
+  )
+}

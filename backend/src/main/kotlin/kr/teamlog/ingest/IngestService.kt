@@ -285,7 +285,7 @@ class IngestService(
         require(ms.isNotEmpty()) { "메시지 시각이 모두 미래예요. 기기 시간을 확인해 주세요" }
         db.lockTeam(teamId) // 빼기와 동시에 돌 때 빼기가 새지 않게
         requireWritable(teamId)
-        plans.requireCanUpload(teamId)
+        if (kind != "NOTE") plans.requireCanUpload(teamId) // 메시지 하나 기록은 올리기 횟수에 안 센다
         val optedOut = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - "" // 빈 이름은 아무와도 맞추지 않는다
         val coveredUntil = ms.maxOf { LocalDateTime.parse(it.at) }
         val sourceId = db.sql("insert into source(team_id, kind, uploaded_by, covered_until) values (?, ?, ?, ?) returning id")
@@ -383,6 +383,32 @@ class IngestService(
     }
 
     /** 본인 대화 속 이름의 메시지를 지금부터 계속 빼고, 이미 저장된 본문도 지운다(슬랙·디스코드의 다른 이름으로 저장된 것까지) */
+    /**
+     * B18 메시지 하나를 근거로 남긴다(지금 시각, 말한 사람은 화면이 적은 대화 속 이름). 넣은 메시지 키를 돌려준다.
+     * 빼기를 요청한 사람의 말이면 거절한다(결정 근거로 쓸 수 없으니)
+     */
+    @Transactional
+    fun note(teamId: Long, userId: Long, author: String, text: String, at: LocalDateTime? = null): String {
+        val me = members.requireApproved(teamId, userId)
+        val a = author.trim().ifEmpty { me.chatName ?: me.writtenName }
+        // 말한 사람은 지금 승인된 팀원 이름 중에서만(다른 사람 말처럼 꾸미지 못하게)
+        val names = db.sql("select coalesce(chat_name, written_name) from team_member where team_id = ? and status = 'APPROVED'").param(teamId).query(String::class.java).list().filterNotNull()
+        require(names.any { normName(it) == normName(a) }) { "말한 사람은 팀원 이름 중에서 골라 주세요" }
+        val today = db.sql("select count(*) from source where team_id = ? and uploaded_by = ? and kind = 'NOTE' and created_at > now() - interval '1 day'")
+            .params(teamId, me.id).query(Long::class.java).single()
+        check(today < 20) { "메시지 기록은 하루 20개까지예요. 많으면 대화를 올려 주세요" }
+        val body = text.trim()
+        require(body.length in 1..2000) { "메시지는 1~2000자로 붙여 넣어 주세요" }
+        require(a.length <= 50) { "이름이 너무 길어요" }
+        val key = "note-" + java.util.UUID.randomUUID()
+        val now = LocalDateTime.now(kr.teamlog.team.RetentionService.ZONE).withSecond(0).withNano(0)
+        val at = (at ?: now).withSecond(0).withNano(0)
+        require(!at.isAfter(now)) { "메시지 시각이 지금보다 뒤예요" }
+        val r = insert(teamId, me.id, "NOTE", listOf(KakaoMessage(a, at.toString().take(16), 0, body, key)))
+        check(r.excluded == 0) { "메시지 빼기를 요청한 사람의 말은 기록할 수 없어요" }
+        return key
+    }
+
     /** C1 올린 기록: 최근 50개. 올린 사람은 지금 승인된 팀원일 때만 이름을 보인다 */
     fun sources(teamId: Long, userId: Long): List<SourceRow> {
         members.requireApproved(teamId, userId)
