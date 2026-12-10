@@ -1,7 +1,10 @@
 "use client"
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
-import { api, arrowKeys, type IngestResult, type Plan } from "@/lib/api"
+import { api, arrowKeys, day, type IngestResult, type Plan } from "@/lib/api"
+
+type Source = { id: number; kind: string; uploader: string | null; coveredUntil: string | null; uploadedAt: string; messages: number }
+const KIND: Record<string, string> = { KAKAO_FILE: "카톡 파일", PASTE: "붙여넣기", MEETING: "회의 기록", SLACK: "슬랙", DISCORD: "디스코드" }
 import { Icon } from "@/components/Icon"
 
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
@@ -20,6 +23,9 @@ export default function Records() {
   const [plan, setPlan] = useState<Plan | null>(null)
 
   useEffect(() => { api<Plan>(`/teams/${t}/plan`).then(setPlan).catch(() => {}) }, [t, result])
+  // C1 올린 기록: 올리거나 정리할 때마다 다시 불러온다
+  const [sources, setSources] = useState<Source[] | null>(null)
+  useEffect(() => { api<Source[]>(`/teams/${t}/sources`).then(setSources).catch(() => setSources([])) }, [t, result])
 
   async function pick(f: File | undefined) {
     if (!f) return
@@ -79,6 +85,19 @@ export default function Records() {
       <h2>정리</h2>
       <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 몇십 초 걸릴 수 있어요</p>
       <button className="btn block mt" onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "정리하는 중" : "지금 정리하기"}</button>
+      <h2>올린 기록</h2>
+      {sources === null ? <div className="skel" /> : sources.length === 0 ? <p className="sub">아직 올린 대화가 없어요</p> : (
+        <ul className="list plain">
+          {sources.map(x => (
+            <li key={x.id} className="row">
+              <div className="topic"><span>{KIND[x.kind] ?? x.kind}</span><span className="sub" style={{ margin: 0 }}>{day(x.uploadedAt)} {x.uploadedAt.slice(11, 16)}</span></div>
+              <div className="sub" style={{ margin: "2px 0 0" }}>
+                {x.messages}개{x.coveredUntil && `, ${day(x.coveredUntil)} ${x.coveredUntil.slice(11, 16)} 대화까지`}{x.uploader ? `, ${x.uploader}` : ""}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </main>
   )
 }
