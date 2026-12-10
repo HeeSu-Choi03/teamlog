@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useState } from "react"
 import { useParams } from "next/navigation"
-import { api, day, type Todo } from "@/lib/api"
+import { api, day, type Member, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
@@ -13,6 +13,9 @@ export default function Todos() {
   const [items, setItems] = useState<Todo[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
+  const [members, setMembers] = useState<Member[]>([])
+  const org = team?.role === "ORGANIZER"
+  useEffect(() => { if (org) api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {}) }, [t, org])
   const load = useCallback(() => api<Todo[]>(`/teams/${t}/board?mine=${mine}`).then(setItems).catch(e => setErr(e.message)), [t, mine])
   useEffect(() => { load() }, [load])
 
@@ -37,7 +40,14 @@ export default function Todos() {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className={x.done ? "done-t" : undefined} style={{ fontSize: 16, lineHeight: 1.5, overflowWrap: "anywhere" }}>{x.task}</div>
           <div className="due">{x.due ? `${day(x.due)}까지` : "기한 없음"}{x.recheck && <span className="tag guess" style={{ marginLeft: 6 }}>다시 확인</span>}</div>
-          {x.ownerId == null && !x.done && <button className="btn sm mt" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
+          {org && !x.done && (
+            <select className="input mt" style={{ minHeight: 44, width: "auto" }} aria-label={`${x.task} 담당 지정`} value={x.ownerId ?? ""}
+              onChange={e => act(() => api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: e.target.value ? Number(e.target.value) : null } }))}>
+              <option value="">담당자 없음</option>
+              {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
+            </select>
+          )}
+          {!org && x.ownerId == null && !x.done && <button className="btn sm mt" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
         </div>
       </div>
     )
