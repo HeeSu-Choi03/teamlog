@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useState } from "react"
 import { useParams } from "next/navigation"
-import { api, day, type Member, type Todo } from "@/lib/api"
+import { api, arrowKeys, day, type Member, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
@@ -56,9 +56,9 @@ export default function Todos() {
   return (
     <main className="body">
       <h1 className="mt">할 일</h1>
-      <div className="seg" role="tablist">
-        <button role="tab" aria-selected={!mine} className={!mine ? "on" : ""} onClick={() => setMine(false)}>팀 전체</button>
-        <button role="tab" aria-selected={mine} className={mine ? "on" : ""} onClick={() => setMine(true)}>내 할 일</button>
+      <div className="seg" role="tablist" onKeyDown={arrowKeys}>
+        <button role="tab" aria-selected={!mine} tabIndex={mine ? -1 : 0} className={!mine ? "on" : ""} onClick={() => setMine(false)}>팀 전체</button>
+        <button role="tab" aria-selected={mine} tabIndex={mine ? 0 : -1} className={mine ? "on" : ""} onClick={() => setMine(true)}>내 할 일</button>
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       {items === null && !err && <><div className="skel" /><div className="skel" /></>}

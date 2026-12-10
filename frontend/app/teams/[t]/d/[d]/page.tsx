@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { api, day, type Decision } from "@/lib/api"
+import { api, arrowKeys, day, type Decision } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { useToast } from "@/components/useToast"
@@ -95,9 +95,9 @@ export default function Detail() {
         <div className="sheet-bg" onClick={() => setReport(false)}>
           <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="rp" onClick={e => e.stopPropagation()} onSubmit={sendReport}>
             <h1 id="rp" style={{ fontSize: 19 }}>무엇이 문제인가요?</h1>
-            <div className="mt" role="radiogroup">
+            <div className="mt" role="radiogroup" onKeyDown={arrowKeys}>
               {([["WRONG", "잘못 정리됐어요"], ["PRIVACY", "개인정보가 보여요"]] as const).map(([k, l]) =>
-                <button type="button" key={k} role="radio" aria-checked={kind === k} autoFocus={kind === k} className={`opt${kind === k ? " on" : ""}`} onClick={() => setKind(k)}><span className="radio" />{l}</button>)}
+                <button type="button" key={k} role="radio" aria-checked={kind === k} tabIndex={kind === k ? 0 : -1} autoFocus={kind === k} className={`opt${kind === k ? " on" : ""}`} onClick={() => setKind(k)}><span className="radio" />{l}</button>)}
             </div>
             <div className="field"><label htmlFor="nt">메모 (선택)</label><textarea id="nt" className="input" style={{ minHeight: 96 }} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></div>
             {sheetErr && <p className="err" role="alert">{sheetErr}</p>}

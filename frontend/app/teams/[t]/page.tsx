@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api, type Decision, type Member } from "@/lib/api"
+import { api, arrowKeys, type Decision, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
@@ -44,9 +44,9 @@ export default function Ledger() {
       </form>
       {answer && <div className="answer" aria-live="polite">{answer.text}</div>}
 
-      <div className="chips" role="tablist">
+      <div className="chips" role="tablist" onKeyDown={arrowKeys}>
         {([["all", "전체"], ["check", "확인 필요"], ["changed", "바뀐 것"]] as const).map(([k, l]) =>
-          <button key={k} role="tab" aria-selected={f === k} className={`chip${f === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
+          <button key={k} role="tab" aria-selected={f === k} tabIndex={f === k ? 0 : -1} className={`chip${f === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
       </div>
 
       {pending > 0 && <div className="info"><span>들어오려는 사람 <b>{pending}명</b>이 승인을 기다려요</span><Link className="btn primary sm" href={`/teams/${t}/team`}>확인</Link></div>}

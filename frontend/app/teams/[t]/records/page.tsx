@@ -1,7 +1,7 @@
 "use client"
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
-import { api, type IngestResult, type Plan } from "@/lib/api"
+import { api, arrowKeys, type IngestResult, type Plan } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
@@ -50,9 +50,9 @@ export default function Records() {
     <main className="body">
       <h1 className="mt">대화 올리기</h1>
       {plan && <p className="sub">{plan.plan === "PAID" ? "결제한 팀이에요" : plan.billing ? `무료로 ${Math.max(0, plan.freeLimit - plan.used)}번 더 올릴 수 있어요` : `지금은 무료로 쓰는 기간이에요 (${plan.used}번 올림)`}</p>}
-      <div className="seg" role="tablist">
+      <div className="seg" role="tablist" onKeyDown={arrowKeys}>
         {([["file", "카톡 파일"], ["paste", "붙여넣기"], ["meeting", "회의 기록"]] as const).map(([k, l]) =>
-          <button key={k} role="tab" aria-selected={mode === k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null) }}>{l}</button>)}
+          <button key={k} role="tab" aria-selected={mode === k} tabIndex={mode === k ? 0 : -1} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null) }}>{l}</button>)}
       </div>
       <form onSubmit={upload}>
         {mode === "file" && (

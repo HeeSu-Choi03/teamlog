@@ -34,3 +34,15 @@ export function day(iso: string) {
   const w = "일월화수목금토"[new Date(y, m - 1, d).getDay()]
   return `${m}월 ${d}일(${w})`
 }
+
+/** role=tablist·radiogroup 안에서 화살표·Home·End로 옮기고 고른다 */
+export function arrowKeys(e: React.KeyboardEvent<HTMLElement>) {
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"],[role="radio"]')]
+  const i = items.indexOf(document.activeElement as HTMLElement)
+  if (i < 0) return
+  const n = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key]
+  if (n === undefined) return
+  e.preventDefault()
+  const next = items[(n + items.length) % items.length]
+  next.focus(); next.click()
+}

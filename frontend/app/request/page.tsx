@@ -1,6 +1,6 @@
 "use client"
 import { useState } from "react"
-import { api } from "@/lib/api"
+import { api, arrowKeys } from "@/lib/api"
 
 /** P7 가입 없이 삭제·열람 요청 */
 export default function Request() {
@@ -19,9 +19,9 @@ export default function Request() {
       <h1>내 정보 삭제·열람 요청</h1>
       <p className="sub">팀로그를 쓰지 않아도 요청할 수 있어요. 10일 안에 메일로 답해요</p>
       <form onSubmit={send}>
-        <div className="mt" role="radiogroup">
+        <div className="mt" role="radiogroup" onKeyDown={arrowKeys}>
           {([["DELETE", "내 메시지를 지워 주세요"], ["ACCESS", "저장된 내 정보를 보여 주세요"]] as const).map(([k, l]) =>
-            <button type="button" key={k} role="radio" aria-checked={f.kind === k} className={`opt${f.kind === k ? " on" : ""}`} onClick={() => setF({ ...f, kind: k })}><span className="radio" />{l}</button>)}
+            <button type="button" key={k} role="radio" aria-checked={f.kind === k} tabIndex={f.kind === k ? 0 : -1} className={`opt${f.kind === k ? " on" : ""}`} onClick={() => setF({ ...f, kind: k })}><span className="radio" />{l}</button>)}
         </div>
         <div className="field"><label htmlFor="n">이름</label><input id="n" className="input" required maxLength={50} value={f.name} onChange={set("name")} /></div>
         <div className="field"><label htmlFor="c">답을 받을 메일</label><input id="c" className="input" type="email" required value={f.contact} onChange={set("contact")} /></div>
