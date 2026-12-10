@@ -1,6 +1,12 @@
 "use client"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+
+/** 로그인 뒤 돌아갈 곳: 우리 사이트 안 경로만(//나 다른 주소로 못 나가게) */
+function nextPath() {
+  const n = new URLSearchParams(window.location.search).get("next") ?? "/"
+  return n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/"
+}
 import { api } from "@/lib/api"
 
 /** A2 로그인 + A2b 인증 코드 */
@@ -18,7 +24,7 @@ export default function Login() {
   }
   async function verify(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
-    try { await api("/auth/email/verify", { body: { email, code } }); router.replace("/") } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try { await api("/auth/email/verify", { body: { email, code } }); router.replace(nextPath()) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
 
   return (
@@ -27,7 +33,7 @@ export default function Login() {
       <p className="sub">단톡과 회의에서 바뀐 결정을 한곳에 모아요</p>
       {!sent ? (
         <>
-          <a className="btn block mt2" href="/api/auth/kakao" style={{ background: "#fee500", borderColor: "#fee500", color: "#191600", fontWeight: 700 }}>카카오로 시작하기</a>
+          <a className="btn block mt2" href="/api/auth/kakao" onClick={() => sessionStorage.setItem("next", nextPath())} style={{ background: "#fee500", borderColor: "#fee500", color: "#191600", fontWeight: 700 }}>카카오로 시작하기</a>
           <form onSubmit={send}>
             <div className="field">
               <label htmlFor="email">메일로 시작하기</label>

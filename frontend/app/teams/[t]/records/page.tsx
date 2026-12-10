@@ -5,6 +5,7 @@ import { api, type IngestResult, type Plan } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
+const hourAgo = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16) // KST 기준 한 시간 전
 
 /** B1 대화 올리기(카톡 파일·붙여넣기) + C2 회의 기록 올리기 + B2 정리 */
 export default function Records() {
@@ -12,7 +13,7 @@ export default function Records() {
   const [mode, setMode] = useState<"file" | "paste" | "meeting">("file")
   const [text, setText] = useState(""); const [fileName, setFileName] = useState("")
   const [date, setDate] = useState(today())
-  const [start, setStart] = useState(`${today()}T14:00`); const [att, setAtt] = useState(""); const [ext, setExt] = useState("")
+  const [start, setStart] = useState(hourAgo()); const [att, setAtt] = useState(""); const [ext, setExt] = useState("")
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -66,7 +67,7 @@ export default function Records() {
           <div className="field"><label htmlFor="p">복사한 대화</label><textarea id="p" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder="[민재] [오후 9:31] 발표는 17일로 하자" /></div>
         </>}
         {mode === "meeting" && <>
-          <div className="field"><label htmlFor="s">회의 시작</label><input id="s" type="datetime-local" className="input" value={start} onChange={e => setStart(e.target.value)} /></div>
+          <div className="field"><label htmlFor="s">회의 시작</label><input id="s" type="datetime-local" className="input" value={start} max={hourAgo().slice(0, 11) + "23:59"} onChange={e => setStart(e.target.value)} /></div>
           <div className="field"><label htmlFor="a">참석한 팀원 (단톡방 이름, 쉼표로)</label><input id="a" className="input" value={att} onChange={e => setAtt(e.target.value)} /></div>
           <div className="field"><label htmlFor="x">팀 밖 참석자 (선택)</label><input id="x" className="input" value={ext} onChange={e => setExt(e.target.value)} placeholder="교수님" /></div>
           <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>

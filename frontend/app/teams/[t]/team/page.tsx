@@ -35,10 +35,17 @@ export default function TeamTab() {
   }, [t, org])
   useEffect(() => { load() }, [load])
 
-  async function act(fn: () => Promise<unknown>, done?: string) {
-    setErr(null)
-    try { await fn(); if (done) toast(done); load() } catch (x) { setErr((x as Error).message) }
+  const [busy, setBusy] = useState(false)
+  async function act(fn: () => Promise<unknown>, done?: string): Promise<boolean> {
+    if (busy) return false
+    setBusy(true); setErr(null)
+    try { await fn(); if (done) toast(done); load(); return true }
+    catch (x) { setErr((x as Error).message); toast((x as Error).message); return false } finally { setBusy(false) }
   }
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get("slack") === "ok" || q.get("discord") === "ok") toast("연결했어요")
+  }, [toast])
   const link = typeof window !== "undefined" ? `${window.location.origin}/join/${t}` : ""
 
   return (
@@ -107,7 +114,7 @@ export default function TeamTab() {
         ))}
       </div>
       {org && (
-        <form className="acts" onSubmit={e => { e.preventDefault(); act(() => api(`/teams/${t}/channels`, { body: { kind, channel: ch.trim() } }), "채널을 연결했어요").then(() => setCh("")) }}>
+        <form className="acts" onSubmit={e => { e.preventDefault(); act(() => api(`/teams/${t}/channels`, { body: { kind, channel: ch.trim() } }), "채널을 연결했어요").then(ok => { if (ok) setCh("") }) }}>
           <select className="input" style={{ width: 120 }} value={kind} onChange={e => setKind(e.target.value)} aria-label="종류"><option value="SLACK">슬랙</option><option value="DISCORD">디스코드</option></select>
           <input className="input" style={{ flex: 1, minWidth: 140 }} value={ch} onChange={e => setCh(e.target.value)} placeholder="채널 ID" aria-label="채널 ID" />
           <button className="btn" disabled={!ch.trim()}><Icon n="plus" />연결</button>

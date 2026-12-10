@@ -235,9 +235,9 @@ class SlackApiRoutes(
     /** 설치 화면에서 돌아옴: 설치를 시작한 사람이 로그인한 브라우저여야 한다. 끝나면(실패도) 화면으로 돌려보낸다 */
     private fun back(kind: String, code: String?, state: String, error: String?, session: String?, finish: (String, String, Long?) -> Long): org.springframework.http.ResponseEntity<Void> {
         val base = webUrl.trimEnd('/')
-        if (code == null || error != null) return go("$base/?$kind=cancel")
+        if (code == null || error != null) return go("$base/start?$kind=cancel")
         return runCatching { finish(code, state, session?.let { auth.userOf(it) }) }
-            .fold({ go("$base/teams/$it/settings?$kind=ok") }, { go("$base/?$kind=fail") })
+            .fold({ go("$base/teams/$it/team?$kind=ok") }, { go("$base/start?$kind=fail") })
     }
 
     @GetMapping("/api/slack/callback") fun slackBack(@RequestParam(required = false) code: String?, @RequestParam state: String, @RequestParam(required = false) error: String?,

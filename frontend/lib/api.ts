@@ -9,6 +9,9 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   if (opts.text !== undefined) { headers["Content-Type"] = "text/plain;charset=UTF-8"; body = opts.text }
   else if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.body) }
   const res = await fetch(`/api${path}`, { method: opts.method ?? (body ? "POST" : "GET"), headers, body, credentials: "same-origin" })
+  if (res.status === 401 && !path.startsWith("/auth") && typeof window !== "undefined" && window.location.pathname !== "/login") {
+    window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`
+  }
   if (!res.ok) {
     let msg = "잠시 문제가 생겼어요. 다시 해 주세요"
     try { const j = await res.json(); if (j?.detail) msg = j.detail } catch {}

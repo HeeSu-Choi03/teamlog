@@ -7,6 +7,8 @@ import { api, ApiError, type Team } from "@/lib/api"
 export default function Home() {
   const router = useRouter()
   useEffect(() => {
+    const back = sessionStorage.getItem("next") // 카카오 로그인 뒤 원래 가려던 곳
+    if (back) { sessionStorage.removeItem("next"); if (back !== "/") { router.replace(back); return } }
     api<Team[]>("/teams")
       .then(ts => router.replace(ts.length === 1 ? `/teams/${ts[0].id}` : "/start"))
       .catch(e => router.replace(e instanceof ApiError && e.status === 401 ? "/login" : "/start"))

@@ -15,8 +15,12 @@ export default function Start() {
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const [notice, setNotice] = useState<string | null>(null)
   useEffect(() => {
-    api<Team[]>("/teams").then(setTeams).catch(e => e instanceof ApiError && e.status === 401 ? router.replace("/login") : setTeams([]))
+    const q = new URLSearchParams(window.location.search)
+    const r = q.get("slack") ?? q.get("discord")
+    if (r === "fail" || r === "cancel") Promise.resolve().then(() => setNotice(r === "fail" ? "연결하지 못했어요. 팀 탭에서 다시 해 주세요" : "연결을 취소했어요"))
+    api<Team[]>("/teams").then(setTeams).catch(e => { if (!(e instanceof ApiError && e.status === 401)) setErr(e.message) })
   }, [router])
 
   async function create(e: React.FormEvent) {
@@ -33,9 +37,11 @@ export default function Start() {
 
   return (
     <main className="body plain" style={{ paddingTop: 24 }}>
+      {notice && <div className="info" role="status">{notice}</div>}
       {mode === "pick" && <>
         <h1>{teams && teams.length ? "어느 팀으로 갈까요?" : "팀로그를 시작해요"}</h1>
-        {teams === null ? <div className="skel" /> : teams.length > 0 && (
+        {err && mode === "pick" && <p className="err" role="alert">{err}</p>}
+        {teams === null ? (err ? null : <div className="skel" />) : teams.length > 0 && (
           <div className="list mt">
             {teams.map(t => (
               <Link key={t.id} className="row" href={`/teams/${t.id}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 56 }}>
