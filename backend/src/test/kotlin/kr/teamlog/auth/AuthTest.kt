@@ -36,6 +36,44 @@ class AuthTest {
     }
 
     @Autowired lateinit var mvc: MockMvc
+    @Autowired lateinit var db: org.springframework.jdbc.core.simple.JdbcClient
+    @Autowired lateinit var members: kr.teamlog.team.MembershipService
+
+    private fun login(mail: String): Cookie {
+        mvc.perform(post("/api/auth/email/start").contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail"}""")).andExpect(status().isOk)
+        val code = Regex("\\d{6}").find(sent.last { it.first == mail }.second)!!.value
+        val res = mvc.perform(post("/api/auth/email/verify").contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isOk).andReturn().response
+        return Cookie("tl_session", res.getCookie("tl_session")!!.value)
+    }
+
+    @Test
+    fun `새 계정은 필수 동의 전에는 팀 API가 428, 동의하면 된다`() {
+        val c = login("c${System.nanoTime()}@ex.test")
+        mvc.perform(get("/api/teams").cookie(c)).andExpect(status().`is`(428))
+        mvc.perform(get("/api/auth/me").cookie(c)).andExpect(status().isOk).andExpect(jsonPath("$.agreed").value(false))
+        mvc.perform(post("/api/auth/consent").cookie(c).contentType(MediaType.APPLICATION_JSON).content("""{"age14":true,"terms":true,"privacy":true}""")).andExpect(status().isBadRequest)
+        mvc.perform(post("/api/auth/consent").cookie(c).contentType(MediaType.APPLICATION_JSON).content("""{"age14":true,"terms":true,"privacy":true,"overseas":true}""")).andExpect(status().isOk)
+        mvc.perform(get("/api/teams").cookie(c)).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `탈퇴하면 팀에서 나가고 세션과 메일이 지워지며, 혼자 정리 담당인 팀이 있으면 막는다`() {
+        val mail = "w${System.nanoTime()}@ex.test"
+        val c = login(mail)
+        mvc.perform(post("/api/auth/consent").cookie(c).contentType(MediaType.APPLICATION_JSON).content("""{"age14":true,"terms":true,"privacy":true,"overseas":true}""")).andExpect(status().isOk)
+        val me = db.sql("select id from app_user where email = ?").param(mail).query(Long::class.java).single()
+        val team = members.createTeam("탈퇴 시험", me, "민재", java.time.LocalDate.now().plusMonths(4))
+        val other = db.sql("insert into app_user(email, display_name) values (?, 'o') returning id").param("o${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        members.requestJoin(team, other, "서연")
+        val m = db.sql("select id from team_member where team_id = ? and user_id = ?").params(team, other).query(Long::class.java).single()
+        members.approve(team, me, m, "서연")
+        mvc.perform(post("/api/auth/withdraw").cookie(c)).andExpect(status().isConflict)
+        db.sql("update team_member set role = 'ORGANIZER' where team_id = ? and user_id = ?").params(team, other).update()
+        mvc.perform(post("/api/auth/withdraw").cookie(c)).andExpect(status().isNoContent)
+        mvc.perform(get("/api/auth/me").cookie(c)).andExpect(status().isUnauthorized)
+        assertEquals(0L, db.sql("select count(*) from app_user where email = ?").param(mail).query(Long::class.java).single())
+        assertEquals("LEFT", db.sql("select status from team_member where team_id = ? and user_id = ?").params(team, me).query(String::class.java).single())
+    }
 
 
     @Test

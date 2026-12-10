@@ -18,6 +18,12 @@ fun interface MailSender { fun send(to: String, subject: String, body: String) }
 
 /** 설정(키 등)이 아직 없어 쓸 수 없는 기능: 503 */
 class NotReady(message: String) : RuntimeException(message)
+/** 로그인은 했지만 약관 동의 전: 화면은 동의 화면으로 보낸다(428) */
+class NeedConsent : RuntimeException("시작하기 전에 약관에 동의해 주세요")
+
+const val TERMS_VERSION = "2026-12"
+
+data class Account(val name: String, val email: String?, val kakao: Boolean, val marketing: Boolean, val agreed: Boolean)
 
 /** 카카오 인가 코드 → (카카오 회원번호, 닉네임) */
 fun interface KakaoApi { fun user(code: String, redirectUri: String): Pair<String, String?> }
@@ -56,7 +62,7 @@ class AuthBeans {
 }
 
 @Service
-class AuthService(private val db: JdbcClient, private val mail: MailSender, private val kakao: KakaoApi) {
+class AuthService(private val db: JdbcClient, private val mail: MailSender, private val kakao: KakaoApi, private val members: kr.teamlog.team.MembershipService) {
     private val random = SecureRandom()
     private val email = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
@@ -107,7 +113,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
             throw IllegalArgumentException("인증 코드가 맞지 않아요")
         }
         db.sql("update login_code set used_at = now() where email = ? and used_at is null").param(to).update() // 남은 코드도 끝
-        val user = db.sql("""insert into app_user(email, display_name) values (?, ?)
+        val user = db.sql("""insert into app_user(email, display_name, agreed_at) values (?, ?, null)
                              on conflict (email) do update set email = excluded.email returning id""")
             .params(to, to.substringBefore('@').take(30)).query(Long::class.java).single()
         return newSession(user)
@@ -117,7 +123,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
     @Transactional
     fun kakaoLogin(code: String, redirectUri: String): String {
         val (id, nick) = kakao.user(code, redirectUri)
-        val user = db.sql("""insert into app_user(kakao_id, display_name) values (?, ?)
+        val user = db.sql("""insert into app_user(kakao_id, display_name, agreed_at) values (?, ?, null)
                              on conflict (kakao_id) do update set kakao_id = excluded.kakao_id returning id""")
             .params(id, (nick ?: "카카오 사용자").take(30)).query(Long::class.java).single()
         return newSession(user)
@@ -132,6 +138,45 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
 
     fun userOf(token: String): Long? =
         db.sql("select user_id from login_session where token_hash = ? and expires_at > now()").param(sha(token)).query(Long::class.java).list().firstOrNull()
+
+    fun agreed(user: Long): Boolean =
+        db.sql("select agreed_at is not null from app_user where id = ?").param(user).query(Boolean::class.java).list().firstOrNull() ?: false
+
+    fun account(user: Long): Account = db.sql("select display_name, email, kakao_id is not null, marketing, agreed_at is not null from app_user where id = ?")
+        .param(user).query { rs, _ -> Account(rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4), rs.getBoolean(5)) }.single()
+
+    /** A3: 필수 넷(만 14세, 이용약관, 개인정보 수집·이용, 국외 이전) + 선택(새 기능 소식) */
+    fun consent(user: Long, age14: Boolean, terms: Boolean, privacy: Boolean, overseas: Boolean, marketing: Boolean) {
+        require(age14 && terms && privacy && overseas) { "필수 항목에 모두 동의해 주세요" }
+        db.sql("update app_user set agreed_at = now(), terms_version = ?, marketing = ? where id = ?").params(TERMS_VERSION, marketing, user).update()
+    }
+
+    /**
+     * P3 탈퇴: 모든 팀에서 나가고(맡은 할 일은 담당 없음) 세션·로그인 수단·이름을 지운다. 올린 대화는 팀의 기록이라 남는다(빼려면 먼저 '내 메시지 빼기').
+     * 다른 팀원이 있는 팀의 유일한 정리 담당이면 넘긴 뒤에.
+     */
+    @Transactional
+    fun withdraw(user: Long) {
+        val teams = db.sql("select team_id, id, role, status from team_member where user_id = ? and status in ('APPROVED', 'PENDING')").param(user)
+            .query { rs, _ -> listOf(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4)) }.list()
+        for ((teamId, memberId, role, status) in teams) {
+            teamId as Long; memberId as Long
+            if (status == "APPROVED" && role == "ORGANIZER") {
+                val others = db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and id <> ?").params(teamId, memberId).query(Long::class.java).single()
+                val orgs = db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and role = 'ORGANIZER'").param(teamId).query(Long::class.java).single()
+                if (others > 0 && orgs == 1L) {
+                    val name = db.sql("select name from team where id = ?").param(teamId).query(String::class.java).single()
+                    throw IllegalStateException("'$name'의 정리 담당을 다른 팀원에게 넘긴 뒤 탈퇴할 수 있어요")
+                }
+            }
+            db.sql("update team_member set status = 'LEFT', role = 'MEMBER', decided_at = now() where id = ?").param(memberId).update()
+            db.sql("update todo set owner_id = null where owner_id = ? and not done").param(memberId).update()
+        }
+        val mail = db.sql("select email from app_user where id = ?").param(user).query(String::class.java).list().firstOrNull()
+        if (mail != null) db.sql("delete from login_code where email = ?").param(mail).update()
+        db.sql("delete from login_session where user_id = ?").param(user).update()
+        db.sql("update app_user set email = null, kakao_id = null, display_name = '탈퇴한 사용자', marketing = false, deleted_at = now() where id = ?").param(user).update()
+    }
 
     fun logout(token: String) { db.sql("delete from login_session where token_hash = ?").param(sha(token)).update() }
 
