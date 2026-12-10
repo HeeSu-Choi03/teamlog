@@ -1,5 +1,6 @@
 package kr.teamlog.ingest
 
+import kr.teamlog.team.requireOpen
 import kr.teamlog.ledger.lockTeam
 import kr.teamlog.parser.KakaoMessage
 import kr.teamlog.parser.KakaoParser
@@ -173,6 +174,7 @@ class IngestService(
      * ponytail: 봇이 들어간 채널이면 어느 팀 담당이든 연결할 수 있다. 팀마다 슬랙 앱을 설치(OAuth)하게 되면 그 설치의 채널만 받기
      */
     fun connectChannel(teamId: Long, organizerUserId: Long, kind: String, channel: String) {
+        db.requireOpen(teamId)
         members.requireOrganizer(teamId, organizerUserId)
         val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("모르는 채널 종류") }
         // 같은 채널이 다른 글자로 두 번 연결되지 않게 형식을 좁힌다(디스코드: 앞 0 없는 숫자, 슬랙: 대문자 C·G·D로 시작)
@@ -206,6 +208,7 @@ class IngestService(
      * 보관 기간이 지난 팀(넣어도 바로 지워질 원문)은 막는다. 슬랙·디스코드는 가져오기 전에도 본다(채널 전체를 받은 뒤에야 막히지 않게)
      */
     private fun requireWritable(teamId: Long) {
+        db.requireOpen(teamId)
         val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
         check(!scheduled) { "삭제가 예약된 팀이에요. 예약을 취소한 뒤 올려 주세요" }
         check(!retention.rawExpired(teamId)) { "보관 기간이 지난 팀이에요" }

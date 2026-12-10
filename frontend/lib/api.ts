@@ -25,7 +25,10 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   return (t ? JSON.parse(t) : undefined) as T
 }
 
-export type Team = { id: number; name: string; role: string; endsOn: string; deletionAt: string | null; memberId: number }
+export type Team = {
+  id: number; name: string; role: string; endsOn: string; deletionAt: string | null; memberId: number
+  ended: boolean; extended: boolean; rawPurgeOn: string; teamPurgeOn: string // 끝남·지우는 날은 서버가 정한다
+}
 export type Decision = { id: number; topic: string; value: string; status: "NEEDS_CHECK" | "AI_CONFIDENT" | "CONFIRMED"; history: string[]; historyAt?: (string | null)[]; proposed: string | null }
 export type Quote = { author: string; at: string; body: string }
 export type Todo = { id: number; task: string; ownerId: number | null; ownerName: string | null; due: string | null; done: boolean; recheck: boolean; ownerLeft: boolean; decisionId?: number | null }
@@ -62,3 +65,10 @@ export function safePath(n: string | null) {
     return u.origin === window.location.origin ? u.pathname + u.search + u.hash : "/"
   } catch { return "/" }
 }
+
+/** 한국 시간 오늘(YYYY-MM-DD) */
+export const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
+/** YYYY-MM-DD에 n일 더하기 */
+export const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10)
+/** 끝나는 날이 지난 팀(읽기 전용) */
+export const isEnded = (t: Team | null) => !!t?.ended

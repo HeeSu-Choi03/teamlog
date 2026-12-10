@@ -1,5 +1,6 @@
 package kr.teamlog.ledger
 
+import kr.teamlog.team.requireOpen
 import kr.teamlog.extract.DecisionExtractor
 import kr.teamlog.extract.Extraction
 import kr.teamlog.extract.ExtractionFailed
@@ -82,6 +83,7 @@ class LedgerService(
      */
     fun summarize(teamId: Long, userId: Long, limit: Int = CHUNK_CHARS): SummarizeResult {
         val me = members.requireApproved(teamId, userId)
+        db.requireOpen(teamId)
         val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
         check(!scheduled) { "삭제가 예약된 팀은 정리하지 않아요" } // 지울 대화를 AI로 보내지 않게
         check(!retention.rawExpired(teamId)) { "보관 기간이 지난 팀은 정리하지 않아요" }
@@ -134,6 +136,7 @@ class LedgerService(
     fun apply(teamId: Long, ex: Extraction, done: List<String> = emptyList()) {
         tx.executeWithoutResult {
             db.lockTeam(teamId)
+            db.requireOpen(teamId) // 정리가 도는 사이 끝나는 날이 지나면 저장하지 않는다
             var use = ex
             if (done.isNotEmpty()) {
                 val fresh = db.sql("update message set summarized = true where team_id = :t and msg_key in (:k) and not summarized returning msg_key")
@@ -230,6 +233,7 @@ class LedgerService(
         require(ok) { "확정할 값은 1~200자로 써 주세요" }
         tx.executeWithoutResult {
             db.lockTeam(teamId)
+            db.requireOpen(teamId)
             val cur = current(teamId, decisionId)
             // 이미 같은 값으로 확정돼 있으면 처음 확정한 사람을 그대로 두고 후보만 버린다
             val confirmed = db.sql("select status = 'CONFIRMED' from decision where id = ?").param(decisionId).query { rs, _ -> rs.getBoolean(1) }.single()
@@ -252,6 +256,7 @@ class LedgerService(
         members.requireApproved(teamId, userId)
         tx.executeWithoutResult {
             db.lockTeam(teamId)
+            db.requireOpen(teamId)
             current(teamId, decisionId)
             db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status = 'CONFIRMED'").params(decisionId, teamId).update()
         }

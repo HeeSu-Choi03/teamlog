@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { api, day } from "@/lib/api"
+import { api, day, kstToday } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 
 type Notice = {
@@ -41,7 +41,6 @@ function href(n: Notice) {
   return b
 }
 
-const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 
 /** B13 알림: 오늘 / 이번 주 / 그 전. 읽지 않은 것만 점, 열면 모두 읽음 */
 export default function Notices() {

@@ -8,6 +8,12 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** 끝나는 날이 지난 팀은 읽기 전용: 올리기·정리·확정·할 일 바꾸기를 막는다(끝나는 날 당일까지는 쓸 수 있음) */
+fun JdbcClient.requireOpen(teamId: Long) {
+    val ended = sql("select ends_on < ? from team where id = ?").params(RetentionService.today(), teamId).query(Boolean::class.java).list().firstOrNull() ?: false
+    check(!ended) { "끝난 팀이라 읽기만 할 수 있어요. 정리 담당이 끝나는 날을 늘리면 다시 쓸 수 있어요" }
+}
+
 /**
  * 보관 기간(기획안 6-2, R12 309줄):
  * - 팀 끝나는 날 다음 날부터 RAW_DAYS일 뒤: 원문 본문·인용(근거는 메시지 본문을 보여 줌)·다른 이름을 지운다. 결정·할 일 내용은 남긴다

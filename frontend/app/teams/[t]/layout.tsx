@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, usePathname, useRouter } from "next/navigation"
-import { api, ApiError, type Team } from "@/lib/api"
+import { api, ApiError, day, isEnded, type Team } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 import { TeamCtx } from "@/components/team"
 
@@ -44,6 +44,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
         <Link href="/me" className="me-link" aria-label="내 계정"><span className="av" aria-hidden>{me?.name.slice(0, 1) ?? ""}</span></Link>
         </span>
       </header>
+      {isEnded(team) && <p className="ended">{day(team!.endsOn)}에 끝난 팀이에요 (읽기 전용)</p>}
       <nav className="tabs" aria-label="메뉴">
         {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
       </nav>

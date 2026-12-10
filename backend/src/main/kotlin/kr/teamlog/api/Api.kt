@@ -157,6 +157,27 @@ class LedgerApi(private val ledger: LedgerService, private val board: BoardServi
     @PostMapping("/reports/{r}/resolve") fun resolve(me: Me, @PathVariable t: Long, @PathVariable r: Long) = reports.resolve(t, me.userId, r)
     @PostMapping("/summarize") fun summarize(me: Me, @PathVariable t: Long) = ledger.summarize(t, me.userId)
     @GetMapping("/decisions") fun decisions(me: Me, @PathVariable t: Long) = ledger.decisions(t, me.userId)
+    /** D9 결정 장부 내보내기: 결정(바뀐 과정 포함)과 할 일을 마크다운 한 파일로 */
+    @GetMapping("/export") fun export(me: Me, @PathVariable t: Long): org.springframework.http.ResponseEntity<String> {
+        val label = mapOf("CONFIRMED" to "확인됨", "AI_CONFIDENT" to "AI 정리", "NEEDS_CHECK" to "확인 필요")
+        val md = buildString {
+            appendLine("# 결정 장부").appendLine()
+            appendLine("## 결정")
+            for (d in ledger.decisions(t, me.userId)) {
+                appendLine("- ${md(d.topic)}: ${md(d.value)} (${label[d.status] ?: d.status})")
+                if (d.history.size > 1) appendLine("  - 바뀐 과정: ${d.history.joinToString(" → ") { md(it) }}")
+            }
+            appendLine().appendLine("## 할 일")
+            for (x in board.board(t, me.userId)) {
+                val who = listOfNotNull(x.ownerName, x.due?.toString()).joinToString(", ")
+                appendLine("- [${if (x.done) "x" else " "}] ${md(x.task)}${if (who.isEmpty()) "" else " (${md(who)})"}")
+            }
+        }
+        return org.springframework.http.ResponseEntity.ok()
+            .header("Content-Disposition", "attachment; filename=\"teamlog-$t.md\"")
+            .header("X-Content-Type-Options", "nosniff").header("Cache-Control", "no-store")
+            .contentType(org.springframework.http.MediaType("text", "markdown", Charsets.UTF_8)).body(md)
+    }
     @GetMapping("/decisions/{d}/evidence") fun evidence(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.evidence(t, me.userId, d)
     @PostMapping("/decisions/{d}/confirm") fun confirm(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: Confirm) = ledger.confirm(t, me.userId, d, b.value)
     @PostMapping("/decisions/{d}/unconfirm") fun unconfirm(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.unconfirm(t, me.userId, d)
@@ -271,3 +292,6 @@ class NoticeApi(private val notices: kr.teamlog.notice.NoticeService) {
     @GetMapping("/unread") fun unread(me: Me) = mapOf("count" to notices.unread(me.userId))
     @PostMapping("/seen") @ResponseStatus(HttpStatus.NO_CONTENT) fun seen(me: Me, @RequestBody b: Seen) = notices.seen(me.userId, b.upTo)
 }
+
+/** 내보내기 마크다운: 대화에서 온 글자가 링크·이미지·제목·목록으로 바뀌지 않게 서식 문자를 풀고 줄바꿈은 공백으로 */
+fun md(s: String): String = s.replace(Regex("[\\r\\n]+"), " ").replace(Regex("([\\\\`*_\\[\\]!<>])"), "\\\\$1")

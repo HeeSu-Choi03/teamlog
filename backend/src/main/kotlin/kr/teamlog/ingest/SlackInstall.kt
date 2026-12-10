@@ -1,5 +1,6 @@
 package kr.teamlog.ingest
 
+import kr.teamlog.team.requireOpen
 import kr.teamlog.auth.NotReady
 import kr.teamlog.ledger.lockTeam
 import kr.teamlog.team.MembershipService
@@ -122,6 +123,7 @@ class SlackInstallService(
 
     /** 정리 담당이 누르는 '슬랙 연결': 슬랙 설치 화면 주소 */
     fun installUrl(teamId: Long, userId: Long): String {
+        db.requireOpen(teamId)
         members.requireOrganizer(teamId, userId)
         if (clientId.isBlank() || clientSecret.isBlank()) throw NotReady("슬랙 연결은 준비 중이에요")
         box()
@@ -167,6 +169,7 @@ class SlackInstallService(
 
     /** 정리 담당이 누르는 '디스코드 연결': 서비스 봇을 팀 서버에 초대하는 주소(읽기 권한만) */
     fun discordInstallUrl(teamId: Long, userId: Long): String {
+        db.requireOpen(teamId)
         members.requireOrganizer(teamId, userId)
         if (discordClientId.isBlank() || discordToken.isBlank()) throw NotReady("디스코드 연결은 준비 중이에요")
         val state = newState(teamId, userId, "discord")

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api, arrowKeys, type Decision, type Member } from "@/lib/api"
+import { addDays, api, arrowKeys, day, isEnded, kstToday, type Decision, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
@@ -48,6 +48,7 @@ export default function Ledger() {
 
   return (
     <main className="body">
+      {isEnded(team) && <a className="btn primary block mt" href={`/api/teams/${t}/export`} download>결정 장부 내보내기</a>}
       <form onSubmit={ask} className="search mt" role="search">
         <Icon n="search" />
         <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null) }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
@@ -100,6 +101,40 @@ export default function Ledger() {
         </div>
         {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} /></aside>}
       </div>}
+      {isEnded(team) && <Retention />}
     </main>
+  )
+}
+
+/** D9 끝난 팀: 언제 무엇이 지워지는지, 정리 담당은 원문을 지우기 전까지 한 번 끝나는 날을 늘릴 수 있다(최대 30일) */
+function Retention() {
+  const team = useTeam()!
+  const [open, setOpen] = useState(false)
+  const [to, setTo] = useState("")
+  const [err, setErr] = useState<string | null>(null)
+  const y = (iso: string) => `${iso.slice(0, 4)}년 ${day(iso)}`
+  const canExtend = team.role === "ORGANIZER" && !team.extended && kstToday() < team.rawPurgeOn
+  const min = [addDays(team.endsOn, 1), kstToday()].sort()[1], max = addDays(team.endsOn, 30)
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setErr(null)
+    try { await api(`/teams/${team.id}/ends-on`, { method: "PUT", body: { endsOn: to } }); window.location.reload() } catch (x) { setErr((x as Error).message) }
+  }
+  return (
+    <>
+      <dl className="list kv mt">
+        <div className="row"><dt>원문·인용문 삭제</dt><dd>{y(team.rawPurgeOn)}</dd></div>
+        <div className="row"><dt>결정·할 일 삭제</dt><dd>{y(team.teamPurgeOn)}</dd></div>
+        <div className="row"><dt>끝나는 날 늘리기</dt><dd>{team.extended ? "이미 늘렸어요" : "1번, 최대 30일"}</dd></div>
+      </dl>
+      {canExtend && !open && <button className="btn block mt" onClick={() => { setTo(max); setOpen(true) }}>끝나는 날 늘리기</button>}
+      {canExtend && open && min <= max && (
+        <form onSubmit={save} className="field">
+          <label htmlFor="ends">새 끝나는 날 (최대 {day(max)})</label>
+          <input id="ends" type="date" className="input" min={min} max={max} required value={to} onChange={e => setTo(e.target.value)} />
+          {err && <p className="err" role="alert">{err}</p>}
+          <div className="acts"><button className="btn primary sm" disabled={!to}>늘리기</button><button type="button" className="btn ghost sm" onClick={() => setOpen(false)}>취소</button></div>
+        </form>
+      )}
+    </>
   )
 }
