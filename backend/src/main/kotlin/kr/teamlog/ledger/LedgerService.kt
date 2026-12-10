@@ -249,15 +249,27 @@ class LedgerService(
         db.sql("select value from decision where id = ? and team_id = ?").params(decisionId, teamId)
             .query { rs, _ -> rs.getString(1) }.optional().orElseThrow { AccessDenied("결정을 찾을 수 없어요") }
 
-    /** 결정의 근거 대화(최근 3개). 빼기했거나 보관 기간이 지나 본문이 지워진 메시지는 안 보인다 */
+    /** 결정의 근거 대화(최근 3개). 빼기했거나 보관 기간이 지나 본문이 지워진 메시지, 나갔거나 내보내진 팀원의 말은 안 보인다 */
     fun evidence(teamId: Long, userId: Long, decisionId: Long): List<EvidenceQuote> {
         members.requireApproved(teamId, userId)
+        // 나간·내보내진 사람: 대화 속 이름(normName)과 연결한 슬랙·디스코드 ID로 가린다(약속 보드의 "나간 팀원"과 같게)
+        val goneNames = db.sql("select chat_name from team_member where team_id = ? and status in ('LEFT', 'REMOVED') and chat_name is not null")
+            .param(teamId).query(String::class.java).list().filterNotNull().map { kr.teamlog.ingest.normName(it) }.toSet()
+        val goneIds = db.sql(
+            """select a.provider || ':' || a.ext_id from member_account a join team_member m on m.id = a.member_id
+               where a.team_id = ? and m.status in ('LEFT', 'REMOVED')""",
+        ).param(teamId).query(String::class.java).list().filterNotNull().toSet()
         return db.sql(
-            """select m.author_name, to_char(m.at, 'YYYY-MM-DD"T"HH24:MI'), left(m.body, 300)
+            """select m.author_name, to_char(m.at, 'YYYY-MM-DD"T"HH24:MI'), left(m.body, 300), coalesce(m.author_aliases, '{}')
                from decision_evidence e join decision d on d.id = e.decision_id join message m on m.id = e.message_id
                where d.team_id = ? and d.id = ? and m.team_id = d.team_id and not m.excluded and m.body is not null
-               order by m.at desc, m.seq desc limit 3""",
-        ).params(teamId, decisionId).query { rs, _ -> EvidenceQuote(rs.getString(1), rs.getString(2), rs.getString(3)) }.list()
+               order by m.at desc, m.seq desc limit 50""",
+        ).params(teamId, decisionId).query { rs, _ ->
+            @Suppress("UNCHECKED_CAST")
+            val aliases = (rs.getArray(4).array as Array<String?>).filterNotNull()
+            val gone = kr.teamlog.ingest.normName(rs.getString(1)) in goneNames || aliases.any { it in goneIds || kr.teamlog.ingest.normName(it) in goneNames }
+            if (gone) null else EvidenceQuote(rs.getString(1), rs.getString(2), rs.getString(3))
+        }.list().filterNotNull().take(3)
     }
 
     fun decisions(teamId: Long, userId: Long): List<LedgerDecision> {
