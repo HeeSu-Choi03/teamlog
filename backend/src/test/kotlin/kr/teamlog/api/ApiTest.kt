@@ -1,6 +1,7 @@
 package kr.teamlog.api
 
 import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
@@ -30,6 +31,7 @@ class ApiTest {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var db: JdbcClient
+    @Autowired lateinit var retention: kr.teamlog.team.RetentionService
 
     private fun user(n: String) = db.sql("insert into app_user(email, display_name) values (?, ?) returning id").params("$n${System.nanoTime()}@ex.test", n).query(Long::class.java).single()
 
@@ -59,5 +61,28 @@ class ApiTest {
         mvc.perform(post("/api/teams/$t/ask").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"question":"발표 언제?"}"""))
             .andExpect(status().isServiceUnavailable).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("DKU"))))
         mvc.perform(post("/api/teams/$t/join").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("{깨진")).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `문제 신고는 팀원만, 같은 신고는 하나로, 정리 담당이 닫는다`() {
+        val mj = user("민재"); val out = user("밖")
+        val t = Regex("\\d+").find(mvc.perform(post("/api/teams").header("X-Dev-User", mj).contentType(MediaType.APPLICATION_JSON)
+            .content("""{"name":"t","creatorName":"민재","endsOn":"${java.time.LocalDate.now().plusMonths(3)}"}""")).andReturn().response.contentAsString)!!.value
+        val d = db.sql("insert into decision(team_id, topic, topic_norm, value, status) values (?, '발표일', '발표일', '18일', 'AI_CONFIDENT') returning id").param(t.toLong()).query(Long::class.java).single()
+        val body = """{"kind":"PRIVACY","note":"전화번호가 보여요"}"""
+        mvc.perform(post("/api/teams/$t/decisions/$d/reports").header("X-Dev-User", out).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden)
+        repeat(2) { mvc.perform(post("/api/teams/$t/decisions/$d/reports").header("X-Dev-User", mj).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk) }
+        mvc.perform(post("/api/teams/$t/decisions/$d/reports").header("X-Dev-User", mj).contentType(MediaType.APPLICATION_JSON).content("""{"kind":"X"}""")).andExpect(status().isBadRequest)
+        mvc.perform(post("/api/teams/$t/decisions/$d/reports").header("X-Dev-User", mj).contentType(MediaType.APPLICATION_JSON).content("""{"kind":"PRIVACY"}"""))
+        assertEquals("전화번호가 보여요", db.sql("select note from decision_report where decision_id = ?").param(d).query(String::class.java).single()) // 빈 메모로 덮지 않음
+
+        val list = mvc.perform(get("/api/teams/$t/reports").header("X-Dev-User", mj)).andExpect(jsonPath("$.length()").value(1)).andReturn().response.contentAsString
+        val r = Regex("\"id\":(\\d+)").find(list)!!.groupValues[1]
+        mvc.perform(post("/api/teams/$t/reports/$r/resolve").header("X-Dev-User", mj)).andExpect(status().isOk)
+        mvc.perform(post("/api/teams/$t/reports/$r/resolve").header("X-Dev-User", mj)).andExpect(status().isBadRequest)
+        mvc.perform(get("/api/teams/$t/reports").header("X-Dev-User", mj)).andExpect(jsonPath("$.length()").value(0))
+        db.sql("update team set ends_on = current_date - 40 where id = ?").param(t.toLong()).update()
+        retention.purge(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")))
+        assertEquals("", db.sql("select note from decision_report where decision_id = ?").param(d).query(String::class.java).single()) // 보관 기간 뒤 메모도 비움
     }
 }
