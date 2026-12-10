@@ -43,7 +43,7 @@ class BoardServiceTest {
     @BeforeEach
     fun setUp() {
         minjae = user("민재"); harin = user("하린")
-        team = members.createTeam("t", minjae, "민재")
+        team = members.createTeam("t", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
         members.requestJoin(team, harin, "하린")
         members.approve(team, minjae, members.pending(team, minjae).single().id, "하린")
         mjTodo = todo("발표 자료", memberId(minjae))

@@ -30,6 +30,7 @@ class RetentionServiceTest {
     @Autowired lateinit var members: MembershipService
     @Autowired lateinit var ingest: IngestService
     @Autowired lateinit var db: JdbcClient
+    @Autowired lateinit var ledger: kr.teamlog.ledger.LedgerService
 
     private var minjae = 0L
     private var team = 0L
@@ -37,7 +38,7 @@ class RetentionServiceTest {
     @BeforeEach
     fun setUp() {
         minjae = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("m-${System.nanoTime()}@ex.test").query(Long::class.java).single()
-        team = members.createTeam("t", minjae, "민재")
+        team = members.createTeam("t", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
         ingest.uploadKakao(team, minjae, File("../fixtures/kakao/android_ko.txt").readText())
         db.sql("insert into decision(team_id, topic, topic_norm, value, status) values (?, '발표일', '발표일', '18일', 'AI_CONFIDENT')").param(team).update()
     }
@@ -60,11 +61,19 @@ class RetentionServiceTest {
     }
 
     @Test
-    fun `지난 날짜로는 못 정하고, 보관 기간이 지난 팀엔 올리지 못한다`() {
-        assertFailsWith<IllegalArgumentException> { svc.setEndsOn(team, minjae, RetentionService.today().minusDays(40)) }
-        svc.setEndsOn(team, minjae, RetentionService.today().minusDays(10))
-        db.sql("update team set ends_on = ? where id = ?").params(RetentionService.today().minusDays(31), team).update()
+    fun `당기기는 7일 여유, 늘리기는 한 번 최대 30일, 지운 뒤엔 못 바꾸고 정리·올리기도 막힌다`() {
+        val today = RetentionService.today()
+        db.sql("update team set ends_on = ? where id = ?").params(today.plusDays(10), team).update()
+        assertFailsWith<IllegalArgumentException> { svc.setEndsOn(team, minjae, today.minusDays(30)) } // 원문이 하루 뒤 지워질 날짜
+        svc.setEndsOn(team, minjae, today.minusDays(24)) // 원문 지우는 날 = 오늘+7
+        assertFailsWith<IllegalArgumentException> { svc.setEndsOn(team, minjae, today.plusDays(7)) } // 30일 넘게 늘리기
+        svc.setEndsOn(team, minjae, today)
+        assertFailsWith<IllegalStateException> { svc.setEndsOn(team, minjae, today.plusDays(1)) } // 두 번째 늘리기
+        db.sql("update team set ends_on = ? where id = ?").params(today.minusDays(31), team).update()
         assert(svc.rawExpired(team))
+        assertFailsWith<IllegalStateException> { svc.setEndsOn(team, minjae, today) }
         assertFailsWith<IllegalStateException> { ingest.uploadKakao(team, minjae, "2026년 12월 1일 오후 1:00, 민재 : 새 글") }
+        assertFailsWith<IllegalStateException> { ledger.summarize(team, minjae) }
+        assertFailsWith<IllegalArgumentException> { members.createTeam("x", minjae, "민재", today.minusDays(1)) }
     }
 }

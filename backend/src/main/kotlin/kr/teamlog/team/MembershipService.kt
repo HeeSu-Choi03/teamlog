@@ -25,8 +25,9 @@ class MembershipService(private val db: JdbcClient) {
             .optional().orElse(null)
 
     @Transactional
-    fun createTeam(name: String, creatorUserId: Long, creatorName: String): Long {
-        val teamId = db.sql("insert into team(name) values (?) returning id").param(name).query(Long::class.java).single()
+    fun createTeam(name: String, creatorUserId: Long, creatorName: String, endsOn: java.time.LocalDate): Long {
+        require(!endsOn.isBefore(RetentionService.today())) { "끝나는 날은 오늘 이후로 정해 주세요" }
+        val teamId = db.sql("insert into team(name, ends_on) values (?, ?) returning id").params(name, endsOn).query(Long::class.java).single()
         db.sql("insert into team_member(team_id, user_id, role, status, written_name, chat_name, decided_at) values (?, ?, 'ORGANIZER', 'APPROVED', ?, ?, now())")
             .params(teamId, creatorUserId, creatorName, creatorName).update()
         return teamId
