@@ -77,6 +77,8 @@ class LedgerService(
      */
     fun summarize(teamId: Long, userId: Long, limit: Int = CHUNK_CHARS): SummarizeResult {
         members.requireApproved(teamId, userId)
+        val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
+        check(!scheduled) { "삭제가 예약된 팀은 정리하지 않아요" } // 지울 대화를 AI로 보내지 않게
         val msgs = read(teamId, "not summarized", emptyMap())
         // ponytail: 같은 팀이 동시에 정리를 누르면 같은 조각을 두 번 보낼 수 있다(먼저 끝난 쪽만 반영). 비용이 문제되면 팀별 실행 중 표시로
         val parts = chunks(msgs, limit)

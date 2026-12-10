@@ -87,33 +87,36 @@ class MembershipService(private val db: JdbcClient) {
     private fun organizers(teamId: Long) =
         db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and role = 'ORGANIZER'").param(teamId).query(Long::class.java).single()
 
+    // 아래 함수들은 팀 잠금을 먼저 잡고 그다음 권한을 본다: 잠금을 기다리는 사이 내보내지거나 해제된 사람이 한 번 더 행동하지 않게
+
     /** 나가기(멤버 누구나). 맡은 할 일은 담당 없음으로. 마지막 정리 담당은 다른 사람을 지정한 뒤에만 */
     @Transactional
     fun leave(teamId: Long, userId: Long) {
-        val me = requireApproved(teamId, userId)
         db.lockTeam(teamId)
+        val me = requireApproved(teamId, userId)
         if (me.role == "ORGANIZER" && organizers(teamId) == 1L) throw IllegalStateException("다른 팀원을 정리 담당으로 지정한 뒤 나갈 수 있어요")
-        db.sql("update team_member set status = 'LEFT', role = 'MEMBER', decided_at = now() where id = ?").param(me.id).update()
+        db.sql("update team_member set status = 'LEFT', role = 'MEMBER', decided_at = now() where id = ? and status = 'APPROVED'").param(me.id).update()
         db.sql("update todo set owner_id = null where owner_id = ? and not done").param(me.id).update()
     }
 
-    /** 내보내기(정리 담당). 접근이 바로 끊기고 다시 들어올 수 없다. 맡은 할 일은 담당 없음으로 */
+    /** 내보내기(정리 담당). 접근이 바로 끊기고 다시 들어올 수 없다. 맡은 할 일은 담당 없음으로. 마지막 정리 담당은 내보낼 수 없다 */
     @Transactional
     fun remove(teamId: Long, organizerUserId: Long, memberId: Long) {
+        db.lockTeam(teamId)
         val me = requireOrganizer(teamId, organizerUserId)
         require(memberId != me.id) { "자신은 내보낼 수 없어요. 나가기를 써 주세요" }
-        db.lockTeam(teamId)
-        val n = db.sql("update team_member set status = 'REMOVED', role = 'MEMBER', decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'APPROVED'")
-            .params(me.id, memberId, teamId).update()
-        if (n == 0) throw IllegalArgumentException("팀원을 찾지 못했어요")
+        val role = db.sql("select role from team_member where id = ? and team_id = ? and status = 'APPROVED'").params(memberId, teamId)
+            .query { rs, _ -> rs.getString(1) }.list().firstOrNull() ?: throw IllegalArgumentException("팀원을 찾지 못했어요")
+        if (role == "ORGANIZER" && organizers(teamId) == 1L) throw IllegalStateException("정리 담당은 한 명 이상 있어야 해요")
+        db.sql("update team_member set status = 'REMOVED', role = 'MEMBER', decided_by = ?, decided_at = now() where id = ?").params(me.id, memberId).update()
         db.sql("update todo set owner_id = null where owner_id = ? and not done").param(memberId).update()
     }
 
     /** 정리 담당 지정·해제(정리 담당). 마지막 정리 담당은 해제할 수 없다 */
     @Transactional
     fun setRole(teamId: Long, organizerUserId: Long, memberId: Long, organizer: Boolean) {
-        requireOrganizer(teamId, organizerUserId)
         db.lockTeam(teamId)
+        requireOrganizer(teamId, organizerUserId)
         val role = if (organizer) "ORGANIZER" else "MEMBER"
         val cur = db.sql("select role from team_member where id = ? and team_id = ? and status = 'APPROVED'").params(memberId, teamId)
             .query { rs, _ -> rs.getString(1) }.list().firstOrNull() ?: throw IllegalArgumentException("팀원을 찾지 못했어요")
@@ -125,16 +128,32 @@ class MembershipService(private val db: JdbcClient) {
     /** 팀 삭제 예약: 7일 뒤 지운다(기획안 6-2). 이미 예약돼 있으면 그 시각 그대로. 돌려주는 값 = 지워지는 시각 */
     @Transactional
     fun scheduleDeletion(teamId: Long, organizerUserId: Long): java.time.OffsetDateTime {
+        db.lockTeam(teamId)
         requireOrganizer(teamId, organizerUserId)
         return db.sql("update team set deletion_scheduled_at = coalesce(deletion_scheduled_at, now() + interval '7 days') where id = ? returning deletion_scheduled_at")
             .param(teamId).query { rs, _ -> rs.getObject(1, java.time.OffsetDateTime::class.java) }.single()
     }
 
-    /** 삭제 예약 취소(정리 담당 누구나) */
+    /** 삭제 예약 취소(정리 담당 누구나). 예약 시각이 이미 지났으면 취소할 수 없다 */
+    @Transactional
     fun cancelDeletion(teamId: Long, organizerUserId: Long) {
+        db.lockTeam(teamId)
         requireOrganizer(teamId, organizerUserId)
-        db.sql("update team set deletion_scheduled_at = null where id = ?").param(teamId).update()
+        val n = db.sql("update team set deletion_scheduled_at = null where id = ? and (deletion_scheduled_at is null or deletion_scheduled_at > now())").param(teamId).update()
+        if (n == 0) throw IllegalStateException("삭제 시각이 지나 취소할 수 없어요")
     }
+
+    /** 삭제 예약 시각(승인된 팀원 누구나 볼 수 있다: 정리 담당 한 명이 몰래 지우지 못하게). 없으면 null */
+    fun deletionScheduledAt(teamId: Long, userId: Long): java.time.OffsetDateTime? {
+        requireApproved(teamId, userId)
+        return db.sql("select deletion_scheduled_at from team where id = ?").param(teamId)
+            .query { rs, _ -> rs.getObject(1, java.time.OffsetDateTime::class.java) }.list().firstOrNull()
+    }
+
+    /** "내 메시지 빼기"는 나가거나 내보내진 뒤에도 할 수 있다(기획안: 탈퇴자·내보내진 사람도 요청 가능). 대화 속 이름이 연결됐던 사람만 */
+    fun requireFormerOrCurrent(teamId: Long, userId: Long): Member =
+        find(teamId, userId)?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED") && it.chatName != null }
+            ?: throw AccessDenied("이 팀의 대화 속 이름이 연결된 적이 없어요")
 
     /** 예약 시각이 지난 팀을 지운다(원문·장부·할 일은 외래 키 cascade). 지운 팀 수 */
     // ponytail: 백업 30일 안 삭제는 DB 백업 보관 설정으로(코드 밖)

@@ -153,4 +153,17 @@ class IngestServiceTest {
         assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, "a", meetAt, listOf("민재"), listOf("하린")) }
         assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, "민재 30:00:00\n늦은 말", meetAt, listOf("민재"), emptyList()) }
     }
+
+    @Test
+    fun `R13 - 나간 뒤에도 내 메시지 빼기를 할 수 있고, 삭제 예약 중엔 올리지 못한다`() {
+        svc.uploadKakao(team, minjae, full)
+        members.leave(team, harin)
+        svc.optOut(team, harin)
+        assert(bodies().filter { it.first == "하린" }.all { it.second == null })
+        members.scheduleDeletion(team, minjae)
+        assertEquals(true, members.deletionScheduledAt(team, minjae) != null)
+        assertFailsWith<IllegalStateException> { svc.uploadKakao(team, minjae, full) }
+        members.cancelDeletion(team, minjae)
+        svc.uploadKakao(team, minjae, full)
+    }
 }

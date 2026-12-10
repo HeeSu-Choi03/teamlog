@@ -139,12 +139,24 @@ class MembershipServiceTest {
         assert(at.isAfter(java.time.OffsetDateTime.now().plusDays(6)))
         assertEquals(at, svc.scheduleDeletion(team, minjae)) // 다시 눌러도 미뤄지지 않는다
         svc.cancelDeletion(team, minjae)
-        assertEquals(0, svc.purgeDeletedTeams())
+        svc.purgeDeletedTeams() // 다른 테스트의 팀이 지워질 수 있어 건수는 보지 않는다
+        assertEquals(1L, db.sql("select count(*) from team where id = ?").param(team).query(Long::class.java).single())
         assertEquals(0L, db.sql("select count(*) from team where id = ? and deletion_scheduled_at is not null").param(team).query(Long::class.java).single())
         db.sql("update team set deletion_scheduled_at = now() - interval '1 minute' where id = ?").param(team).update()
         db.sql("insert into todo(team_id, task) values (?, 'x')").param(team).update()
         svc.purgeDeletedTeams()
         assertEquals(0L, db.sql("select count(*) from team where id = ?").param(team).query(Long::class.java).single())
         assertEquals(0L, db.sql("select count(*) from todo where team_id = ?").param(team).query(Long::class.java).single())
+    }
+
+    @Test
+    fun `R13 - 내보내진 뒤 나가기로 상태를 바꿀 수 없고, 지난 삭제 예약은 취소 못 한다`() {
+        val h = joinHarin()
+        svc.remove(team, minjae, h)
+        assertFailsWith<AccessDenied> { svc.leave(team, harin) }
+        assertEquals("REMOVED", db.sql("select status from team_member where id = ?").param(h).query(String::class.java).single())
+        svc.scheduleDeletion(team, minjae)
+        db.sql("update team set deletion_scheduled_at = now() - interval '1 minute' where id = ?").param(team).update()
+        assertFailsWith<IllegalStateException> { svc.cancelDeletion(team, minjae) }
     }
 }
