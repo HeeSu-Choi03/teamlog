@@ -97,6 +97,7 @@ data class Done(val done: Boolean)
 data class Assign(val memberId: Long?)
 data class Question(val question: String)
 data class Channel(val kind: String, val channel: String)
+data class NewDataRequest(val kind: String, val name: String, val contact: String, val teamHint: String = "", val chatName: String = "", val detail: String = "")
 data class NewReport(val kind: String, val note: String = "")
 
 @RestController
@@ -148,4 +149,11 @@ class LedgerApi(private val ledger: LedgerService, private val board: BoardServi
     @PostMapping("/todos/{id}/claim") fun claim(me: Me, @PathVariable t: Long, @PathVariable id: Long) = board.claim(t, me.userId, id)
     @PutMapping("/todos/{id}/owner") fun assign(me: Me, @PathVariable t: Long, @PathVariable id: Long, @RequestBody b: Assign) = board.assign(t, me.userId, id, b.memberId)
     @PostMapping("/ask") fun ask(me: Me, @PathVariable t: Long, @RequestBody b: Question) = ask.ask(t, me.userId, b.question)
+}
+
+/** 가입 없이 쓰는 열람·삭제 요청(로그인 없음) */
+@RestController
+class DataRequestApi(private val requests: kr.teamlog.team.DataRequestService) {
+    @PostMapping("/api/data-requests") fun submit(@RequestBody b: NewDataRequest) =
+        mapOf("dueOn" to requests.submit(b.kind, b.name, b.contact, b.teamHint, b.chatName, b.detail))
 }

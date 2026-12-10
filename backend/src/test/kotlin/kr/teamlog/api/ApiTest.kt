@@ -85,4 +85,17 @@ class ApiTest {
         retention.purge(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")))
         assertEquals("", db.sql("select note from decision_report where decision_id = ?").param(d).query(String::class.java).single()) // 보관 기간 뒤 메모도 비움
     }
+
+    @Test
+    fun `가입 없이 열람·삭제 요청, 기한 10일, 같은 메일 하루 3번`() {
+        val mail = "p${System.nanoTime()}@ex.test"
+        val body = """{"kind":"DELETE","name":"지우","contact":"$mail","teamHint":"캡스톤 3조","chatName":"지우","detail":"제 메시지를 지워 주세요"}"""
+        repeat(3) {
+            mvc.perform(post("/api/data-requests").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk).andExpect(jsonPath("$.dueOn").value(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(10).toString()))
+        }
+        mvc.perform(post("/api/data-requests").contentType(MediaType.APPLICATION_JSON).content(body.uppercase().replace("DELETE", "DELETE"))).andExpect(status().isBadRequest)
+        mvc.perform(post("/api/data-requests").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict)
+        mvc.perform(post("/api/data-requests").contentType(MediaType.APPLICATION_JSON).content(body.replace(mail, "메일아님"))).andExpect(status().isBadRequest)
+    }
 }
