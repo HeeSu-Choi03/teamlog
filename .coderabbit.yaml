@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: ko-KR
+reviews:
+  profile: assertive
+  auto_review:
+    enabled: true
+    # 기본 브랜치(main) 말고 다른 브랜치를 대상으로 한 PR도 자동 리뷰
+    base_branches:
+      - ".*"
+  path_instructions:
+    - path: "backend/src/main/kotlin/kr/teamlog/parser/**"
+      instructions: "parser-ts/src/kakao.ts와 결과가 같아야 한다. 한쪽만 바뀌었으면 지적할 것."
+    - path: "parser-ts/src/**"
+      instructions: "backend의 KakaoParser.kt와 결과가 같아야 한다. 한쪽만 바뀌었으면 지적할 것. 브라우저에서도 돌아야 하므로 Node 전용 API 금지."
+    - path: "fixtures/**"
+      instructions: "합성 예시만. 실제 대화·실명·연락처가 들어오면 지적할 것."

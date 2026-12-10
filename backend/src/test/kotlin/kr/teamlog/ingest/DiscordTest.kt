@@ -1,0 +1,99 @@
+package kr.teamlog.ingest
+
+import kr.teamlog.team.MembershipService
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.postgresql.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** 가짜 디스코드: after 다음 메시지를 한 쪽 pageSize개씩, 최신순으로(실제 API처럼) */
+class FakeDiscord(var messages: List<Map<String, Any?>>, private val pageSize: Int = 100, var content: Boolean = true) : DiscordApi {
+    val afters = mutableListOf<Long>()
+    override fun canReadContent() = content
+    override fun messages(channel: String, after: Long): List<Map<String, Any?>> {
+        afters += after
+        return messages.filter { (it["id"] as String).toLong() > after }.sortedBy { (it["id"] as String).toLong() }
+            .take(pageSize).reversed()
+    }
+}
+
+private val minjae = mapOf("id" to "1", "username" to "minjae", "global_name" to "민재")
+private val harin = mapOf("id" to "2", "username" to "harin", "global_name" to "하린")
+private val bot = mapOf("id" to "9", "username" to "bot", "bot" to true)
+
+fun dmsg(id: Long, author: Map<String, Any?>, content: String, type: Int = 0, mentions: List<Map<String, Any?>> = emptyList()) =
+    mapOf("id" to id.toString(), "type" to type, "author" to author, "content" to content, "mentions" to mentions,
+        "timestamp" to java.time.Instant.ofEpochSecond(1765357200L + (id - 100) * 30).toString())
+
+class DiscordFetchTest {
+    @Test
+    fun `쪽을 넘겨 모두 가져오고, 사람 글만 오래된 순으로, 멘션을 이름으로 푼다`() {
+        val api = FakeDiscord(listOf(
+            dmsg(100, minjae, "발표는 <@2> 확인 후 18일로", mentions = listOf(harin)),
+            dmsg(101, harin, "좋아 <#55> 에 올릴게 <:ok:77>"),
+            dmsg(102, bot, "봇 알림"),
+            dmsg(103, harin, "고정함", type = 6),
+            dmsg(104, harin, "답장이야", type = 19),
+        ), pageSize = 2)
+        val (ms, newest) = DiscordFetch.history(api, "C1", null)
+        assertEquals(listOf("민재", "하린", "하린"), ms.map { it.author })
+        assertEquals(listOf("발표는 @하린 확인 후 18일로", "좋아 #채널 에 올릴게 :ok:", "답장이야"), ms.map { it.body })
+        assertEquals("2025-12-10T18:00", ms.first().at) // 1765357200 = 2025-12-10 18:00 KST
+        assertEquals(104L, newest)
+        assertEquals(listOf(0L, 101L, 103L, 104L), api.afters)
+    }
+}
+
+class DiscordBlankTest {
+    @Test
+    fun `투표·전달처럼 본문이 빈 글은 건너뛰고 위치는 넘어간다`() {
+        val poll = dmsg(101, harin, "") + ("poll" to mapOf("question" to mapOf("text" to "언제?")))
+        val api = FakeDiscord(listOf(dmsg(100, minjae, "ok"), poll, dmsg(102, harin, ""), dmsg(103, minjae, "다음")))
+        val f = DiscordFetch.history(api, "C1", null)
+        assertEquals(listOf("ok", "다음"), f.messages.map { it.body })
+        assertEquals(103L, f.newest)
+    }
+}
+
+@SpringBootTest
+@Testcontainers
+class DiscordSyncTest {
+    companion object {
+        @Container
+        @ServiceConnection
+        @JvmStatic
+        val pg = PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))
+    }
+
+    @Autowired lateinit var svc: IngestService
+    @Autowired lateinit var members: MembershipService
+    @Autowired lateinit var db: JdbcClient
+
+    @Test
+    fun `지난번 이후만 가져오고, 빼기한 사람 본문은 저장하지 않는다`() {
+        val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("m${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        val team = members.createTeam("t", me, "민재")
+        db.sql("insert into opt_out(team_id, chat_name) values (?, '하린')").param(team).update()
+        val api = FakeDiscord(listOf(dmsg(100, minjae, "a"), dmsg(101, harin, "b")))
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { svc.syncDiscord(team, me, "123456789012345678", api) }
+        svc.connectChannel(team, me, "DISCORD", "123456789012345678")
+        api.content = false // 내용 권한이 꺼져 있으면 가져오지 않고 알린다
+        kotlin.test.assertFailsWith<IllegalStateException> { svc.syncDiscord(team, me, "123456789012345678", api) }
+        api.content = true
+
+        assertEquals(2, svc.syncDiscord(team, me, "123456789012345678", api)!!.added)
+        assertNull(svc.syncDiscord(team, me, "123456789012345678", api))
+        assertEquals(101L, api.afters.last())
+        api.messages = api.messages + dmsg(102, minjae, "c")
+        assertEquals(1, svc.syncDiscord(team, me, "123456789012345678", api)!!.added)
+        val rows = db.sql("select author_name, body from message where team_id = ? order by at, seq").param(team).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list()
+        assertEquals(listOf("민재" to "a", "하린" to null, "민재" to "c"), rows)
+    }
+}

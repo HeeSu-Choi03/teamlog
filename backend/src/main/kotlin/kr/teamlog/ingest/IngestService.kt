@@ -1,0 +1,241 @@
+package kr.teamlog.ingest
+
+import kr.teamlog.ledger.lockTeam
+import kr.teamlog.parser.KakaoMessage
+import kr.teamlog.parser.KakaoParser
+import org.springframework.transaction.support.TransactionTemplate
+import kr.teamlog.team.AccessDenied
+import kr.teamlog.team.MembershipService
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDateTime
+
+/** 빼기 비교용 이름: 공백 빼고 소문자("하린 ", "하 린"도 같은 사람으로). 별칭("하린이")은 못 잡음 */
+// NFKC(전각 영문·분해된 한글을 한 모양으로) 뒤 공백·제어·서식·결합 문자와 한글 채움 문자 등을 빼고 소문자로: 보이지 않는 글자로 빼기를 피하지 못하게
+private val NAME_DROP = setOf(Character.CONTROL, Character.FORMAT, Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.PRIVATE_USE).map { it.toInt() }.toSet() // 미지정(JDK보다 새 이모지 등)은 남긴다
+private val NAME_BLANK = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
+fun normName(s: String): String {
+    // 소문자로 먼저 바꾼다: İ → i + 결합 점, 결합 점은 아래에서 빠진다
+    val n = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC).lowercase()
+    val sb = StringBuilder()
+    n.codePoints().filter { !Character.isWhitespace(it) && !Character.isSpaceChar(it) && Character.getType(it) !in NAME_DROP && it !in NAME_BLANK }
+        .forEach { sb.appendCodePoint(it) }
+    return sb.toString()
+}
+
+/** 회의 받아쓰기에서 이름을 읽었지만 팀원·외부 참석자 누구와도 맞지 않는 사람 */
+const val UNKNOWN_SPEAKER = "알 수 없는 참석자"
+
+data class IngestResult(val sourceId: Long, val added: Int, val duplicate: Int, val excluded: Int, val skippedLines: Int, val coveredUntil: LocalDateTime?)
+
+/**
+ * 카톡 내보내기 업로드(기획안 3-3 증분 업로드):
+ * - 같은 대화를 다시 올려도 메시지 키로 이미 있는 것은 건너뛴다
+ * - "내 메시지 빼기"한 대화 속 이름의 메시지는 본문을 저장하지 않는다
+ * - 승인된 팀원만 올릴 수 있다
+ */
+@Service
+class IngestService(
+    private val db: JdbcClient,
+    private val members: MembershipService,
+    private val tx: TransactionTemplate,
+) {
+
+    @Transactional
+    fun uploadKakao(teamId: Long, userId: Long, text: String): IngestResult {
+        val me = members.requireApproved(teamId, userId)
+        val parsed = KakaoParser.parse(text)
+        require(parsed.messages.isNotEmpty()) { "카톡 대화 형식을 읽지 못했어요" }
+        return insert(teamId, me.id, "KAKAO_FILE", parsed.messages).let { it.copy(skippedLines = it.skippedLines + parsed.skipped) }
+    }
+
+    /**
+     * 회의 받아쓰기·회의록 붙여넣기(기획안 3-4, C2). 파일(txt·srt·vtt)은 화면이 텍스트로 읽어 보낸다.
+     * - 말한 사람: 팀원 대화 속 이름이면 그 이름(빼기가 그대로 적용), 외부 참석자 이름이면 "외부 참석자", "참석자 1" 같은 번호 이름은 그대로(정리 때 AI가 추정), 없으면 "회의"
+     * - 시각: 회의 시작 + 받아쓰기의 경과 시간
+     * - 맨 앞에 참석자 줄을 넣어 AI가 번호 이름을 추정할 수 있게 한다
+     * ponytail: 같은 회의를 고쳐서 다시 올리면 중복으로 들어간다. 회의 단위로 바꿔 넣기가 필요하면 source에 회의 키를 두기
+     */
+    @Transactional
+    fun uploadMeeting(teamId: Long, userId: Long, text: String, startedAt: LocalDateTime, attendees: List<String>, externals: List<String>): IngestResult {
+        val me = members.requireApproved(teamId, userId)
+        require(text.isNotBlank()) { "회의 내용이 비어 있어요" }
+        require(text.length <= 300_000) { "회의 기록이 너무 길어요. 나눠서 올려 주세요" }
+        require(!isFuture(startedAt)) { "회의 날짜가 미래예요" }
+        val team = db.sql("select chat_name from team_member where team_id = ? and status = 'APPROVED' and chat_name is not null").param(teamId)
+            .query { rs, _ -> rs.getString(1) }.list().associateBy { normName(it) } - ""
+        val outside = externals.map { normName(it) }.filter { it.isNotEmpty() }.toSet()
+        require(outside.none { it in team }) { "외부 참석자 이름이 팀원 이름과 같아요. 구분되게 적어 주세요" }
+        val present = attendees.map { team[normName(it)] ?: throw IllegalArgumentException("팀원이 아닌 참석자예요: $it") }.distinct()
+        fun known(label: String) = normName(label).let { it in team || it in outside } || MeetingText.GENERIC.matches(label)
+        // 모르는 이름의 머리줄("하린님 00:10", "하린(PM) 00:10")은 앞부분이 팀원 이름이면 그 팀원으로(가장 긴 것): 빼기가 그대로 먹게
+        fun prefixMember(label: String) = normName(label).let { n -> team.keys.filter { n.startsWith(it) }.maxByOrNull { it.length } }?.let { team.getValue(it) }
+        fun author(t: MeetingText.Turn): String {
+            val sp = t.speaker ?: return "회의"
+            if (t.unsure) return prefixMember(sp) ?: UNKNOWN_SPEAKER
+            return team[normName(sp)] ?: if (normName(sp) in outside) "외부 참석자" else sp
+        }
+        val turns = MeetingText.turns(text, ::known)
+        require(turns.isNotEmpty()) { "회의 내용이 비어 있어요" }
+        require(turns.all { it.offsetSec <= 86_400 }) { "받아쓰기 경과 시간이 24시간을 넘어요. 시간 표기를 확인해 주세요" }
+        val start = startedAt.withSecond(0).withNano(0)
+        require(!isFuture(start.plusSeconds(turns.maxOf { it.offsetSec }))) { "회의 끝 시각이 미래예요. 회의 날짜를 확인해 주세요" }
+        val authors = turns.map { author(it) }
+
+        // 빼기한 팀원이 팀에 있으면(참석자 목록과 상관없이: 목록은 올리는 사람이 고른 것) 말한 사람을 모르는 덩어리를 받지 않는다
+        val optedOut = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set()
+        require(optedOut.isEmpty() || authors.none { it == "회의" || it == UNKNOWN_SPEAKER || MeetingText.GENERIC.matches(it) }) {
+            "'내 메시지 빼기'를 한 팀원이 있는 팀이에요. 말한 사람 이름이 모두 붙은 받아쓰기만 올릴 수 있어요"
+        }
+
+        // 참석자 줄: 빼기한 팀원은 이름 대신 수만, 외부 참석자도 수만
+        val (hidden, shown) = present.partition { normName(it) in optedOut }
+        val head = "참석자: " + (shown + listOfNotNull(
+            hidden.size.takeIf { it > 0 }?.let { "팀원 ${it}명" },
+            outside.size.takeIf { it > 0 }?.let { "외부 참석자 ${it}명" },
+        )).joinToString(", ").ifEmpty { "적지 않음" }
+        // 외부 참석자 이름은 본문에서도 지운다(기획안: 비멤버는 이름 대신 "외부 참석자")
+        val rawOutside = externals.map { it.trim() }.filter { it.length >= 2 }.sortedByDescending { it.length }
+        fun scrub(s: String) = rawOutside.fold(s) { acc, n -> acc.replace(n, "외부 참석자") }
+        val rows = listOf("회의" to MeetingText.Turn(null, 0, head)) + authors.zip(turns)
+        val seqs = mutableMapOf<LocalDateTime, Int>()
+        val seen = mutableMapOf<String, Int>()
+        val msgs = rows.map { (a, t) ->
+            val at = start.plusSeconds(t.offsetSec).withSecond(0)
+            val body = scrub(t.text)
+            // 키는 덩어리 번호 대신 (시각, 사람, 본문, 같은 것 중 몇 번째): 중간에 덩어리가 늘어도 뒤가 모두 새 키가 되지 않게
+            val base = "meeting\u0001$start\u0001${t.offsetSec}\u0001$a\u0001$body"
+            val n = seen.merge(base, 1, Int::plus)!!
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest("$base\u0001$n".toByteArray(Charsets.UTF_8))
+            KakaoMessage(a, at.toString().take(16), seqs.merge(at, 1, Int::plus)!! - 1, body, java.util.HexFormat.of().formatHex(digest).take(16))
+        }
+        return insert(teamId, me.id, "MEETING", msgs)
+    }
+
+    /**
+     * 정리 담당이 슬랙·디스코드 채널을 팀에 연결한다. 가져오기는 연결된 채널만 된다.
+     * ponytail: 봇이 들어간 채널이면 어느 팀 담당이든 연결할 수 있다. 팀마다 슬랙 앱을 설치(OAuth)하게 되면 그 설치의 채널만 받기
+     */
+    fun connectChannel(teamId: Long, organizerUserId: Long, kind: String, channel: String) {
+        members.requireOrganizer(teamId, organizerUserId)
+        val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("모르는 채널 종류") }
+        // 같은 채널이 다른 글자로 두 번 연결되지 않게 형식을 좁힌다(디스코드: 앞 0 없는 숫자, 슬랙: 대문자 C·G·D로 시작)
+        val ok = if (kind == "DISCORD") channel.matches(Regex("""[1-9]\d{16,19}""")) else channel.matches(Regex("""[CGD][A-Z0-9]{8,}"""))
+        require(ok) { "채널 ID 형식이 아니에요" }
+        db.sql("insert into $table(team_id, channel_id) values (?, ?) on conflict do nothing").params(teamId, channel).update()
+    }
+
+    private fun requireConnected(table: String, teamId: Long, channel: String) {
+        val n = db.sql("select count(*) from $table where team_id = ? and channel_id = ?").params(teamId, channel).query(Long::class.java).single()
+        if (n == 0L) throw AccessDenied("팀에 연결된 채널이 아니에요")
+    }
+
+    /**
+     * 슬랙 채널에서 지난번 이후 메시지를 가져온다(기획안: 슬랙은 자동 가져오기).
+     * 슬랙 호출은 트랜잭션 밖에서, 저장과 "어디까지 가져왔는지" 갱신은 한 트랜잭션에서.
+     */
+    fun syncSlack(teamId: Long, userId: Long, channel: String, api: SlackApi): IngestResult? {
+        val me = members.requireApproved(teamId, userId)
+        requireConnected("slack_channel", teamId, channel)
+        val oldest = db.sql("select last_ts from slack_channel where team_id = ? and channel_id = ?").params(teamId, channel)
+            .query { rs, _ -> rs.getString(1) }.list().firstOrNull()
+        val f = SlackFetch.history(api, channel, oldest)
+        val newest = f.newest ?: return null
+        return tx.execute {
+            // 입장 알림만 있던 구간도 다시 가져오지 않도록 걸러진 것까지 포함한 가장 새 ts로(슬랙 ts는 정수 10자리.소수 6자리라 숫자로 비교)
+            db.sql("update slack_channel set last_ts = ? where team_id = ? and channel_id = ? and (last_ts is null or last_ts::numeric < ?::numeric)")
+                .params(newest, teamId, channel, newest).update()
+            when {
+                f.messages.isNotEmpty() -> insert(teamId, me.id, "SLACK", f.messages, f.aliases).let { it.copy(skippedLines = it.skippedLines + f.skipped) }
+                f.skipped > 0 -> IngestResult(0, 0, 0, 0, f.skipped, null) // 넣은 글은 없지만 건너뛴 글이 있음(sourceId 0 = 출처 없음)
+                else -> null
+            }
+        }
+    }
+
+    /** 디스코드 채널에서 지난번 이후 메시지를 가져온다(슬랙과 같은 흐름, 위치는 메시지 id) */
+    fun syncDiscord(teamId: Long, userId: Long, channel: String, api: DiscordApi): IngestResult? {
+        val me = members.requireApproved(teamId, userId)
+        requireConnected("discord_channel", teamId, channel)
+        val after = db.sql("select last_id from discord_channel where team_id = ? and channel_id = ?").params(teamId, channel)
+            .query { rs, _ -> rs.getObject(1) as Long? }.list().firstOrNull()
+        // 권한이 없으면 본문이 빈 채로 와 그 구간을 잃는다: 가져오기 전에 확인하고 멈춘다
+        check(api.canReadContent()) { "디스코드 봇에 '메시지 내용' 권한을 켜 주세요" }
+        val f = DiscordFetch.history(api, channel, after)
+        val newest = f.newest ?: return null
+        return tx.execute {
+            db.sql("update discord_channel set last_id = greatest(coalesce(last_id, 0), ?) where team_id = ? and channel_id = ?")
+                .params(newest, teamId, channel).update()
+            when {
+                f.messages.isNotEmpty() -> insert(teamId, me.id, "DISCORD", f.messages, f.aliases).let { it.copy(skippedLines = it.skippedLines + f.skipped) }
+                f.skipped > 0 -> IngestResult(0, 0, 0, 0, f.skipped, null)
+                else -> null
+            }
+        }
+    }
+
+    /** 메시지를 넣는다. 호출하는 쪽이 트랜잭션을 연다. aliases: 메시지 키별 작성자의 다른 이름들 */
+    private fun insert(teamId: Long, memberId: Long, kind: String, all: List<KakaoMessage>, aliases: Map<String, List<String>> = emptyMap()): IngestResult {
+        // 내일보다 뒤 시각은 기기 시계·파싱 오류: 넣으면 결정의 기준 시각이 미래로 올라가 이후 정리가 값을 못 바꾼다
+        val ms = all.filter { !isFuture(LocalDateTime.parse(it.at)) }
+        require(ms.isNotEmpty()) { "메시지 시각이 모두 미래예요. 기기 시간을 확인해 주세요" }
+        db.lockTeam(teamId) // 빼기와 동시에 돌 때 빼기가 새지 않게
+        val optedOut = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - "" // 빈 이름은 아무와도 맞추지 않는다
+        val coveredUntil = ms.maxOf { LocalDateTime.parse(it.at) }
+        val sourceId = db.sql("insert into source(team_id, kind, uploaded_by, covered_until) values (?, ?, ?, ?) returning id")
+            .params(teamId, kind, memberId, coveredUntil).query(Long::class.java).single()
+
+        // 한 문장으로 모두 넣는다(한 줄씩이면 5000개에 12초). 이미 있는 키는 건너뛰고, 들어간 행만 돌려받는다
+        // 빼기 비교는 작성자 이름과 다른 이름들(슬랙 표시 이름·실명·사용자 이름 등) 중 하나라도 맞으면
+        val out = ms.map { m -> (listOf(m.author) + aliases[m.key].orEmpty()).any { normName(it) in optedOut } }
+        // NUL은 DB가 받지 않아 가져오기가 같은 곳에서 계속 멈춘다: 공백으로
+        fun noNul(s: String) = s.replace(Char(0), ' ')
+        val sep = "\u0001"
+        val inserted = db.sql(
+            """insert into message(team_id, source_id, msg_key, author_name, at, seq, body, excluded, author_aliases)
+               select ?, ?, k, a, t, s, b, e, case when al is null then null else string_to_array(al, chr(1)) end
+               from unnest(?::text[], ?::text[], ?::timestamp[], ?::int[], ?::text[], ?::bool[], ?::text[]) as u(k, a, t, s, b, e, al)
+               on conflict (team_id, msg_key) do nothing
+               returning excluded""",
+        ).params(
+            listOf<Any?>(
+                teamId, sourceId,
+                ms.map { it.key }.toTypedArray(),
+                ms.map { noNul(it.author) }.toTypedArray(),
+                ms.map { it.at }.toTypedArray(),
+                ms.map { it.seq }.toTypedArray(),
+                ms.mapIndexed { i, m -> if (out[i]) null else noNul(m.body) }.toTypedArray(),
+                out.toTypedArray(),
+                // 빼기한 사람의 다른 이름(실명 등)은 남기지 않는다
+                ms.mapIndexed { i, m -> if (out[i]) null else aliases[m.key]?.joinToString(sep) { noNul(it) } }.toTypedArray(),
+            ),
+        ).query { rs, _ -> rs.getBoolean(1) }.list()
+        val added = inserted.size
+        return IngestResult(sourceId, added, ms.size - added, inserted.count { it }, all.size - ms.size, coveredUntil)
+    }
+
+    /** 본인 대화 속 이름의 메시지를 지금부터 계속 빼고, 이미 저장된 본문도 지운다(슬랙·디스코드의 다른 이름으로 저장된 것까지) */
+    @Transactional
+    fun optOut(teamId: Long, userId: Long) {
+        val me = members.requireApproved(teamId, userId)
+        val name = me.chatName ?: error("대화 속 이름이 아직 연결되지 않았어요")
+        db.lockTeam(teamId)
+        db.sql("insert into opt_out(team_id, chat_name) values (?, ?) on conflict do nothing").params(teamId, name).update()
+        // 이름 비교는 업로드와 같은 normName(Kotlin)으로: DB 정규식과 공백 정의가 달라 새는 것을 막는다
+        val target = normName(name)
+        require(target.isNotEmpty()) { "대화 속 이름에 보이는 글자가 없어요" }
+        val authors = db.sql("select distinct author_name from message where team_id = ?").param(teamId)
+            .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target }
+        val aliases = db.sql("select distinct unnest(author_aliases) from message where team_id = ?").param(teamId)
+            .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target }
+        if (authors.isNotEmpty()) {
+            db.sql("update message set body = null, excluded = true, author_aliases = null where team_id = :t and author_name in (:a)")
+                .param("t", teamId).param("a", authors).update()
+        }
+        if (aliases.isNotEmpty()) {
+            db.sql("update message set body = null, excluded = true, author_aliases = null where team_id = ? and author_aliases && ?::text[]")
+                .params(teamId, aliases.toTypedArray()).update()
+        }
+    }
+}

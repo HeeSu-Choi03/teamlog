@@ -1,0 +1,3 @@
+fixtures/** -text
+*.sh text eol=lf
+backend/gradlew text eol=lf

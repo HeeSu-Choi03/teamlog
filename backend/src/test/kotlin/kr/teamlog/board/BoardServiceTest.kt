@@ -1,0 +1,79 @@
+package kr.teamlog.board
+
+import kr.teamlog.team.AccessDenied
+import kr.teamlog.team.MembershipService
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.postgresql.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+@SpringBootTest
+@Testcontainers
+class BoardServiceTest {
+    companion object {
+        @Container
+        @ServiceConnection
+        @JvmStatic
+        val pg = PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))
+    }
+
+    @Autowired lateinit var board: BoardService
+    @Autowired lateinit var members: MembershipService
+    @Autowired lateinit var db: JdbcClient
+
+    private var minjae = 0L
+    private var harin = 0L
+    private var team = 0L
+    private var mjTodo = 0L
+    private var free = 0L
+
+    private fun user(n: String) = db.sql("insert into app_user(email, display_name) values (?, ?) returning id").params("$n${System.nanoTime()}@ex.test", n).query(Long::class.java).single()
+    private fun memberId(u: Long) = members.requireApproved(team, u).id
+    private fun todo(task: String, owner: Long?) = db.sql("insert into todo(team_id, task, owner_id) values (?, ?, ?) returning id").params(listOf<Any?>(team, task, owner)).query(Long::class.java).single()
+
+    @BeforeEach
+    fun setUp() {
+        minjae = user("민재"); harin = user("하린")
+        team = members.createTeam("t", minjae, "민재")
+        members.requestJoin(team, harin, "하린")
+        members.approve(team, minjae, members.pending(team, minjae).single().id, "하린")
+        mjTodo = todo("발표 자료", memberId(minjae))
+        todo("설문 정리", memberId(harin))
+        free = todo("회의실 예약", null)
+    }
+
+    @Test
+    fun `팀 전체와 내 할 일`() {
+        assertEquals(3, board.board(team, harin).size)
+        assertEquals(listOf("설문 정리"), board.board(team, harin, mineOnly = true).map { it.task })
+    }
+
+    @Test
+    fun `완료 체크는 담당자 본인만`() {
+        assertFailsWith<AccessDenied> { board.setDone(team, harin, mjTodo, true) }
+        board.setDone(team, minjae, mjTodo, true)
+        assertTrue(board.board(team, minjae).single { it.id == mjTodo }.done)
+    }
+
+    @Test
+    fun `담당자 없는 일은 먼저 맡은 사람만`() {
+        board.claim(team, harin, free)
+        assertFailsWith<IllegalStateException> { board.claim(team, minjae, free) }
+        assertEquals("하린", board.board(team, minjae).single { it.id == free }.ownerName)
+    }
+
+    @Test
+    fun `승인 안 된 사람은 보드를 못 본다`() {
+        val x = user("낯선"); members.requestJoin(team, x, "낯선")
+        assertFailsWith<AccessDenied> { board.board(team, x) }
+    }
+}

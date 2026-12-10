@@ -1,0 +1,10 @@
+# 로컬 개발용 DB (pgvector 포함)
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: teamlog
+      POSTGRES_USER: teamlog
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-teamlog-local}
+    ports:
+      - "127.0.0.1:5432:5432"

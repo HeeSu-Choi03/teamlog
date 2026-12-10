@@ -1,0 +1,156 @@
+package kr.teamlog.ingest
+
+import kr.teamlog.team.AccessDenied
+import kr.teamlog.team.MembershipService
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.postgresql.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+
+@SpringBootTest
+@Testcontainers
+class IngestServiceTest {
+    companion object {
+        @Container
+        @ServiceConnection
+        @JvmStatic
+        val pg = PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))
+    }
+
+    @Autowired lateinit var svc: IngestService
+    @Autowired lateinit var members: MembershipService
+    @Autowired lateinit var db: JdbcClient
+
+    private val full = File("../fixtures/kakao/android_ko.txt").readText()
+    private var minjae = 0L
+    private var harin = 0L
+    private var team = 0L
+
+    private fun user(name: String) =
+        db.sql("insert into app_user(email, display_name) values (?, ?) returning id").params("$name-${System.nanoTime()}@ex.test", name).query(Long::class.java).single()
+
+    private fun bodies() = db.sql("select author_name, body from message where team_id = ? order by at, seq").param(team)
+        .query { rs, _ -> rs.getString(1) to rs.getString(2) }.list()
+
+    @BeforeEach
+    fun setUp() {
+        minjae = user("민재"); harin = user("하린")
+        team = members.createTeam("t", minjae, "민재")
+        members.requestJoin(team, harin, "하린")
+        members.approve(team, minjae, members.pending(team, minjae).single().id, "하린")
+    }
+
+    @Test
+    fun `같은 파일을 두 번 올리면 두 번째는 모두 중복`() {
+        val first = svc.uploadKakao(team, minjae, full)
+        val second = svc.uploadKakao(team, harin, full)
+        assertEquals(7, first.added)
+        assertEquals(0, second.added)
+        assertEquals(7, second.duplicate)
+    }
+
+    @Test
+    fun `앞부분만 올린 뒤 전체를 올리면 새 메시지만 더한다`() {
+        val head = full.lines().takeWhile { !it.contains("12월 9일") }.joinToString("\n")
+        assertEquals(3, svc.uploadKakao(team, minjae, head).added)
+        assertEquals(4, svc.uploadKakao(team, minjae, full).added)
+    }
+
+    @Test
+    fun `빼기한 사람의 본문은 지우고 다음 업로드에서도 저장하지 않는다`() {
+        svc.uploadKakao(team, minjae, full)
+        svc.optOut(team, harin)
+        assertNull(bodies().single { it.first == "하린" }.second)
+        val more = full + "2026년 12월 10일 오전 1:00, 하린 : 새 메시지\n"
+        val r = svc.uploadKakao(team, minjae, more)
+        assertEquals(1, r.added)
+        assertEquals(1, r.excluded)
+        assertEquals(listOf<String?>(null, null), bodies().filter { it.first == "하린" }.map { it.second })
+    }
+
+    @Test
+    fun `같은 분 중간에서 시작하는 겹친 내보내기도 중복 없이 합친다`() {
+        val a = "2026년 1월 1일 오전 10:00, 민재 : a\n2026년 1월 1일 오전 10:00, 민재 : b\n2026년 1월 1일 오전 10:00, 민재 : c\n"
+        val b = "2026년 1월 1일 오전 10:00, 민재 : b\n2026년 1월 1일 오전 10:00, 민재 : c\n2026년 1월 1일 오전 10:01, 민재 : d\n"
+        svc.uploadKakao(team, minjae, a)
+        assertEquals(1, svc.uploadKakao(team, minjae, b).added)
+    }
+
+    @Test
+    fun `빼기는 공백 바꾼 이름에도 걸리고 동시 업로드에도 새지 않는다`() {
+        val many = (0 until 3000).joinToString("") { "2026년 1월 2일 오전 10:00, 하린 : m$it\n" }
+        val t = Thread { svc.uploadKakao(team, minjae, many) }
+        t.start(); Thread.sleep(200); svc.optOut(team, harin); t.join()
+        svc.uploadKakao(team, minjae, "2026년 1월 1일 오전 10:00, 하 린 : x\n")
+        assertEquals(0L, db.sql("select count(*) from message where team_id = ? and body is not null and author_name like '하%'").param(team).query(Long::class.java).single())
+    }
+
+    @Test
+    fun `승인 안 된 사람은 올릴 수 없다`() {
+        val stranger = user("낯선")
+        members.requestJoin(team, stranger, "낯선")
+        assertFailsWith<AccessDenied> { svc.uploadKakao(team, stranger, full) }
+    }
+
+    @Test
+    fun `빼기는 NBSP가 낀 이름으로 이미 저장된 본문도 지운다`() {
+        svc.uploadKakao(team, minjae, "2026년 1월 3일 오전 10:00, 하\u00a0린 : y\n")
+
+        svc.optOut(team, harin)
+        assertEquals(0L, db.sql("select count(*) from message where team_id = ? and body is not null and author_name like '하%'").param(team).query(Long::class.java).single())
+    }
+
+    private val meetAt = java.time.LocalDateTime.of(2026, 12, 5, 14, 0)
+
+    @Test
+    fun `회의 받아쓰기 - 팀원 이름·외부 참석자·번호 이름과 경과 시간`() {
+        val text = "민재 00:00\n중간점검은 도서관 세미나실 2\n\n김교수 01:30\n범위를 줄이세요\n\n참석자 3 02:00\n네"
+        val r = svc.uploadMeeting(team, minjae, text, meetAt, listOf("민재", "하린"), listOf("김교수"))
+        assertEquals(4, r.added)
+        val rows = db.sql("select author_name, at, body from message where team_id = ? order by at, seq").param(team)
+            .query { rs, _ -> Triple(rs.getString(1), rs.getTimestamp(2).toLocalDateTime().toLocalTime().toString(), rs.getString(3)) }.list()
+        assertEquals(listOf("회의", "민재", "외부 참석자", "참석자 3"), rows.map { it.first })
+        assertEquals("참석자: 민재, 하린, 외부 참석자 1명", rows[0].third)
+        assertEquals(listOf("14:00", "14:00", "14:01", "14:02"), rows.map { it.second })
+        assertEquals(0, svc.uploadMeeting(team, harin, text, meetAt, listOf("민재", "하린"), listOf("김교수")).added) // 같은 회의를 다시 올리면 중복
+        assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, text, meetAt, listOf("모르는사람"), emptyList()) }
+    }
+
+    @Test
+    fun `빼기한 팀원이 참석했으면 이름 붙은 말은 빼고, 말한 사람을 모르는 받아쓰기는 받지 않는다`() {
+        svc.optOut(team, harin)
+        val named = svc.uploadMeeting(team, minjae, "하린: 제가 맡을게요\n민재: 좋아요", meetAt, listOf("민재", "하린"), emptyList())
+        assertEquals(1, named.excluded)
+        assertNull(bodies().single { it.first == "하린" }.second)
+        assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, "참석자 1: 제가 맡을게요", meetAt, listOf("하린"), emptyList()) }
+        assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, "요약: 하린이 맡기로", meetAt, listOf("하린"), emptyList()) }
+    }
+
+    @Test
+    fun `R12 - 이름 변형 머리줄도 빼기, 참석자에서 빼도 모르는 말한 사람은 거절, 참석자 줄엔 수만`() {
+        svc.optOut(team, harin)
+        val r = svc.uploadMeeting(team, minjae, "민재 00:00\n안녕\n\n하린님 00:10\n비밀", meetAt, listOf("민재", "하린"), emptyList())
+        assertEquals(1, r.excluded)
+        assertEquals(listOf("회의" to "참석자: 민재, 팀원 1명", "민재" to "안녕", "하린" to null), bodies())
+        assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, "민재 00:00\n안녕\n\n참석자 2 00:10\n비밀", meetAt, listOf("민재"), emptyList()) }
+        assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, "민재 00:00\n안녕\n\n박멘토 00:10\n비밀", meetAt, listOf("민재"), emptyList()) }
+    }
+
+    @Test
+    fun `R12 - 외부 참석자 이름은 본문에서도 지우고, 팀원과 겹치거나 경과가 24시간을 넘으면 거절`() {
+        svc.uploadMeeting(team, minjae, "김교수 00:00\n범위를 줄이세요\n\n민재 00:30\n김교수님 말대로 할게요", meetAt, listOf("민재"), listOf("김교수"))
+        assertEquals(listOf("외부 참석자" to "범위를 줄이세요", "민재" to "외부 참석자님 말대로 할게요"), bodies().drop(1))
+        assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, "a", meetAt, listOf("민재"), listOf("하린")) }
+        assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, "민재 30:00:00\n늦은 말", meetAt, listOf("민재"), emptyList()) }
+    }
+}

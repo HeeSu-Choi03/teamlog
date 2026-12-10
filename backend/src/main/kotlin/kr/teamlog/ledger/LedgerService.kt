@@ -1,0 +1,262 @@
+package kr.teamlog.ledger
+
+import kr.teamlog.extract.DecisionExtractor
+import kr.teamlog.extract.Extraction
+import kr.teamlog.extract.ExtractionFailed
+import kr.teamlog.parser.KakaoMessage
+import kr.teamlog.team.AccessDenied
+import kr.teamlog.team.MembershipService
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionTemplate
+
+data class LedgerDecision(
+    val id: Long,
+    val topic: String,
+    val value: String,
+    val status: String,
+    val history: List<String>, // 처음 값부터 지금 값까지
+    val proposed: String? = null, // 확정 값과 다른 AI 후보
+)
+
+private val log = org.slf4j.LoggerFactory.getLogger(LedgerService::class.java)
+
+const val CHUNK_CHARS = 12_000
+
+private val BAD_TYPES = setOf(Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.PRIVATE_USE, Character.UNASSIGNED)
+private val SEEN_TYPES = setOf(
+    Character.UPPERCASE_LETTER, Character.LOWERCASE_LETTER, Character.TITLECASE_LETTER, Character.MODIFIER_LETTER, Character.OTHER_LETTER,
+    Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER,
+    Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION, Character.END_PUNCTUATION,
+    Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION, Character.OTHER_PUNCTUATION,
+    Character.MATH_SYMBOL, Character.CURRENCY_SYMBOL, Character.MODIFIER_SYMBOL, Character.OTHER_SYMBOL,
+)
+private val BLANK_LOOKING = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
+
+/** parts: 나눈 조각 수, failed: 읽지 못해 다음 정리로 미룬 조각 수 */
+data class SummarizeResult(val parts: Int, val failed: Int)
+
+/** 메시지를 순서대로 본문 글자 수 limit 안팎으로 나눈다(메시지 하나가 limit보다 길면 그 하나로 한 조각) */
+fun chunks(msgs: List<KakaoMessage>, limit: Int): List<List<KakaoMessage>> {
+    val out = mutableListOf<MutableList<KakaoMessage>>()
+    var size = 0
+    for (m in msgs) {
+        // 프롬프트 줄 길이에 맞춰: 줄바꿈은 " / "(3자)가 되고, 긴 본문은 MAX_BODY마다 머리(키·시각·작성자)가 붙는다
+        val n = m.body.length + 2 * m.body.count { it == '\n' } + (m.author.length + 40) * (1 + m.body.length / DecisionExtractor.MAX_BODY)
+        if (out.isEmpty() || size + n > limit) { out += mutableListOf<KakaoMessage>(); size = 0 }
+        out.last() += m
+        size += n
+    }
+    return out
+}
+
+/** 같은 주제 판단: 공백을 빼고 소문자로 */
+fun normTopic(s: String) = s.filterNot { it.isWhitespace() || Character.getType(it) == Character.FORMAT.toInt() }.lowercase() // 제로폭 등 서식 문자도 무시
+
+/** 팀 단위로 장부·업로드·빼기를 한 줄로 세운다(동시 실행 때 중복·누락 방지) */
+fun JdbcClient.lockTeam(teamId: Long) {
+    sql("select pg_advisory_xact_lock(?)").param(teamId).query { _, _ -> 0 }.list()
+}
+
+/**
+ * 정리 결과를 결정 장부에 반영한다(기획안 4장):
+ * - 같은 주제(공백·대소문자 무시)면 값이 바뀔 때만 바뀐 과정을 남기고, 걸린 할 일은 "다시 확인"
+ * - 근거는 저장된 메시지에만 걸고, 빠진(빼기) 메시지는 AI에 보내지도, 근거로 걸지도 않는다
+ * - 팀원이 확정(CONFIRMED)한 결정은 AI가 값도 상태도 바꾸지 않는다. 다른 값은 후보(proposed)로만 둔다
+ */
+@Service
+class LedgerService(
+    private val db: JdbcClient,
+    private val members: MembershipService,
+    private val extractor: DecisionExtractor,
+    private val tx: TransactionTemplate,
+) {
+    /**
+     * 아직 정리하지 않은 메시지(빼기 제외)만 모아, 글자 수 limit 단위로 나눠 차례로 정리한다.
+     * 조각마다 지금 장부를 같이 보내 주제 이름을 맞추고, 반영과 "정리함" 표시는 한 트랜잭션에서. AI 호출은 트랜잭션 밖에서.
+     */
+    fun summarize(teamId: Long, userId: Long, limit: Int = CHUNK_CHARS): SummarizeResult {
+        members.requireApproved(teamId, userId)
+        val msgs = read(teamId, "not summarized", emptyMap())
+        // ponytail: 같은 팀이 동시에 정리를 누르면 같은 조각을 두 번 보낼 수 있다(먼저 끝난 쪽만 반영). 비용이 문제되면 팀별 실행 중 표시로
+        val parts = chunks(msgs, limit)
+        var failed = 0
+        for (planned in parts) {
+            // 보내기 직전에 다시 읽는다: 그사이 빼기된 메시지는 보내지 않는다
+            val keys = planned.map { it.key }
+            val chunk = read(teamId, "msg_key in (:k)", mapOf("k" to keys))
+            if (chunk.isEmpty()) { apply(teamId, Extraction(), keys); continue }
+            val known = db.sql("select topic, value, evidence_at from decision where team_id = ? order by updated_at desc").param(teamId)
+                // 값을 먼저 자르고 기준 시각을 붙인다(긴 값에 기준 시각이 잘려 사라지지 않게)
+                .query { rs, _ -> rs.getString(1) to (DecisionExtractor.clean(rs.getString(2), 200) + (rs.getTimestamp(3)?.let { " (기준 ${it.toLocalDateTime().toString().take(16)})" } ?: "")) }
+                .list().toMap()
+            // 한 조각이 계속 실패해도 뒤 조각은 간다(AI 응답·연결·저장 실패 모두). 실패 조각은 표시하지 않아 다음 정리에서 다시 보낸다
+            try {
+                apply(teamId, extractor.extract(chunk, known), keys)
+            } catch (e: ExtractionFailed) {
+                failed++
+            } catch (e: org.springframework.web.client.RestClientException) {
+                failed++; log.warn("정리 조각 실패(AI 연결) team={}: {}", teamId, e.javaClass.simpleName)
+            } catch (e: org.springframework.dao.DataAccessException) {
+                // 우리 쪽 버그(스키마·제약)일 수 있어 남긴다. 메시지에는 SQL 값이 들어갈 수 있어 종류만
+                failed++; log.error("정리 조각 실패(저장) team={}: {}", teamId, e.javaClass.simpleName)
+            }
+        }
+        return SummarizeResult(parts.size, failed)
+    }
+
+    private fun read(teamId: Long, where: String, extra: Map<String, Any>): List<KakaoMessage> =
+        db.sql("select msg_key, author_name, at, seq, body from message where team_id = :t and $where and not excluded and body is not null order by at, seq, id")
+            .param("t", teamId).params(extra)
+            .query { rs, _ -> KakaoMessage(rs.getString(2), rs.getTimestamp(3).toLocalDateTime().toString().take(16), rs.getInt(4), rs.getString(5), rs.getString(1)) }
+            .list()
+
+    /**
+     * done: 이번 반영으로 정리를 마친 메시지 키.
+     * 다른 정리가 이미 표시한 메시지에서 나온 항목은 버리고, 이번에 처음 표시한 메시지를 근거로 댄 항목만 반영한다(옛 결과가 새 결과를 덮지 않게)
+     */
+    fun apply(teamId: Long, ex: Extraction, done: List<String> = emptyList()) {
+        tx.executeWithoutResult {
+            db.lockTeam(teamId)
+            var use = ex
+            if (done.isNotEmpty()) {
+                val fresh = db.sql("update message set summarized = true where team_id = :t and msg_key in (:k) and not summarized returning msg_key")
+                    .param("t", teamId).param("k", done).query { rs, _ -> rs.getString(1) }.set()
+                if (fresh.isEmpty()) return@executeWithoutResult
+                if (fresh.size < done.size) {
+                    use = Extraction(ex.decisions.filter { d -> d.evidence.all { it in fresh } }, ex.todos.filter { t -> t.evidence.all { it in fresh } })
+                }
+            }
+            applyInTx(teamId, use)
+        }
+    }
+
+    private fun applyInTx(teamId: Long, ex: Extraction) {
+        fun ids(keys: List<String>) = if (keys.isEmpty()) emptyList() else
+            db.sql("select id from message where team_id = :t and msg_key in (:k) and not excluded")
+                .param("t", teamId).param("k", keys).query { rs, _ -> rs.getLong(1) }.list()
+
+        for (d in ex.decisions) {
+            val ev = ids(d.evidence)
+            if (ev.isEmpty()) continue
+            val topic = d.topic.trim()
+            if (normTopic(topic).isEmpty()) continue // 보이지 않는 글자뿐인 주제는 서로 합쳐지므로 버린다
+            val status = if (d.status == "confirmed") "AI_CONFIDENT" else "NEEDS_CHECK"
+            // 근거 메시지 중 가장 늦은 시각: 이보다 이른 근거로는 장부 값을 되돌리지 않는다(겹친·늦은 내보내기)
+            val evAt = db.sql("select max(at) from message where id in (:ids)").param("ids", ev).query { rs, _ -> rs.getTimestamp(1) }.single()
+            val cur = db.sql("select id, value, status, proposed, evidence_at from decision where team_id = ? and topic_norm = ?").params(teamId, normTopic(topic))
+                .query { rs, _ -> listOf<Any?>(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getTimestamp(5)) }.optional().orElse(null)
+            val id: Long
+            if (cur == null) {
+                id = db.sql("insert into decision(team_id, topic, topic_norm, value, status, evidence_at) values (?, ?, ?, ?, ?, ?) returning id")
+                    .params(teamId, topic, normTopic(topic), d.value, status, evAt).query(Long::class.java).single()
+                db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)")
+                    .params(listOf<Any?>(id, d.previous, d.value)).update()
+            } else {
+                id = cur[0] as Long
+                val value = cur[1] as String
+                val older = (cur[4] as java.sql.Timestamp?)?.let { evAt.before(it) } ?: false
+                db.sql("update decision set evidence_at = greatest(evidence_at, ?) where id = ?").params(evAt, id).update()
+                if (older) {
+                    // 장부 값보다 이른 근거: 근거만 붙이고 값·후보는 그대로
+                } else if (cur[2] == "CONFIRMED") {
+                    // 사람이 확정한 값: 값·상태는 그대로, 다른 값이면 후보로만(같은 후보는 한 번)
+                    val proposed = d.value.takeIf { it != value }
+                    if (proposed != cur[3]) db.sql("update decision set proposed = ? where id = ?").params(listOf<Any?>(proposed, id)).update()
+                } else if (value != d.value) {
+                    db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(id, value, d.value).update()
+                    db.sql("update decision set value = ?, status = ?, updated_at = now() where id = ?").params(d.value, status, id).update()
+                    db.sql("update todo set recheck = true where decision_id = ? and not done").param(id).update()
+                }
+            }
+            for (m in ev) db.sql("insert into decision_evidence values (?, ?) on conflict do nothing").params(id, m).update()
+        }
+
+        for (t in ex.todos) {
+            if (ids(t.evidence).isEmpty()) continue
+            val exists = db.sql("select count(*) from todo where team_id = ? and task = ?").params(teamId, t.task).query { rs, _ -> rs.getLong(1) }.single() > 0
+            if (exists) {
+                // 먼저 생긴 할 일이 나중에 생긴 결정에 걸리도록, 아직 연결이 없는 같은 이름 할 일을 모두 잇는다
+                t.decision?.let { topic ->
+                    db.sql("update todo set decision_id = (select id from decision where team_id = ? and topic_norm = ?) where team_id = ? and task = ? and decision_id is null")
+                        .params(teamId, normTopic(topic), teamId, t.task).update()
+                }
+                continue
+            }
+            val owner = t.owner?.let {
+                db.sql("select id from team_member where team_id = ? and chat_name = ? and status = 'APPROVED'").params(teamId, it).query(Long::class.java).optional().orElse(null)
+            }
+            // 결정에 걸어 두어야 그 결정이 바뀔 때 "다시 확인"이 켜진다
+            val decisionId = t.decision?.let {
+                db.sql("select id from decision where team_id = ? and topic_norm = ?").params(teamId, normTopic(it)).query(Long::class.java).optional().orElse(null)
+            }
+            val due = t.due?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+            db.sql("insert into todo(team_id, task, owner_id, decision_id, due) values (?, ?, ?, ?, ?)")
+                .params(listOf<Any?>(teamId, t.task, owner, decisionId, due)).update()
+        }
+    }
+
+    /**
+     * 팀원이 값을 확정한다. value는 지금 값(후보 버리기), 후보 값(후보 받기), 직접 고친 값 중 하나.
+     * 확정하면 후보는 지워지고, 값이 바뀌었으면 바뀐 과정과 "다시 확인"을 남긴다.
+     */
+    fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String) {
+        val me = members.requireApproved(teamId, userId)
+        val v = value.trim()
+        val ok = v.codePointCount(0, v.length) in 1..200 &&
+            // 제어·서식(양방향 제어, 제로폭 등)·줄 구분 문자, 짝 없는 서로게이트는 거절
+            v.codePoints().noneMatch { (Character.getType(it).toByte() in BAD_TYPES && it != 0x200D) || it in 0xD800..0xDFFF } &&
+            // 보이는 글자가 하나는 있어야: 한글 채움 문자·점자 빈칸처럼 글자로 분류되지만 안 보이는 것은 빼고
+            v.codePoints().anyMatch { Character.getType(it).toByte() in SEEN_TYPES && it !in BLANK_LOOKING }
+        require(ok) { "확정할 값은 1~200자로 써 주세요" }
+        tx.executeWithoutResult {
+            db.lockTeam(teamId)
+            val cur = current(teamId, decisionId)
+            // 이미 같은 값으로 확정돼 있으면 처음 확정한 사람을 그대로 두고 후보만 버린다
+            val confirmed = db.sql("select status = 'CONFIRMED' from decision where id = ?").param(decisionId).query { rs, _ -> rs.getBoolean(1) }.single()
+            if (confirmed && cur == v) {
+                db.sql("update decision set proposed = null where id = ? and team_id = ?").params(decisionId, teamId).update()
+                return@executeWithoutResult
+            }
+            if (cur != v) {
+                db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(decisionId, cur, v).update()
+                db.sql("update todo set recheck = true where decision_id = ? and not done").param(decisionId).update()
+            }
+            db.sql("update decision set value = ?, status = 'CONFIRMED', confirmed_by = ?, proposed = null, updated_at = now() where id = ? and team_id = ?")
+                .params(v, me.id, decisionId, teamId).update()
+        }
+    }
+
+    /** 확정을 푼다: 다음 정리부터 AI가 다시 값을 바꿀 수 있다. 확정되지 않은 결정은 그대로 둔다 */
+    fun unconfirm(teamId: Long, userId: Long, decisionId: Long) {
+        members.requireApproved(teamId, userId)
+        tx.executeWithoutResult {
+            db.lockTeam(teamId)
+            current(teamId, decisionId)
+            db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status = 'CONFIRMED'").params(decisionId, teamId).update()
+        }
+    }
+
+    /** 이 팀의 결정이면 지금 값, 아니면 다른 팀 결정과 없는 결정을 같은 오류로 */
+    private fun current(teamId: Long, decisionId: Long): String =
+        db.sql("select value from decision where id = ? and team_id = ?").params(decisionId, teamId)
+            .query { rs, _ -> rs.getString(1) }.optional().orElseThrow { AccessDenied("결정을 찾을 수 없어요") }
+
+    fun decisions(teamId: Long, userId: Long): List<LedgerDecision> {
+        members.requireApproved(teamId, userId)
+        // history: 첫 기록의 이전 값(있으면) + 각 기록의 새 값
+        return db.sql(
+            """select d.id, d.topic, d.value, d.status, d.proposed,
+                      coalesce((select array_agg(v order by o) from (
+                          select c.old_value v, c.id * 2 o from decision_change c
+                            where c.decision_id = d.id and c.old_value is not null
+                              and c.id = (select min(id) from decision_change where decision_id = d.id)
+                          union all
+                          select c.new_value, c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}')
+               from decision d where d.team_id = ? order by d.updated_at desc""",
+        ).param(teamId).query { rs, _ ->
+            @Suppress("UNCHECKED_CAST")
+            LedgerDecision(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), (rs.getArray(6).array as Array<String>).toList(), rs.getString(5))
+        }.list()
+    }
+}
