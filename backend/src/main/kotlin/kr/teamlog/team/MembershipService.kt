@@ -52,6 +52,13 @@ class MembershipService(private val db: JdbcClient) {
         ).params(teamId, userId, writtenName.trim()).update()
     }
 
+    /** 승인된 팀원 목록(승인된 팀원만 본다): 멤버 화면(D2)과 회의 참석자 칩에 쓴다 */
+    fun members(teamId: Long, userId: Long): List<Member> {
+        requireApproved(teamId, userId)
+        return db.sql("select id, team_id, user_id, role, status, written_name, chat_name from team_member where team_id = ? and status = 'APPROVED' order by role, chat_name")
+            .param(teamId).query { rs, _ -> Member(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)) }.list()
+    }
+
     fun requireApproved(teamId: Long, userId: Long): Member =
         find(teamId, userId)?.takeIf { it.status == "APPROVED" } ?: throw AccessDenied("승인된 팀원만 볼 수 있어요")
 
