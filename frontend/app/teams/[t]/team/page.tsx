@@ -22,6 +22,7 @@ export default function TeamTab() {
   const [slack, setSlack] = useState<string | null>(null)
   const [accounts, setAccounts] = useState<{ account: string; name: string }[]>([])
   const [deletionAt, setDeletionAt] = useState<string | null>(null)
+  const [reports, setReports] = useState<{ id: number; decisionId: number; topic: string; kind: string; note: string; reporter: string | null }[]>([])
   const [kind, setKind] = useState("SLACK"); const [ch, setCh] = useState("")
   const [err, setErr] = useState<string | null>(null)
 
@@ -32,6 +33,7 @@ export default function TeamTab() {
     api<{ account: string; name: string }[]>(`/teams/${t}/accounts/unlinked`).then(setAccounts).catch(() => {})
     api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(() => {})
     if (org) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(() => {})
+    if (org) api<typeof reports>(`/teams/${t}/reports`).then(setReports).catch(() => {})
   }, [t, org])
   useEffect(() => { load() }, [load])
 
@@ -68,6 +70,22 @@ export default function TeamTab() {
               <div className="acts">
                 <button className="btn primary sm" onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
                 <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }))}>거절</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </>}
+
+      {org && reports.length > 0 && <>
+        <h2>들어온 신고 {reports.length}</h2>
+        <div className="list">
+          {reports.map(r => (
+            <div key={r.id} className="row">
+              <div className="topic"><span>{r.topic}</span><span className="tag">{r.kind === "PRIVACY" ? "개인정보" : "잘못 정리"}</span></div>
+              {r.note && <p style={{ marginTop: 4, overflowWrap: "anywhere" }}>{r.note}</p>}
+              <div className="acts">
+                <a className="btn sm" href={`/teams/${t}/d/${r.decisionId}`}>결정 보기</a>
+                <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/reports/${r.id}/resolve`, { method: "POST" }), "처리했어요")}>처리 완료</button>
               </div>
             </div>
           ))}

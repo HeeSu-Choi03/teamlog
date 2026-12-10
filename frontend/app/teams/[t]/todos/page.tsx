@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useState } from "react"
 import { useParams } from "next/navigation"
-import { api, day, type Todo } from "@/lib/api"
+import { api, day, type Member, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
@@ -13,12 +13,21 @@ export default function Todos() {
   const [items, setItems] = useState<Todo[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
+  const [members, setMembers] = useState<Member[]>([])
+  const org = team?.role === "ORGANIZER"
+  useEffect(() => { if (org) api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {}) }, [t, org])
   const load = useCallback(() => api<Todo[]>(`/teams/${t}/board?mine=${mine}`).then(setItems).catch(e => setErr(e.message)), [t, mine])
   useEffect(() => { load() }, [load])
 
   async function act(fn: () => Promise<unknown>) { setErr(null); try { await fn(); await load() } catch (x) { setErr((x as Error).message) } }
   const me = team?.memberId
   const open = (items ?? []).filter(x => !x.done), done = (items ?? []).filter(x => x.done)
+  // B17: 사람별로 묶고, 담당자 없는 일은 맨 아래
+  const groups = (xs: Todo[]) => {
+    const m = new Map<string, Todo[]>()
+    for (const x of xs) { const k = x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"; m.set(k, [...(m.get(k) ?? []), x]) }
+    return [...m.entries()].sort(([a], [b]) => Number(a === "담당자 없음") - Number(b === "담당자 없음"))
+  }
 
   const row = (x: Todo) => {
     const own = x.ownerId != null && x.ownerId === me
@@ -30,8 +39,15 @@ export default function Todos() {
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className={x.done ? "done-t" : undefined} style={{ fontSize: 16, lineHeight: 1.5, overflowWrap: "anywhere" }}>{x.task}</div>
-          <div className="due">{x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"}{x.due && `, ${day(x.due)}까지`}{x.recheck && <span className="tag guess" style={{ marginLeft: 6 }}>결정이 바뀜</span>}</div>
-          {x.ownerId == null && !x.done && <button className="btn sm mt" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
+          <div className="due">{x.due ? `${day(x.due)}까지` : "기한 없음"}{x.recheck && <span className="tag guess" style={{ marginLeft: 6 }}>다시 확인</span>}</div>
+          {org && !x.done && (
+            <select className="input mt" style={{ minHeight: 44, width: "auto" }} aria-label={`${x.task} 담당 지정`} value={x.ownerId ?? ""}
+              onChange={e => act(() => api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: e.target.value ? Number(e.target.value) : null } }))}>
+              <option value="">담당자 없음</option>
+              {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
+            </select>
+          )}
+          {!org && x.ownerId == null && !x.done && <button className="btn sm mt" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
         </div>
       </div>
     )
@@ -47,7 +63,9 @@ export default function Todos() {
       {err && <p className="err" role="alert">{err}</p>}
       {items === null && !err && <><div className="skel" /><div className="skel" /></>}
       {items && items.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p></div>}
-      {open.length > 0 && <div className="list mt">{open.map(row)}</div>}
+      {open.length > 0 && (mine ? <div className="list mt">{open.map(row)}</div> : groups(open).map(([who, xs]) => (
+        <section key={who}><h2>{who} {xs.length}</h2><div className="list">{xs.map(row)}</div></section>
+      )))}
       {done.length > 0 && <><h2>끝낸 일 {done.length}</h2><div className="list">{done.map(row)}</div></>}
     </main>
   )
