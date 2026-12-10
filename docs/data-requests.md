@@ -21,3 +21,9 @@
    ```sql
    update data_request set done_at = now(), done_note = '처리 내용' where id = :id;
    ```
+
+## 팀 안에서 보이는 범위
+
+- 승인된 팀원은 결정마다 근거 메시지 최근 3개(작성자 이름, 시각, 본문 앞 300자)를 볼 수 있다(`GET /api/teams/{t}/decisions/{d}/evidence`).
+- 빼기한 메시지, 보관 기간이 지나 본문을 지운 메시지, 나갔거나 내보내진 팀원의 메시지는 보이지 않는다.
+- 열람 요청에 답할 때 이 범위도 함께 알린다.

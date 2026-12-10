@@ -260,7 +260,8 @@ class LedgerService(
                where a.team_id = ? and m.status in ('LEFT', 'REMOVED')""",
         ).param(teamId).query(String::class.java).list().filterNotNull().toSet()
         return db.sql(
-            """select m.author_name, to_char(m.at, 'YYYY-MM-DD"T"HH24:MI'), left(m.body, 300), coalesce(m.author_aliases, '{}')
+            """select m.author_name, to_char(m.at, 'YYYY-MM-DD"T"HH24:MI'),
+                      case when length(m.body) > 300 then left(m.body, 300) || '…' else m.body end, coalesce(m.author_aliases, '{}')
                from decision_evidence e join decision d on d.id = e.decision_id join message m on m.id = e.message_id
                where d.team_id = ? and d.id = ? and m.team_id = d.team_id and not m.excluded and m.body is not null
                order by m.at desc, m.seq desc limit 50""",

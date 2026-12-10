@@ -67,7 +67,7 @@ export default function Ledger() {
           <div className="topic">결정과 어긋난 말</div>
           <p style={{ marginTop: 4, overflowWrap: "anywhere" }}>{clash.topic}: 대화에서 &ldquo;{clash.proposed}&rdquo;</p>
           <p style={{ overflowWrap: "anywhere" }}>확인된 결정 <b>{clash.value}</b></p>
-          <div className="acts"><Link className="btn sm" href={`/teams/${t}/d/${clash.id}`}>결정 보기</Link>
+          <div className="acts"><Link className="btn sm" href={`/teams/${t}/d/${clash.id}`} onClick={e => { if (wide) { e.preventDefault(); setSel(clash.id) } }}>결정 보기</Link>
             {clashes.length > 1 && <button className="btn ghost sm" onClick={() => setF("check")}>외 {clashes.length - 1}건 보기</button>}</div>
         </div>
       )}
@@ -86,7 +86,11 @@ export default function Ledger() {
         <div className={cur ? "list" : "list mt"}>
           {shown.map(d => (
             <Link key={d.id} href={`/teams/${t}/d/${d.id}`} className={`row${cur?.id === d.id ? " sel" : ""}`} aria-current={cur?.id === d.id ? "true" : undefined}
-              onClick={e => { if (wide) { e.preventDefault(); setSel(d.id) } }}>
+              onClick={e => {
+                if (!wide || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return // 새 탭 열기는 그대로
+                e.preventDefault(); setSel(d.id)
+                if (e.detail === 0) requestAnimationFrame(() => document.getElementById("detail")?.focus()) // 키보드로 고르면 상세로
+              }}>
               <div className="topic"><span>{d.topic}</span>
                 <span className={`tag${d.status === "CONFIRMED" ? " ok" : d.status === "AI_CONFIDENT" ? " guess" : ""}`}>{d.status === "CONFIRMED" && <Icon n="check" />}{d.proposed ? "바뀐 값 확인" : LABEL[d.status]}</span></div>
               <div className="now">{d.value}</div>
@@ -94,7 +98,7 @@ export default function Ledger() {
             </Link>
           ))}
         </div>
-        {cur && <aside className="pane" aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} /></aside>}
+        {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} /></aside>}
       </div>}
     </main>
   )

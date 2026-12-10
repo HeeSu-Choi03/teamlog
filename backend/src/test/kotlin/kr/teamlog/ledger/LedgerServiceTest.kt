@@ -96,6 +96,20 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `근거 대화는 3개까지, 지운 본문·다른 팀·승인 안 된 사람은 안 된다`() {
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        val d = ledger.decisions(team, minjae).single()
+        db.sql("insert into decision_evidence select ?, id from message where team_id = ? on conflict do nothing").params(d.id, team).update()
+        assertEquals(3, ledger.evidence(team, minjae, d.id).size)
+        db.sql("update message set body = null where team_id = ?").param(team).update()
+        assertEquals(0, ledger.evidence(team, minjae, d.id).size)
+        val other = members.createTeam("o", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
+        assertEquals(0, ledger.evidence(other, minjae, d.id).size)
+        val stranger = db.sql("insert into app_user(email, display_name) values (?, 's') returning id").param("s${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        kotlin.test.assertFails { ledger.evidence(team, stranger, d.id) }
+    }
+
+    @Test
     fun `빼기한 메시지만 근거인 결정과 할 일은 들어가지 않는다`() {
         db.sql("update message set excluded = true, body = null where team_id = ? and author_name = '도윤'").param(team).update()
         ledger.apply(team, Extraction(todos = listOf(Todo("표 넣기", "도윤", evidence = listOf(key.getValue("표 : 3쪽에 넣을게"))))))
