@@ -37,6 +37,7 @@ export function day(iso: string) {
 
 /** role=tablist·radiogroup 안에서 화살표·Home·End로 옮기고 고른다 */
 export function arrowKeys(e: React.KeyboardEvent<HTMLElement>) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
   const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"],[role="radio"]')]
   const i = items.indexOf(document.activeElement as HTMLElement)
   if (i < 0) return
@@ -44,5 +45,15 @@ export function arrowKeys(e: React.KeyboardEvent<HTMLElement>) {
   if (n === undefined) return
   e.preventDefault()
   const next = items[(n + items.length) % items.length]
-  next.focus(); next.click()
+  next.focus()
+  if (next.getAttribute("role") === "radio") next.click() // 탭은 Enter·Space로 고른다(입력이 지워지지 않게)
+}
+
+/** 로그인 뒤 돌아갈 곳: 같은 사이트의 경로만, 아니면 "/" */
+export function safePath(n: string | null) {
+  if (!n || !n.startsWith("/")) return "/"
+  try {
+    const u = new URL(n, window.location.origin)
+    return u.origin === window.location.origin ? u.pathname + u.search + u.hash : "/"
+  } catch { return "/" }
 }

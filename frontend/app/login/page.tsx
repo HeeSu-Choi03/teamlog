@@ -1,13 +1,9 @@
 "use client"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { api, safePath } from "@/lib/api"
 
-/** 로그인 뒤 돌아갈 곳: 우리 사이트 안 경로만(//나 다른 주소로 못 나가게) */
-function nextPath() {
-  const n = new URLSearchParams(window.location.search).get("next") ?? "/"
-  return n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/"
-}
-import { api } from "@/lib/api"
+const nextPath = () => safePath(new URLSearchParams(window.location.search).get("next"))
 
 /** A2 로그인 + A2b 인증 코드 */
 export default function Login() {
@@ -24,7 +20,7 @@ export default function Login() {
   }
   async function verify(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
-    try { await api("/auth/email/verify", { body: { email, code } }); router.replace(nextPath()) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try { await api("/auth/email/verify", { body: { email, code } }); sessionStorage.removeItem("next"); router.replace(nextPath()) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
 
   return (
