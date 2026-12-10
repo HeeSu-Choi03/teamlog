@@ -50,7 +50,11 @@ class MembershipService(private val db: JdbcClient) {
                on conflict (team_id, user_id) do update set status = 'PENDING', role = 'MEMBER', chat_name = null,
                    written_name = excluded.written_name, requested_at = now(), decided_by = null, decided_at = null
                where team_member.status = 'LEFT' returning id""",
-        ).params(teamId, userId, writtenName.trim()).query(Long::class.java).optional().ifPresent { db.notice(teamId, "JOIN_REQUEST", memberId = it) }
+        ).params(teamId, userId, writtenName.trim()).query(Long::class.java).optional().ifPresent {
+            // 나갔다 다시 오면 같은 행이라 옛 요청·입장 알림은 지운다(두 줄로 보이지 않게)
+            db.sql("delete from notice where member_id = ? and kind in ('JOIN_REQUEST', 'JOINED')").param(it).update()
+            db.notice(teamId, "JOIN_REQUEST", memberId = it, actorId = it)
+        }
     }
 
     /** 내가 승인된 팀 목록(로그인 직후 어느 팀으로 갈지): id, 이름, 내 역할, 끝나는 날, 삭제 예약 시각, 내 팀원 id */
@@ -81,7 +85,7 @@ class MembershipService(private val db: JdbcClient) {
         val n = db.sql("update team_member set status = 'APPROVED', chat_name = ?, decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'PENDING'")
             .params(name, by.id, memberId, teamId).update()
         check(n == 1) { "승인할 요청이 없어요" }
-        db.notice(teamId, "JOINED", memberId = memberId)
+        db.notice(teamId, "JOINED", memberId = memberId, actorId = by.id)
     }
 
     @Transactional
@@ -90,6 +94,7 @@ class MembershipService(private val db: JdbcClient) {
         val n = db.sql("update team_member set status = 'REJECTED', decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'PENDING'")
             .params(by.id, memberId, teamId).update()
         check(n == 1) { "거절할 요청이 없어요" }
+        db.sql("delete from notice where member_id = ? and kind = 'JOIN_REQUEST'").param(memberId).update()
     }
 
     /** 승인 대기 목록은 정리 담당만 */

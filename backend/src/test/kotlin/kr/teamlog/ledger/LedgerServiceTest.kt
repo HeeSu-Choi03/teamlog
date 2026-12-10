@@ -139,7 +139,7 @@ class LedgerServiceTest {
         val sjId = db.sql("select id from team_member where team_id = ? and user_id = ?").params(team, sj).query(Long::class.java).single()
         members.approve(team, minjae, sjId, "서진")
         assertEquals(false, notices.list(minjae).single { it.kind == "JOIN_REQUEST" }.pending)
-        assertEquals(1, notices.list(minjae).count { it.kind == "JOINED" })
+        assertEquals(0, notices.list(minjae).count { it.kind == "JOINED" }) // 승인한 본인에게는 안 보임
         assertEquals(emptyList(), notices.list(sj).map { it.kind }) // 들어오기 전 일, 정리 담당용 요청, 내 입장은 안 보임
 
         ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
@@ -152,12 +152,12 @@ class LedgerServiceTest {
         assertEquals("PROPOSED", notices.list(sj)[0].kind)
 
         assertEquals(2, notices.unread(sj))
-        notices.seen(sj)
+        notices.seen(sj, notices.list(sj).maxOf { it.id })
         assertEquals(0, notices.unread(sj))
         // 나간 사람에게는 더 안 보이고, 그 사람 이름도 가린다
         db.sql("update team_member set status = 'LEFT' where id = ?").param(sjId).update()
         assertEquals(emptyList(), notices.list(sj))
-        assertEquals(null, notices.list(minjae).single { it.kind == "JOINED" }.who)
+        assertEquals(null, notices.list(minjae).single { it.kind == "JOIN_REQUEST" }.who) // 나간 사람 이름은 가림
     }
 
     @Test

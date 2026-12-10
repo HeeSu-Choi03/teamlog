@@ -7,12 +7,17 @@ import { Icon } from "@/components/Icon"
 
 type Notice = {
   id: number; teamId: number; team: string; kind: string; who: string | null; memberId: number | null; pending: boolean
-  decisionId: number | null; topic: string | null; value: string | null; proposed: string | null
+  decisionId: number | null; topic: string | null; value: string | null
   decisions: number | null; todos: number | null; at: string; unread: boolean
 }
 
-// 받침 있으면 a, 없으면 b(한글이 아니면 b)
-const jo = (w: string, a: string, b: string) => { const c = w.trim().slice(-1).charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? a : b }
+// 받침 있으면 a, 없으면 b. 끝의 괄호·따옴표는 건너뛰고, 숫자는 읽는 소리로(1·3·6·7·8·0은 받침). 영문 등은 b
+const jo = (w: string, a: string, b: string) => {
+  const ch = w.replace(/[\s)\]}"'”’.!?]+$/, "").slice(-1)
+  if (/\d/.test(ch)) return "013678".includes(ch) ? a : b
+  const c = ch.charCodeAt(0) - 0xac00
+  return c >= 0 && c < 11172 && c % 28 ? a : b
+}
 
 function line(n: Notice): React.ReactNode {
   const who = n.who ? <><b>{n.who}</b>님이</> : "팀원이"
@@ -44,20 +49,21 @@ export default function Notices() {
   const [list, setList] = useState<Notice[] | null>(null)
   const [err, setErr] = useState(false)
   useEffect(() => {
-    api<Notice[]>("/notices").then(x => { setList(x); if (x.some(n => n.unread)) api("/notices/seen", { method: "POST" }).catch(() => {}) }).catch(() => setErr(true))
+    // 보여 준 것 중 가장 새 알림까지만 읽음(그사이 생긴 것은 다음에 새 알림으로)
+    api<Notice[]>("/notices").then(x => { setList(x); if (x.some(n => n.unread)) api("/notices/seen", { body: { upTo: Math.max(...x.map(n => n.id)) } }).catch(() => {}) }).catch(() => setErr(true))
   }, [])
 
   const today = kstToday()
   const weekAgo = new Date(Date.parse(today) - 6 * 864e5).toISOString().slice(0, 10)
   const groups: [string, Notice[]][] = list ? [
-    ["오늘", list.filter(n => n.at.slice(0, 10) === today)],
+    ["오늘", list.filter(n => n.at.slice(0, 10) >= today)],
     ["이번 주", list.filter(n => n.at.slice(0, 10) < today && n.at.slice(0, 10) >= weekAgo)],
     ["그 전", list.filter(n => n.at.slice(0, 10) < weekAgo)],
   ] : []
 
   return (
     <main className="body plain">
-      <button className="back" onClick={() => router.back()}><Icon n="back" />닫기</button>
+      <button className="back" onClick={() => history.length > 1 ? router.back() : router.push("/")}><Icon n="back" />닫기</button>
       <h1>알림</h1>
       {err ? <p className="err" role="alert">알림을 못 불러왔어요</p>
         : list === null ? <><div className="skel" /><div className="skel" /></>
@@ -69,7 +75,7 @@ export default function Notices() {
               {xs.map(n => (
                 <li key={n.id}>
                   <Link href={href(n)} className={`row note${n.unread ? " new" : ""}`}>
-                    {n.unread && <span className="dot" aria-label="새 알림" />}
+                    {n.unread && <><span className="dot" aria-hidden /><span className="sr-only">새 알림, </span></>}
                     <span className="txt">{line(n)}</span>
                     <span className="meta">{n.team}, {label === "오늘" ? n.at.slice(11, 16) : day(n.at)}</span>
                     {n.kind === "JOIN_REQUEST" && n.pending && <span className="btn sm" style={{ alignSelf: "flex-start", marginTop: 8 }}>승인 요청 보기</span>}

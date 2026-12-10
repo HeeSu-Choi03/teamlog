@@ -81,7 +81,7 @@ class LedgerService(
      * 조각마다 지금 장부를 같이 보내 주제 이름을 맞추고, 반영과 "정리함" 표시는 한 트랜잭션에서. AI 호출은 트랜잭션 밖에서.
      */
     fun summarize(teamId: Long, userId: Long, limit: Int = CHUNK_CHARS): SummarizeResult {
-        members.requireApproved(teamId, userId)
+        val me = members.requireApproved(teamId, userId)
         val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
         check(!scheduled) { "삭제가 예약된 팀은 정리하지 않아요" } // 지울 대화를 AI로 보내지 않게
         check(!retention.rawExpired(teamId)) { "보관 기간이 지난 팀은 정리하지 않아요" }
@@ -115,7 +115,9 @@ class LedgerService(
         }
         val after = counts()
         // 새로 생긴 결정·할 일이 있을 때만 알린다
-        if (after != before) db.notice(teamId, "SUMMARIZED", decisions = after.first - before.first, todos = after.second - before.second)
+        // ponytail: 같은 팀 정리가 동시에 돌면 개수가 섞인다(알림 문구만 틀림). 정확해야 하면 apply가 넣은 행 수를 모아서
+        if (after.first > before.first || after.second > before.second)
+            db.notice(teamId, "SUMMARIZED", actorId = me.id, decisions = maxOf(0, after.first - before.first), todos = maxOf(0, after.second - before.second))
         return SummarizeResult(parts.size, failed)
     }
 
@@ -178,7 +180,7 @@ class LedgerService(
                     val proposed = d.value.takeIf { it != value }
                     if (proposed != cur[3]) {
                         db.sql("update decision set proposed = ? where id = ?").params(listOf<Any?>(proposed, id)).update()
-                        if (proposed != null) db.notice(teamId, "PROPOSED", decisionId = id)
+                        if (proposed != null) db.notice(teamId, "PROPOSED", decisionId = id, value = proposed)
                     }
                 } else if (value != d.value) {
                     db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(id, value, d.value).update()
@@ -241,7 +243,7 @@ class LedgerService(
             }
             db.sql("update decision set value = ?, status = 'CONFIRMED', confirmed_by = ?, proposed = null, updated_at = now() where id = ? and team_id = ?")
                 .params(v, me.id, decisionId, teamId).update()
-            db.notice(teamId, "CONFIRMED", memberId = me.id, decisionId = decisionId)
+            db.notice(teamId, "CONFIRMED", memberId = me.id, actorId = me.id, decisionId = decisionId, value = v)
         }
     }
 
