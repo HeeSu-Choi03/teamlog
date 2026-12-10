@@ -49,6 +49,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .tab.on{color:var(--accent);font-weight:700}
 .back{display:inline-flex;align-items:center;gap:4px;color:var(--ink-2);font-size:15px;min-height:44px;background:none;border:0}
 .quote{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s3);font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .tl{position:relative;padding-left:20px}
 .tl:before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:2px;background:var(--line)}
 .tl .step{position:relative;margin-bottom:var(--s3)}
