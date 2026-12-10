@@ -44,6 +44,14 @@ class SlackWebApi(private val token: String, baseUrl: String = "https://slack.co
     }
 }
 
+/** 다른 이름 목록 끝에 'slack:U…' 꼴 ID를 붙인다. 이름이 그 꼴이면 가짜 계정이 되므로 이름 쪽에서는 뺀다 */
+fun withAccount(names: List<String>, provider: String, id: Any?): List<String> {
+    val clean = names.filterNot { n -> ACCOUNT_PREFIXES.any { n.trim().startsWith(it, ignoreCase = true) } }
+    val ext = (id as? String)?.takeIf { it.isNotBlank() } ?: return clean
+    return clean + "$provider:$ext"
+}
+val ACCOUNT_PREFIXES = listOf("slack:", "discord:")
+
 /** 가져온 메시지, 메시지 키별 작성자의 다른 이름들(빼기 비교용), 다음에 이어 갈 위치 */
 data class Fetched<P>(
     val messages: List<KakaoMessage>,
@@ -107,7 +115,7 @@ object SlackFetch {
             val t = time(ts)
             val all = names(m["user"] as String) ?: return@mapNotNull null
             val key = key(channel, ts)
-            aliases[key] = all
+            aliases[key] = withAccount(all, "slack", m["user"]) // 이름이 바뀌어도 같은 사람: 사용자 ID도 함께
             KakaoMessage(all.first(), t.toString().take(16), t.second * 1000 + t.nano / 1_000_000, text(m["text"] as String) { names(it)?.first() ?: "알 수 없음" }, key)
         }
         return Fetched(out, present.map { it["ts"] as String }.maxByOrNull { it.toBigDecimal() }, aliases, skipped = kept.size - out.size)

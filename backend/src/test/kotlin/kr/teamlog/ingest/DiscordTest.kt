@@ -135,4 +135,30 @@ class DiscordSyncTest {
         kotlin.test.assertFailsWith<IllegalStateException> { svc.syncDiscord(team, me, ch, inner) }
         assertEquals(0, inner.afters.size) // 받기 전에 막힘
     }
+
+    @Test
+    fun `디스코드 ID로 연결하면 이름을 바꾼 뒤의 글도 빼기가 적용된다`() {
+        val ch = "423456789012345678"
+        val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("a${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4))
+        svc.connectChannel(team, me, "DISCORD", ch)
+        val renamed = mapOf("id" to "1", "username" to "mj_new", "global_name" to "새이름")
+        svc.syncDiscord(team, me, ch, FakeDiscord(listOf(dmsg(100, renamed, "발표는 18일"), dmsg(101, harin, "좋아요"))))
+        assertEquals(listOf("discord:1", "discord:2"), svc.unlinkedAccounts(team, me).map { it.first })
+        kotlin.test.assertFailsWith<IllegalArgumentException> { svc.linkAccount(team, me, "discord:999") }
+        // 팀원(정리 담당 아님)은 대화 속 이름이 다른 ID를 자기 것으로 연결할 수 없다
+        val hr = db.sql("insert into app_user(email, display_name) values (?, '하린') returning id").param("h${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        members.requestJoin(team, hr, "하린")
+        val hrMember = members.pending(team, me).single().id
+        members.approve(team, me, hrMember, "하린")
+        kotlin.test.assertFailsWith<IllegalStateException> { svc.linkAccount(team, hr, "discord:1") }
+        svc.linkAccount(team, hr, "discord:2") // 이름이 같으면 직접
+        svc.unlinkAccount(team, me, "discord:2")
+        svc.linkAccount(team, me, "discord:1")
+        svc.optOut(team, me)
+        val bodies = { db.sql("select author_name, body from message where team_id = ? order by msg_key").param(team).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list() }
+        assertEquals(listOf("새이름" to null, "하린" to "좋아요"), bodies())
+        svc.syncDiscord(team, me, ch, FakeDiscord(listOf(dmsg(102, mapOf("id" to "1", "username" to "x", "global_name" to "또다른이름"), "17일로"))))
+        assertNull(db.sql("select body from message where team_id = ? and author_name = '또다른이름'").param(team).query { rs, _ -> rs.getString(1) }.list().first())
+    }
 }

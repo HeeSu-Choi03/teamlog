@@ -68,7 +68,7 @@ object DiscordFetch {
             val t = time(m)
             val all = names(m["author"] as Map<*, *>)
             val key = key(channel, id(m))
-            aliases[key] = all
+            aliases[key] = withAccount(all, "discord", (m["author"] as Map<*, *>)["id"]) // 이름이 바뀌어도 같은 사람: 사용자 ID도 함께
             KakaoMessage(all.first(), t.toString().take(16), t.second * 1000 + t.nano / 1_000_000, text(m), key)
         }
         // 본문이 빈 사람 글(투표·전달·첨부만 등)은 건너뛴 수로 알린다

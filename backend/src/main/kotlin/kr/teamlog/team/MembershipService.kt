@@ -166,6 +166,12 @@ class MembershipService(private val db: JdbcClient) {
     }
 
     /** "내 메시지 빼기"는 나가거나 내보내진 뒤에도 할 수 있다(기획안: 탈퇴자·내보내진 사람도 요청 가능). 대화 속 이름이 연결됐던 사람만 */
+    /** 팀원 id로: 지금이나 예전 팀원(대화 속 이름이 있던 사람) */
+    fun requireFormerOrCurrentMember(teamId: Long, memberId: Long): Member =
+        db.sql("select id, team_id, user_id, role, status, written_name, chat_name from team_member where team_id = ? and id = ?").params(teamId, memberId)
+            .query { rs, _ -> Member(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)) }.list().firstOrNull()
+            ?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED") && it.chatName != null } ?: throw IllegalArgumentException("없는 팀원이에요")
+
     fun requireFormerOrCurrent(teamId: Long, userId: Long): Member =
         find(teamId, userId)?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED") && it.chatName != null }
             ?: throw AccessDenied("이 팀의 대화 속 이름이 연결된 적이 없어요")
