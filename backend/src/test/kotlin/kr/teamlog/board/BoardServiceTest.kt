@@ -91,7 +91,9 @@ class BoardServiceTest {
         members.leave(team, harin)
         val done = todo("끝낸 일", null)
         db.sql("update todo set owner_id = (select id from team_member where team_id = ? and user_id = ?), done = true where id = ?").params(team, harin, done).update()
-        kotlin.test.assertEquals("나간 팀원", board.board(team, minjae).single { it.id == done }.ownerName)
+        board.board(team, minjae).single { it.id == done }.let { kotlin.test.assertTrue(it.ownerLeft && it.ownerName == null && it.ownerId == null) }
+        board.assign(team, minjae, t, null)
+        board.board(team, minjae).single { it.id == t }.let { kotlin.test.assertTrue(!it.ownerLeft && it.ownerName == null) } // 담당 없음은 나간 팀원이 아니다
         kotlin.test.assertFailsWith<IllegalArgumentException> { board.assign(team, minjae, t, 999_999) }
     }
 }
