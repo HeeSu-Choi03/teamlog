@@ -13,14 +13,23 @@ import java.time.ZoneId
 class DataRequestService(private val db: JdbcClient) {
     private val email = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
+    /** 같은 메일로 보는 기준: 대소문자, 앞뒤 공백, +태그(a+x@b = a@b)를 무시 */
+    private fun mailKey(s: String) = s.trim().lowercase().replace(Regex("\\+[^@]*@"), "@")
+    // 줄바꿈·탭 말고 제어문자·방향 바꾸는 글자는 받지 않는다(NUL은 DB가 거부해 500, 나머지는 운영자 화면을 속일 수 있음)
+    private val hidden = Regex("[\\p{Cc}\\p{Cf}&&[^\\n\\t]]")
+
+    @org.springframework.transaction.annotation.Transactional
     fun submit(kind: String, name: String, contact: String, teamHint: String, chatName: String, detail: String): LocalDate {
         require(kind == "ACCESS" || kind == "DELETE") { "열람과 삭제 중에 골라 주세요" }
         require(name.isNotBlank() && name.length <= 50) { "이름을 50자까지 적어 주세요" }
         require(email.matches(contact.trim()) && contact.length <= 200) { "답을 받을 메일 주소를 적어 주세요" }
         require(teamHint.length <= 200 && chatName.length <= 50 && detail.length <= 2000) { "내용이 너무 길어요" }
-        val today = db.sql("select count(*) from data_request where lower(contact) = lower(?) and created_at > now() - interval '1 day'")
-            .param(contact.trim()).query(Long::class.java).single()
-        check(today < 3) { "같은 메일로는 하루 3번까지 보낼 수 있어요. 내일 다시 보내 주세요" }
+        require(listOf(name, contact, teamHint, chatName).none { it.contains('\n') } && listOf(name, contact, teamHint, chatName, detail).none { hidden.containsMatchIn(it) }) { "쓸 수 없는 글자가 들어 있어요" }
+        val key = mailKey(contact)
+        db.sql("select pg_advisory_xact_lock(hashtext(?))").param("data_request:$key").query { _, _ -> 1 }.list() // 동시에 보내도 3건을 넘지 않게
+        val today = db.sql("select count(*) from data_request where lower(regexp_replace(trim(contact), '\\+[^@]*@', '@')) = ? and created_at > now() - interval '1 day'")
+            .param(key).query(Long::class.java).single()
+        check(today < 3) { "요청이 너무 많아요. 내일 다시 보내 주세요" }
         val due = LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(10)
         db.sql("insert into data_request(kind, name, contact, team_hint, chat_name, detail, due_on) values (?, ?, ?, ?, ?, ?, ?)")
             .params(kind, name.trim(), contact.trim(), teamHint.trim(), chatName.trim(), detail.trim(), due).update()

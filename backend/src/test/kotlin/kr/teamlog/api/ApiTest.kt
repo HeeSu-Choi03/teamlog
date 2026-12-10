@@ -96,6 +96,8 @@ class ApiTest {
         }
         mvc.perform(post("/api/data-requests").contentType(MediaType.APPLICATION_JSON).content(body.uppercase().replace("DELETE", "DELETE"))).andExpect(status().isBadRequest)
         mvc.perform(post("/api/data-requests").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict)
+        mvc.perform(post("/api/data-requests").contentType(MediaType.APPLICATION_JSON).content(body.replace(mail, mail.uppercase().replace("@", "+x@")))).andExpect(status().isConflict) // 대소문자·+태그도 같은 메일
+        mvc.perform(post("/api/data-requests").contentType(MediaType.APPLICATION_JSON).content(body.replace(mail, "n${System.nanoTime()}@ex.test").replace("지우\",\"contact", "지\\u0000우\",\"contact"))).andExpect(status().isBadRequest)
         mvc.perform(post("/api/data-requests").contentType(MediaType.APPLICATION_JSON).content(body.replace(mail, "메일아님"))).andExpect(status().isBadRequest)
     }
 }

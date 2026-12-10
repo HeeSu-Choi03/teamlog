@@ -63,6 +63,9 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
 
     /** 팀마다 따로 잠그고 따로 커밋한다: 한 팀이 실패해도 나머지는 지워지고, 끝나는 날 변경과 겹치지 않게 */
     fun purge(today: LocalDate): Pair<Int, Int> {
+        // 처리를 마친 열람·삭제 요청은 1년 뒤 지운다(처리 기록으로 그동안만 보관)
+        runCatching { db.sql("delete from data_request where done_at < now() - interval '1 year'").update() }
+            .onFailure { log.error("요청 기록 삭제 실패 {}", it.javaClass.simpleName) }
         val ends = db.sql("select id, ends_on from team").query { rs, _ -> rs.getLong(1) to rs.getObject(2, LocalDate::class.java) }.list()
         var raw = 0
         var gone = 0
