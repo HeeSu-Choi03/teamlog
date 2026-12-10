@@ -79,6 +79,8 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
                         // 잠금을 기다리는 사이 끝나는 날이 바뀌었으면 건너뛴다
                         val n = db.sql("update message m set body = null, author_aliases = null from team t where t.id = ? and t.ends_on = ? and m.team_id = t.id and (m.body is not null or m.author_aliases is not null)")
                             .params(id, end).update()
+                        // 신고 메모도 원문처럼 개인정보가 담길 수 있어 같이 비운다
+                        db.sql("update decision_report r set note = '' from team t where t.id = ? and t.ends_on = ? and r.team_id = t.id and r.note <> ''").params(id, end).update()
                         if (n > 0) raw++
                     }
                 }
