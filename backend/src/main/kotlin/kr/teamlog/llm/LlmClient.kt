@@ -4,6 +4,9 @@ import org.springframework.http.MediaType
 import org.springframework.web.client.RestClient
 
 /** AI 공급자를 갈아 끼우기 위한 최소 경계. 공급자는 아직 정하지 않음(기획안 11장). */
+/** AI를 지금 쓸 수 없음(키 없음, 응답 이상). 화면에는 내부 사유 대신 "잠시 뒤 다시"로 */
+class AiUnavailable(reason: String) : RuntimeException(reason)
+
 fun interface LlmClient {
     fun complete(system: String, user: String): String
 }
@@ -34,9 +37,9 @@ class MessagesApiClient(
                 ),
             )
             .retrieve()
-            .body(Map::class.java) ?: error("빈 응답")
+            .body(Map::class.java) ?: throw AiUnavailable("빈 응답")
         // 생각(thinking) 블록은 빼고 text 블록만 잇는다
-        val blocks = res["content"] as? List<*> ?: error("content 없음: ${res.keys}")
+        val blocks = res["content"] as? List<*> ?: throw AiUnavailable("content 없음")
         return blocks.filterIsInstance<Map<*, *>>().filter { it["type"] == "text" }.joinToString("") { it["text"] as? String ?: "" }
     }
 }

@@ -16,7 +16,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import java.io.File
 
-@SpringBootTest(properties = ["teamlog.dev-auth=true"])
+@SpringBootTest(properties = ["teamlog.dev-auth=true", "DKU_API_KEY="]) // 실제 AI 호출 없이: 키 없음 → 503 확인
+@org.springframework.test.context.ActiveProfiles("local")
 @AutoConfigureMockMvc
 @Testcontainers
 class ApiTest {
@@ -52,5 +53,11 @@ class ApiTest {
         mvc.perform(post("/api/teams/$t/leave").header("X-Dev-User", mj)).andExpect(status().isConflict) // 마지막 정리 담당
         mvc.perform(get("/api/teams/$t/members").header("X-Dev-User", hr)).andExpect(status().isOk).andExpect(jsonPath("$.length()").value(2))
         mvc.perform(get("/api/teams/$t/board").header("X-Dev-User", hr)).andExpect(status().isOk)
+        mvc.perform(get("/api/teams/$t/members").header("X-Dev-User", hr)).andExpect(jsonPath("$[0].userId").doesNotExist())
+        mvc.perform(get("/api/teams").header("X-Dev-User", hr)).andExpect(jsonPath("$[0].name").value("t"))
+        db.sql("insert into decision(team_id, topic, topic_norm, value, status) values (?, '발표일', '발표일', '18일', 'AI_CONFIDENT')").param(t.toLong()).update()
+        mvc.perform(post("/api/teams/$t/ask").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"question":"발표 언제?"}"""))
+            .andExpect(status().isServiceUnavailable).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("DKU"))))
+        mvc.perform(post("/api/teams/$t/join").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("{깨진")).andExpect(status().isBadRequest)
     }
 }
