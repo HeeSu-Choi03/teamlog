@@ -28,21 +28,24 @@ data class Me(val userId: Long)
 class Unauthenticated : RuntimeException("로그인이 필요해요")
 
 /**
- * 현재 사용자 고르기. 로그인 방식이 정해지면 이 클래스만 바꾼다.
- * ponytail: 지금은 개발 설정(teamlog.dev-auth=true + local 프로필)에서만 X-Dev-User 헤더를 믿는다. 운영에서는 항상 401.
- * 쿠키 로그인을 붙이면 CSRF 방어(SameSite=Strict 또는 토큰)를 같이 넣을 것
+ * 현재 사용자 고르기: 세션 쿠키(메일 코드·카카오 로그인). 개발 설정(teamlog.dev-auth=true + local 프로필)에서는 X-Dev-User 헤더도.
+ * CSRF: 쿠키가 SameSite=Lax라 다른 사이트에서 보낸 POST·PUT·DELETE에는 쿠키가 붙지 않는다. 바꾸는 요청은 GET으로 만들지 않는다
  */
+const val SESSION_COOKIE = "tl_session"
 @Component
 class MeResolver(
     @Value("\${teamlog.dev-auth:false}") devAuthSetting: Boolean,
     env: org.springframework.core.env.Environment,
+    private val auth: kr.teamlog.auth.AuthService,
 ) : HandlerMethodArgumentResolver, WebMvcConfigurer {
     // 환경변수 하나(TEAMLOG_DEV_AUTH)로 운영에서 켜지지 않게 local 프로필일 때만
     private val devAuth = devAuthSetting && env.acceptsProfiles(org.springframework.core.env.Profiles.of("local"))
     override fun supportsParameter(p: MethodParameter) = p.parameterType == Me::class.java
     override fun resolveArgument(p: MethodParameter, m: ModelAndViewContainer?, req: NativeWebRequest, b: WebDataBinderFactory?): Me {
+        val http = req.nativeRequest as HttpServletRequest
+        http.cookies?.firstOrNull { it.name == SESSION_COOKIE }?.value?.let { auth.userOf(it) }?.let { return Me(it) }
         if (!devAuth) throw Unauthenticated()
-        val id = (req.nativeRequest as HttpServletRequest).getHeader("X-Dev-User")?.toLongOrNull() ?: throw Unauthenticated()
+        val id = http.getHeader("X-Dev-User")?.toLongOrNull() ?: throw Unauthenticated()
         return Me(id)
     }
     override fun addArgumentResolvers(r: MutableList<HandlerMethodArgumentResolver>) { r += this }
@@ -55,6 +58,7 @@ class Errors {
     private fun pd(s: HttpStatus, e: Exception) = ProblemDetail.forStatusAndDetail(s, e.message ?: s.reasonPhrase)
     private fun pd(s: HttpStatus, msg: String) = ProblemDetail.forStatusAndDetail(s, msg)
     // 내부 사유(키 이름·SQL·외부 응답)는 화면에 내보내지 않고 로그에만 종류를 남긴다
+    @ExceptionHandler fun notReady(e: kr.teamlog.auth.NotReady) = pd(HttpStatus.SERVICE_UNAVAILABLE, e)
     @ExceptionHandler fun ai(e: kr.teamlog.llm.AiUnavailable) = pd(HttpStatus.SERVICE_UNAVAILABLE, "AI 정리를 지금 할 수 없어요. 잠시 뒤 다시 해 주세요").also { log.warn("AI 사용 불가: {}", e.message) }
     @ExceptionHandler fun remote(e: org.springframework.web.client.RestClientException) = pd(HttpStatus.BAD_GATEWAY, "연결한 서비스가 응답하지 않아요. 잠시 뒤 다시 해 주세요").also { log.warn("외부 호출 실패: {}", e.javaClass.simpleName) }
     @ExceptionHandler fun unreadable(e: org.springframework.http.converter.HttpMessageNotReadableException) = pd(HttpStatus.BAD_REQUEST, "보낸 내용의 형식이 잘못됐어요")
@@ -156,4 +160,53 @@ class LedgerApi(private val ledger: LedgerService, private val board: BoardServi
 class DataRequestApi(private val requests: kr.teamlog.team.DataRequestService) {
     @PostMapping("/api/data-requests") fun submit(@RequestBody b: NewDataRequest) =
         mapOf("dueOn" to requests.submit(b.kind, b.name, b.contact, b.teamHint, b.chatName, b.detail))
+}
+
+data class EmailStart(val email: String)
+data class EmailVerify(val email: String, val code: String)
+
+@RestController
+@RequestMapping("/api/auth")
+class AuthApi(
+    private val auth: kr.teamlog.auth.AuthService,
+    @Value("\${KAKAO_REST_KEY:}") private val kakaoKey: String,
+    @Value("\${teamlog.base-url:http://localhost:8080}") private val baseUrl: String,
+    @Value("\${teamlog.web-url:/}") private val webUrl: String,
+    @Value("\${teamlog.cookie-secure:true}") private val secure: Boolean,
+) {
+    private val callback get() = "$baseUrl/api/auth/kakao/callback"
+
+    private fun cookie(name: String, value: String, age: java.time.Duration) =
+        org.springframework.http.ResponseCookie.from(name, value).httpOnly(true).secure(secure).sameSite("Lax").path("/").maxAge(age).build().toString()
+
+    private fun loggedIn(token: String) = org.springframework.http.ResponseEntity.ok()
+        .header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, token, java.time.Duration.ofDays(30))).body(mapOf("ok" to true))
+
+    @GetMapping("/me") fun me(me: Me) = mapOf("id" to me.userId)
+    @PostMapping("/email/start") fun start(@RequestBody b: EmailStart) = auth.startEmail(b.email)
+    @PostMapping("/email/verify") fun verify(@RequestBody b: EmailVerify) = loggedIn(auth.verifyEmail(b.email, b.code))
+
+    /** 카카오 로그인 화면으로. 돌아올 때 맞춰 볼 state를 쿠키에 둔다 */
+    @GetMapping("/kakao") fun kakao(): org.springframework.http.ResponseEntity<Void> {
+        if (kakaoKey.isBlank()) throw kr.teamlog.auth.NotReady("카카오 로그인은 준비 중이에요. 메일로 로그인해 주세요")
+        val state = auth.state()
+        val url = org.springframework.web.util.UriComponentsBuilder.fromUriString("https://kauth.kakao.com/oauth/authorize")
+            .queryParam("response_type", "code").queryParam("client_id", kakaoKey).queryParam("redirect_uri", callback).queryParam("state", state).encode().build().toUri()
+        return org.springframework.http.ResponseEntity.status(302).location(url)
+            .header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie("tl_oauth_state", state, java.time.Duration.ofMinutes(10))).build()
+    }
+
+    @GetMapping("/kakao/callback") fun kakaoBack(@RequestParam code: String, @RequestParam state: String,
+                                                 @CookieValue("tl_oauth_state", required = false) expected: String?): org.springframework.http.ResponseEntity<Void> {
+        if (expected == null || !java.security.MessageDigest.isEqual(expected.toByteArray(), state.toByteArray())) throw kr.teamlog.team.AccessDenied("로그인 요청이 맞지 않아요. 처음부터 다시 해 주세요")
+        val token = auth.kakaoLogin(code, callback)
+        return org.springframework.http.ResponseEntity.status(302).location(java.net.URI.create(webUrl))
+            .header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, token, java.time.Duration.ofDays(30)))
+            .header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie("tl_oauth_state", "", java.time.Duration.ZERO)).build()
+    }
+
+    @PostMapping("/logout") fun logout(@CookieValue(SESSION_COOKIE, required = false) token: String?): org.springframework.http.ResponseEntity<Void> {
+        token?.let { auth.logout(it) }
+        return org.springframework.http.ResponseEntity.noContent().header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, "", java.time.Duration.ZERO)).build()
+    }
 }
