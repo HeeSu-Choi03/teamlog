@@ -178,4 +178,15 @@ class IngestServiceTest {
         assertEquals(0, svc.uploadPaste(team, minjae, full, java.time.LocalDate.of(2026, 1, 1)).duplicate) // 내보내기 전체도 그대로 받는다
         assertFailsWith<IllegalArgumentException> { svc.uploadPaste(team, minjae, "그냥 글", java.time.LocalDate.of(2026, 12, 9)) }
     }
+
+    @Test
+    fun `R15 - 자정 넘김·중간 날짜 줄·본문 속 안드로이드 모양 줄·BOM`() {
+        val d = java.time.LocalDate.of(2026, 12, 8)
+        val copied = "\uFEFF[민재] [오후 11:58] 하나\n[하린] [오전 12:03] 둘\n2026년 12월 9일 수요일\n[민재] [오후 3:12] 셋\n2026년 12월 9일 오후 3:14, 철수 : 인용한 줄\n[하린] [오후 3:15] 넷"
+        svc.uploadPaste(team, minjae, copied, d)
+        val rows = db.sql("select body, at from message where team_id = ? order by at, seq").param(team)
+            .query { rs, _ -> rs.getString(1) to rs.getTimestamp(2).toLocalDateTime().toString() }.list()
+        assertEquals(listOf("하나" to "2026-12-08T23:58", "둘" to "2026-12-09T00:03", "셋\n 2026년 12월 9일 오후 3:14, 철수 : 인용한 줄" to "2026-12-09T15:12", "넷" to "2026-12-09T15:15"), rows)
+        assertFailsWith<IllegalArgumentException> { svc.uploadPaste(team, minjae, copied, java.time.LocalDate.now().plusDays(1)) }
+    }
 }
