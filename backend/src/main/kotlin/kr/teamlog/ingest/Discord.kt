@@ -12,6 +12,8 @@ interface DiscordApi {
 
     /** 봇에 '메시지 내용' 권한이 켜져 있는지. 꺼져 있으면 봇을 부른 글 말고는 본문이 빈 채로 온다 */
     fun canReadContent(): Boolean
+    /** 채널이 속한 서버(길드) id */
+    fun guildOf(channel: String): String? = null
 }
 
 /** 봇 토큰으로 부르는 실제 API. 토큰은 호출하는 쪽이 저장소에서 꺼내 넘긴다 */
@@ -24,6 +26,9 @@ class DiscordWebApi(private val token: String, baseUrl: String = "https://discor
         val flags = (app?.get("flags") as? Number)?.toLong() ?: 0L
         return flags and ((1L shl 18) or (1L shl 19)) != 0L
     }
+
+    override fun guildOf(channel: String): String? =
+        http.get().uri("/channels/{id}", channel).header("Authorization", "Bot $token").retrieve().body(Map::class.java)?.get("guild_id") as? String
 
     // ponytail: 429(호출 한도)는 예외로 끝난다. 큰 채널을 자주 가져오게 되면 retry_after를 따라 기다리기
     override fun messages(channel: String, after: Long): List<Map<String, Any?>> {

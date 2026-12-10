@@ -218,6 +218,7 @@ class AuthApi(
 @RestController
 class SlackApiRoutes(
     private val slack: kr.teamlog.ingest.SlackInstallService,
+    private val auth: kr.teamlog.auth.AuthService,
     @Value("\${teamlog.web-url:/}") private val webUrl: String,
 ) {
     @PostMapping("/api/teams/{t}/slack/install") fun install(me: Me, @PathVariable t: Long) = mapOf("url" to slack.installUrl(t, me.userId))
@@ -226,12 +227,20 @@ class SlackApiRoutes(
     @PostMapping("/api/teams/{t}/channels/SLACK/{channel}/sync") fun syncSlack(me: Me, @PathVariable t: Long, @PathVariable channel: String) = slack.syncSlack(t, me.userId, channel)
     @PostMapping("/api/teams/{t}/channels/DISCORD/{channel}/sync") fun syncDiscord(me: Me, @PathVariable t: Long, @PathVariable channel: String) = slack.syncDiscord(t, me.userId, channel)
 
-    /** 슬랙 설치 화면에서 돌아옴(로그인 쿠키 없이도: state가 팀·사람을 안다). 끝나면 팀 설정 화면으로 */
-    @GetMapping("/api/slack/callback") fun back(@RequestParam(required = false) code: String?, @RequestParam state: String,
-                                                @RequestParam(required = false) error: String?): org.springframework.http.ResponseEntity<Void> {
+    @PostMapping("/api/teams/{t}/discord/install") fun discordInstall(me: Me, @PathVariable t: Long) = mapOf("url" to slack.discordInstallUrl(t, me.userId))
+
+    private fun go(url: String) = org.springframework.http.ResponseEntity.status(302).location(java.net.URI.create(url)).build<Void>()
+
+    /** 설치 화면에서 돌아옴: 설치를 시작한 사람이 로그인한 브라우저여야 한다. 끝나면(실패도) 화면으로 돌려보낸다 */
+    private fun back(kind: String, code: String?, state: String, error: String?, session: String?, finish: (String, String, Long?) -> Long): org.springframework.http.ResponseEntity<Void> {
         val base = webUrl.trimEnd('/')
-        if (code == null || error != null) return org.springframework.http.ResponseEntity.status(302).location(java.net.URI.create("$base/?slack=cancel")).build()
-        val team = slack.finish(code!!, state)
-        return org.springframework.http.ResponseEntity.status(302).location(java.net.URI.create("$base/teams/$team/settings?slack=ok")).build()
+        if (code == null || error != null) return go("$base/?$kind=cancel")
+        return runCatching { finish(code, state, session?.let { auth.userOf(it) }) }
+            .fold({ go("$base/teams/$it/settings?$kind=ok") }, { go("$base/?$kind=fail") })
     }
+
+    @GetMapping("/api/slack/callback") fun slackBack(@RequestParam(required = false) code: String?, @RequestParam state: String, @RequestParam(required = false) error: String?,
+                                                     @CookieValue(SESSION_COOKIE, required = false) session: String?) = back("slack", code, state, error, session, slack::finish)
+    @GetMapping("/api/discord/callback") fun discordBack(@RequestParam(required = false) code: String?, @RequestParam state: String, @RequestParam(required = false) error: String?,
+                                                         @CookieValue(SESSION_COOKIE, required = false) session: String?) = back("discord", code, state, error, session, slack::discordFinish)
 }
