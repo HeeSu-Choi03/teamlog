@@ -88,4 +88,63 @@ class MembershipServiceTest {
         assertEquals(null, again.chatName)
         assertFailsWith<AccessDenied> { svc.requireApproved(team, dy) }
     }
+
+    private fun joinHarin(): Long {
+        svc.requestJoin(team, harin, "하린")
+        val id = svc.pending(team, minjae).single().id
+        svc.approve(team, minjae, id, "하린")
+        return id
+    }
+
+    private fun todoOwner(task: String) = db.sql("select owner_id from todo where team_id = ? and task = ?").params(team, task)
+        .query { rs, _ -> rs.getObject(1) as Long? }.list().first()
+
+    @Test
+    fun `나가면 할 일 담당이 비고, 마지막 정리 담당은 지정 전엔 못 나간다`() {
+        val h = joinHarin()
+        db.sql("insert into todo(team_id, task, owner_id) values (?, '발표 자료', ?)").params(team, h).update()
+        assertFailsWith<IllegalStateException> { svc.leave(team, minjae) }
+        svc.leave(team, harin)
+        assertFailsWith<AccessDenied> { svc.requireApproved(team, harin) }
+        kotlin.test.assertNull(todoOwner("발표 자료"))
+        svc.requestJoin(team, harin, "하린") // 나간 사람은 다시 승인 요청할 수 있다
+        assertEquals("PENDING", svc.pending(team, minjae).single().status)
+    }
+
+    @Test
+    fun `정리 담당 지정 뒤 나갈 수 있고, 마지막 정리 담당은 해제할 수 없다`() {
+        val h = joinHarin()
+        assertFailsWith<AccessDenied> { svc.setRole(team, harin, h, true) }
+        val me = svc.requireApproved(team, minjae).id
+        assertFailsWith<IllegalStateException> { svc.setRole(team, minjae, me, false) }
+        svc.setRole(team, minjae, h, true)
+        svc.leave(team, minjae)
+        assertEquals("ORGANIZER", svc.requireApproved(team, harin).role)
+    }
+
+    @Test
+    fun `내보내면 바로 끊기고 다시 들어올 수 없다`() {
+        val h = joinHarin()
+        assertFailsWith<AccessDenied> { svc.remove(team, harin, svc.requireApproved(team, minjae).id) }
+        svc.remove(team, minjae, h)
+        assertFailsWith<AccessDenied> { svc.requireApproved(team, harin) }
+        assertFailsWith<AccessDenied> { svc.requestJoin(team, harin, "하린") }
+    }
+
+    @Test
+    fun `삭제 예약은 7일 뒤, 취소할 수 있고, 시각이 지나면 팀째 지워진다`() {
+        joinHarin()
+        assertFailsWith<AccessDenied> { svc.scheduleDeletion(team, harin) }
+        val at = svc.scheduleDeletion(team, minjae)
+        assert(at.isAfter(java.time.OffsetDateTime.now().plusDays(6)))
+        assertEquals(at, svc.scheduleDeletion(team, minjae)) // 다시 눌러도 미뤄지지 않는다
+        svc.cancelDeletion(team, minjae)
+        assertEquals(0, svc.purgeDeletedTeams())
+        assertEquals(0L, db.sql("select count(*) from team where id = ? and deletion_scheduled_at is not null").param(team).query(Long::class.java).single())
+        db.sql("update team set deletion_scheduled_at = now() - interval '1 minute' where id = ?").param(team).update()
+        db.sql("insert into todo(team_id, task) values (?, 'x')").param(team).update()
+        svc.purgeDeletedTeams()
+        assertEquals(0L, db.sql("select count(*) from team where id = ?").param(team).query(Long::class.java).single())
+        assertEquals(0L, db.sql("select count(*) from todo where team_id = ?").param(team).query(Long::class.java).single())
+    }
 }
