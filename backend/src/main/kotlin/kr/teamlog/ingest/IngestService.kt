@@ -313,6 +313,44 @@ class IngestService(
         return IngestResult(sourceId, added, ms.size - added, inserted.count { it }, all.size - ms.size, coveredUntil)
     }
 
+    private fun accounts(teamId: Long, memberId: Long) =
+        db.sql("select provider || ':' || ext_id from member_account where team_id = ? and member_id = ?").params(teamId, memberId).query(String::class.java).list().filterNotNull()
+
+    /** 그 ID의 글을 앞으로 빼고(opt_out에 ID를 이름처럼 넣는다) 이미 저장된 본문도 지운다 */
+    private fun excludeAccount(teamId: Long, account: String) {
+        db.sql("insert into opt_out(team_id, chat_name) values (?, ?) on conflict do nothing").params(teamId, account).update()
+        db.sql("update message set body = null, excluded = true, author_aliases = null where team_id = ? and ? = any(author_aliases)").params(teamId, account).update()
+    }
+
+    /** 슬랙·디스코드에서 가져온 작성자 중 아직 아무 팀원과도 연결 안 된 사람: ID와 가장 최근 이름 */
+    fun unlinkedAccounts(teamId: Long, userId: Long): List<Pair<String, String>> {
+        members.requireApproved(teamId, userId)
+        return db.sql("""select distinct on (a) a, author_name from message m, unnest(m.author_aliases) a
+                         where m.team_id = ? and (a like 'slack:%' or a like 'discord:%')
+                           and not exists (select 1 from member_account x where x.team_id = m.team_id and x.provider || ':' || x.ext_id = a)
+                         order by a, m.at desc""").param(teamId).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list()
+    }
+
+    /**
+     * "이건 나예요": 팀원이 자기 슬랙·디스코드 ID를 연결한다. 한 ID는 팀 안에서 한 사람에게만.
+     * ponytail: 본인 확인 없이 자기 신고로 연결(목록이 팀원 모두에게 보여 잘못 연결하면 드러남). 슬랙 로그인으로 확인은 앱 설치 뒤
+     */
+    @Transactional
+    fun linkAccount(teamId: Long, userId: Long, account: String) {
+        db.lockTeam(teamId)
+        val me = members.requireApproved(teamId, userId)
+        val (provider, ext) = account.split(":", limit = 2).takeIf { it.size == 2 && it[0] in setOf("slack", "discord") && it[1].isNotBlank() }
+            ?: throw IllegalArgumentException("연결할 계정을 골라 주세요")
+        val seen = db.sql("select exists(select 1 from message where team_id = ? and ? = any(author_aliases))").params(teamId, account).query(Boolean::class.java).single()
+        require(seen) { "이 팀 대화에 없는 계정이에요" }
+        val owner = db.sql("select member_id from member_account where team_id = ? and provider = ? and ext_id = ?").params(teamId, provider, ext).query(Long::class.java).list().firstOrNull()
+        check(owner == null || owner == me.id) { "다른 팀원이 이미 연결한 계정이에요" }
+        db.sql("insert into member_account(team_id, member_id, provider, ext_id) values (?, ?, ?, ?) on conflict do nothing").params(teamId, me.id, provider, ext).update()
+        // 이미 빼기를 했으면 새로 연결한 ID의 글도 뺀다
+        val optedOut = me.chatName != null && db.sql("select exists(select 1 from opt_out where team_id = ? and chat_name = ?)").params(teamId, me.chatName).query(Boolean::class.java).single()
+        if (optedOut) excludeAccount(teamId, account)
+    }
+
     /** 본인 대화 속 이름의 메시지를 지금부터 계속 빼고, 이미 저장된 본문도 지운다(슬랙·디스코드의 다른 이름으로 저장된 것까지) */
     @Transactional
     fun optOut(teamId: Long, userId: Long) {
@@ -323,6 +361,8 @@ class IngestService(
         // 이름 비교는 업로드와 같은 normName(Kotlin)으로: DB 정규식과 공백 정의가 달라 새는 것을 막는다
         val target = normName(name)
         require(target.isNotEmpty()) { "대화 속 이름에 보이는 글자가 없어요" }
+        // 연결한 슬랙·디스코드 ID로 쓴 글도: 이름이 달라도 같은 사람
+        accounts(teamId, me.id).forEach { excludeAccount(teamId, it) }
         val authors = db.sql("select distinct author_name from message where team_id = ?").param(teamId)
             .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target }
         val aliases = db.sql("select distinct unnest(author_aliases) from message where team_id = ?").param(teamId)

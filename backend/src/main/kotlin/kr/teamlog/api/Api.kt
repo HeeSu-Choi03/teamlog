@@ -128,6 +128,8 @@ class IngestApi(private val ingest: IngestService) {
     @PostMapping("/uploads/meeting") fun meeting(me: Me, @PathVariable t: Long, @RequestBody b: MeetingUpload) =
         ingest.uploadMeeting(t, me.userId, b.text, b.startedAt, b.attendees, b.externals)
     @PostMapping("/opt-out") fun optOut(me: Me, @PathVariable t: Long) = ingest.optOut(t, me.userId)
+    @GetMapping("/accounts/unlinked") fun unlinked(me: Me, @PathVariable t: Long) = ingest.unlinkedAccounts(t, me.userId).map { mapOf("account" to it.first, "name" to it.second) }
+    @PostMapping("/accounts/{account}/link") fun link(me: Me, @PathVariable t: Long, @PathVariable account: String) = ingest.linkAccount(t, me.userId, account)
     @GetMapping("/channels") fun channels(me: Me, @PathVariable t: Long) = ingest.channels(t, me.userId).map { Channel(it.first, it.second) }
     @PostMapping("/channels") fun connect(me: Me, @PathVariable t: Long, @RequestBody b: Channel) = ingest.connectChannel(t, me.userId, b.kind, b.channel)
     @DeleteMapping("/channels/{kind}/{channel}") fun disconnect(me: Me, @PathVariable t: Long, @PathVariable kind: String, @PathVariable channel: String) =

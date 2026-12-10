@@ -107,7 +107,7 @@ object SlackFetch {
             val t = time(ts)
             val all = names(m["user"] as String) ?: return@mapNotNull null
             val key = key(channel, ts)
-            aliases[key] = all
+            aliases[key] = all + "slack:${m["user"]}" // 이름이 바뀌어도 같은 사람: 사용자 ID도 함께
             KakaoMessage(all.first(), t.toString().take(16), t.second * 1000 + t.nano / 1_000_000, text(m["text"] as String) { names(it)?.first() ?: "알 수 없음" }, key)
         }
         return Fetched(out, present.map { it["ts"] as String }.maxByOrNull { it.toBigDecimal() }, aliases, skipped = kept.size - out.size)
