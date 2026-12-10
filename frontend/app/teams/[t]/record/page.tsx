@@ -34,6 +34,9 @@ export default function Record() {
   const cur = ds?.find(d => String(d.id) === pick)
   const name = pick === NEW ? topic : cur?.topic ?? ""
 
+  // 공유로 바로 열렸으면 돌아갈 곳이 없으니 팀 첫 화면으로
+  const close = () => window.history.length > 1 ? router.back() : router.replace(`/teams/${t}`)
+
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
     try {
@@ -45,7 +48,7 @@ export default function Record() {
   if (team?.ended) return <main className="body"><p className="sub mt">끝난 팀이라 기록할 수 없어요</p></main>
   return (
     <main className="body plain">
-      <button className="back" onClick={() => router.back()}><Icon n="back" />닫기</button>
+      <button className="back" onClick={close}><Icon n="back" />닫기</button>
       <h1>결정으로 기록</h1>
       <form onSubmit={save}>
         <div className="field">
@@ -83,7 +86,7 @@ export default function Record() {
         </div>
         {err && <p className="err" role="alert">{err}</p>}
         <div className="foot">
-          <button type="button" className="btn" onClick={() => router.back()}>취소</button>
+          <button type="button" className="btn" onClick={close}>취소</button>
           <button className="btn primary" disabled={busy || !text.trim() || !name.trim() || !value.trim()}>{busy ? "기록하는 중" : "기록하기"}</button>
         </div>
       </form>
