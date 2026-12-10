@@ -178,6 +178,41 @@ class IngestService(
         db.sql("insert into $table(team_id, channel_id) values (?, ?) on conflict do nothing").params(teamId, channel).update()
     }
 
+    /**
+     * 채널 연결 해제(정리 담당). 이후 가져오기는 안 되고, 이미 가져온 대화는 남는다.
+     * 가져온 위치도 함께 지운다: 다시 연결하면 채널 처음부터 가져오지만 메시지 키가 같아 중복으로 들어가지 않는다
+     */
+    @Transactional
+    fun disconnectChannel(teamId: Long, organizerUserId: Long, kind: String, channel: String) {
+        db.lockTeam(teamId)
+        members.requireOrganizer(teamId, organizerUserId)
+        val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("모르는 채널 종류") }
+        val n = db.sql("delete from $table where team_id = ? and channel_id = ?").params(teamId, channel).update()
+        require(n == 1) { "연결된 채널이 아니에요" }
+    }
+
+    /** 연결된 채널 목록(승인된 팀원): 종류와 채널 ID */
+    fun channels(teamId: Long, userId: Long): List<Pair<String, String>> {
+        members.requireApproved(teamId, userId)
+        return db.sql("select 'SLACK', channel_id from slack_channel where team_id = :t union all select 'DISCORD', channel_id from discord_channel where team_id = :t order by 1, 2")
+            .param("t", teamId).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list()
+    }
+
+    /**
+     * 새 대화를 넣을 수 있는 팀인지. 삭제 예약 중(지울 데이터가 늘고 정리 때 AI로 나가지 않게, 취소하면 다시 됨)이거나
+     * 보관 기간이 지난 팀(넣어도 바로 지워질 원문)은 막는다. 슬랙·디스코드는 가져오기 전에도 본다(채널 전체를 받은 뒤에야 막히지 않게)
+     */
+    private fun requireWritable(teamId: Long) {
+        val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
+        check(!scheduled) { "삭제가 예약된 팀이에요. 예약을 취소한 뒤 올려 주세요" }
+        check(!retention.rawExpired(teamId)) { "보관 기간이 지난 팀이에요" }
+    }
+
+    /** 채널을 연결한 시각(연결이 없으면 null): 가져오기 앞뒤로 같아야 같은 연결이다 */
+    private fun connectedAt(table: String, teamId: Long, channel: String) =
+        db.sql("select connected_at from $table where team_id = ? and channel_id = ?").params(teamId, channel)
+            .query { rs, _ -> rs.getObject(1, java.time.OffsetDateTime::class.java) }.list().firstOrNull()
+
     private fun requireConnected(table: String, teamId: Long, channel: String) {
         val n = db.sql("select count(*) from $table where team_id = ? and channel_id = ?").params(teamId, channel).query(Long::class.java).single()
         if (n == 0L) throw AccessDenied("팀에 연결된 채널이 아니에요")
@@ -190,11 +225,16 @@ class IngestService(
     fun syncSlack(teamId: Long, userId: Long, channel: String, api: SlackApi): IngestResult? {
         val me = members.requireApproved(teamId, userId)
         requireConnected("slack_channel", teamId, channel)
+        requireWritable(teamId)
+        val since = connectedAt("slack_channel", teamId, channel)
         val oldest = db.sql("select last_ts from slack_channel where team_id = ? and channel_id = ?").params(teamId, channel)
             .query { rs, _ -> rs.getString(1) }.list().firstOrNull()
         val f = SlackFetch.history(api, channel, oldest)
         val newest = f.newest ?: return null
         return tx.execute {
+            db.lockTeam(teamId)
+            // 가져오는 사이 해제됐거나 해제 뒤 다시 연결됐으면(새 연결은 처음부터) 넣지도 위치를 쓰지도 않는다
+            if (connectedAt("slack_channel", teamId, channel) != since) throw AccessDenied("가져오는 사이 채널 연결이 바뀌었어요. 다시 가져와 주세요")
             // 입장 알림만 있던 구간도 다시 가져오지 않도록 걸러진 것까지 포함한 가장 새 ts로(슬랙 ts는 정수 10자리.소수 6자리라 숫자로 비교)
             db.sql("update slack_channel set last_ts = ? where team_id = ? and channel_id = ? and (last_ts is null or last_ts::numeric < ?::numeric)")
                 .params(newest, teamId, channel, newest).update()
@@ -210,6 +250,8 @@ class IngestService(
     fun syncDiscord(teamId: Long, userId: Long, channel: String, api: DiscordApi): IngestResult? {
         val me = members.requireApproved(teamId, userId)
         requireConnected("discord_channel", teamId, channel)
+        requireWritable(teamId)
+        val since = connectedAt("discord_channel", teamId, channel)
         val after = db.sql("select last_id from discord_channel where team_id = ? and channel_id = ?").params(teamId, channel)
             .query { rs, _ -> rs.getObject(1) as Long? }.list().firstOrNull()
         // 권한이 없으면 본문이 빈 채로 와 그 구간을 잃는다: 가져오기 전에 확인하고 멈춘다
@@ -217,6 +259,9 @@ class IngestService(
         val f = DiscordFetch.history(api, channel, after)
         val newest = f.newest ?: return null
         return tx.execute {
+            db.lockTeam(teamId)
+            // 가져오는 사이 해제됐거나 해제 뒤 다시 연결됐으면(새 연결은 처음부터) 넣지도 위치를 쓰지도 않는다
+            if (connectedAt("discord_channel", teamId, channel) != since) throw AccessDenied("가져오는 사이 채널 연결이 바뀌었어요. 다시 가져와 주세요")
             db.sql("update discord_channel set last_id = greatest(coalesce(last_id, 0), ?) where team_id = ? and channel_id = ?")
                 .params(newest, teamId, channel).update()
             when {
@@ -233,11 +278,7 @@ class IngestService(
         val ms = all.filter { !isFuture(LocalDateTime.parse(it.at)) }
         require(ms.isNotEmpty()) { "메시지 시각이 모두 미래예요. 기기 시간을 확인해 주세요" }
         db.lockTeam(teamId) // 빼기와 동시에 돌 때 빼기가 새지 않게
-        // 삭제 예약 중인 팀에는 새로 넣지 않는다(지울 데이터가 늘고 정리 때 AI로 나가지 않게). 예약을 취소하면 다시 된다
-        val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
-        check(!scheduled) { "삭제가 예약된 팀이에요. 예약을 취소한 뒤 올려 주세요" }
-        // 보관 기간이 지난 팀: 넣어도 바로 지워질 원문이 AI로 나가지 않게 막는다
-        check(!retention.rawExpired(teamId)) { "보관 기간이 지난 팀이에요" }
+        requireWritable(teamId)
         val optedOut = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - "" // 빈 이름은 아무와도 맞추지 않는다
         val coveredUntil = ms.maxOf { LocalDateTime.parse(it.at) }
         val sourceId = db.sql("insert into source(team_id, kind, uploaded_by, covered_until) values (?, ?, ?, ?) returning id")

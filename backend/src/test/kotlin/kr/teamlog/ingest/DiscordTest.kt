@@ -96,4 +96,43 @@ class DiscordSyncTest {
         val rows = db.sql("select author_name, body from message where team_id = ? order by at, seq").param(team).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list()
         assertEquals(listOf("민재" to "a", "하린" to null, "민재" to "c"), rows)
     }
+
+    @Test
+    fun `연결 해제하면 가져오기가 막히고, 다시 연결해 가져와도 중복은 안 들어간다`() {
+        val ch = "223456789012345678"
+        val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("u${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4))
+        val api = FakeDiscord(listOf(dmsg(100, minjae, "a"), dmsg(101, harin, "b")))
+        svc.connectChannel(team, me, "DISCORD", ch)
+        assertEquals(2, svc.syncDiscord(team, me, ch, api)!!.added)
+        assertEquals(listOf("DISCORD" to ch), svc.channels(team, me))
+        svc.disconnectChannel(team, me, "DISCORD", ch)
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { svc.syncDiscord(team, me, ch, api) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { svc.disconnectChannel(team, me, "DISCORD", ch) }
+        svc.connectChannel(team, me, "DISCORD", ch)
+        val again = svc.syncDiscord(team, me, ch, api)!!
+        assertEquals(0, again.added)
+        assertEquals(2, again.duplicate)
+    }
+
+    @Test
+    fun `가져오는 사이 해제 뒤 다시 연결되면 옛 가져오기는 버리고, 삭제 예약 팀은 받기 전에 막는다`() {
+        val ch = "323456789012345678"
+        val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("v${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4))
+        svc.connectChannel(team, me, "DISCORD", ch)
+        val inner = FakeDiscord(listOf(dmsg(100, minjae, "a")))
+        val racing = object : DiscordApi by inner {
+            override fun messages(channel: String, after: Long): List<Map<String, Any?>> {
+                if (after == 0L) { svc.disconnectChannel(team, me, "DISCORD", ch); svc.connectChannel(team, me, "DISCORD", ch) }
+                return inner.messages(channel, after)
+            }
+        }
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { svc.syncDiscord(team, me, ch, racing) }
+        assertNull(db.sql("select last_id from discord_channel where team_id = ?").param(team).query { rs, _ -> rs.getObject(1) as Long? }.list().first())
+        members.scheduleDeletion(team, me)
+        inner.afters.clear()
+        kotlin.test.assertFailsWith<IllegalStateException> { svc.syncDiscord(team, me, ch, inner) }
+        assertEquals(0, inner.afters.size) // 받기 전에 막힘
+    }
 }
