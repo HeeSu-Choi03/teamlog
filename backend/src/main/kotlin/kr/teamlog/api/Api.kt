@@ -183,7 +183,7 @@ class AuthApi(
         .header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, token, java.time.Duration.ofDays(30))).body(mapOf("ok" to true))
 
     @GetMapping("/me") fun me(me: Me) = mapOf("id" to me.userId)
-    @PostMapping("/email/start") fun start(@RequestBody b: EmailStart) = auth.startEmail(b.email)
+    @PostMapping("/email/start") fun start(@RequestBody b: EmailStart, req: HttpServletRequest) = auth.startEmail(b.email, req.remoteAddr ?: "")
     @PostMapping("/email/verify") fun verify(@RequestBody b: EmailVerify) = loggedIn(auth.verifyEmail(b.email, b.code))
 
     /** 카카오 로그인 화면으로. 돌아올 때 맞춰 볼 state를 쿠키에 둔다 */

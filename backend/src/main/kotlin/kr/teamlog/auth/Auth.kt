@@ -61,35 +61,52 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
     private val email = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
     private fun sha(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
-    private fun norm(s: String) = s.trim().lowercase()
+    /** 같은 메일을 같은 계정으로: 공백·대소문자·유니코드 정규화(NFC)·끝 점·한글 도메인(punycode)을 맞춘다. +태그는 다른 주소로 둔다 */
+    fun norm(s: String): String {
+        val t = java.text.Normalizer.normalize(s.trim(), java.text.Normalizer.Form.NFC).lowercase().trimEnd('.')
+        val at = t.lastIndexOf('@')
+        if (at <= 0) return t
+        val domain = runCatching { java.net.IDN.toASCII(t.substring(at + 1)) }.getOrDefault(t.substring(at + 1)).lowercase()
+        return t.substring(0, at) + "@" + domain
+    }
+    /** 요청 한도는 +태그도 같은 사람으로 */
+    private fun limitKey(mail: String) = mail.replace(Regex("\\+[^@]*@"), "@")
 
     /** 인증 코드를 메일로 보낸다. 같은 메일은 한 시간에 5번까지 */
     @Transactional
-    fun startEmail(address: String) {
+    fun startEmail(address: String, ip: String = "") {
         val to = norm(address)
         require(email.matches(to) && to.length <= 200) { "메일 주소를 확인해 주세요" }
-        db.sql("select pg_advisory_xact_lock(hashtext(?))").param("login:$to").query { _, _ -> 1 }.list()
-        val recent = db.sql("select count(*) from login_code where email = ? and created_at > now() - interval '1 hour'").param(to).query(Long::class.java).single()
-        check(recent < 5) { "인증 코드를 너무 자주 요청했어요. 잠시 뒤 다시 해 주세요" }
+        val key = limitKey(to)
+        db.sql("select pg_advisory_xact_lock(hashtext(?))").param("login:$key").query { _, _ -> 1 }.list()
+        // 메일 폭탄 막기: 같은 주소(+태그 무시) 시간당 5번, 같은 IP 시간당 20번. ponytail: 프록시 뒤면 X-Forwarded-For를 믿게 설정해야 IP가 맞음
+        val recent = db.sql("select count(*) from login_code where regexp_replace(email, '\\+[^@]*@', '@') = ? and created_at > now() - interval '1 hour'").param(key).query(Long::class.java).single()
+        val fromIp = if (ip.isBlank()) 0L else db.sql("select count(*) from login_code where ip = ? and created_at > now() - interval '1 hour'").param(ip).query(Long::class.java).single()
+        check(recent < 5 && fromIp < 20) { "인증 코드를 너무 자주 요청했어요. 잠시 뒤 다시 해 주세요" }
         val code = "%06d".format(random.nextInt(1_000_000))
-        db.sql("insert into login_code(email, code_hash, expires_at) values (?, ?, now() + interval '10 minutes')").params(to, sha("$to:$code")).update()
+        db.sql("insert into login_code(email, code_hash, expires_at, ip) values (?, ?, now() + interval '10 minutes', ?)").params(to, sha("$to:$code"), ip).update()
         mail.send(to, "팀로그 인증 코드", "인증 코드: $code\n10분 안에 입력해 주세요. 요청한 적이 없으면 이 메일은 무시해 주세요.")
     }
 
-    /** 가장 최근 코드와 맞춰 보고 맞으면 세션 토큰. 틀리면 그 코드의 시도 수를 올린다(5번이면 끝) */
+    /**
+     * 아직 유효한 코드 중 하나와 맞으면 세션 토큰(남이 새 코드를 요청해도 내가 받은 코드가 죽지 않게).
+     * 틀린 횟수는 메일 기준으로 15분에 5번까지(코드를 여러 개 받아 추측 횟수를 늘리지 못하게)
+     */
     @Transactional(noRollbackFor = [IllegalArgumentException::class])
     fun verifyEmail(address: String, code: String): String {
         val to = norm(address)
         db.sql("select pg_advisory_xact_lock(hashtext(?))").param("login:$to").query { _, _ -> 1 }.list()
-        val row = db.sql("select id, code_hash, attempts from login_code where email = ? and used_at is null and expires_at > now() order by created_at desc limit 1")
-            .param(to).query { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getInt(3)) }.list().firstOrNull()
-        require(row != null && row.third < 5) { "인증 코드가 만료됐어요. 새 코드를 받아 주세요" }
-        val ok = MessageDigest.isEqual(row.second.toByteArray(), sha("$to:${code.trim()}").toByteArray())
-        if (!ok) {
-            db.sql("update login_code set attempts = attempts + 1 where id = ?").param(row.first).update()
+        val rows = db.sql("select id, code_hash from login_code where email = ? and used_at is null and expires_at > now() order by created_at desc")
+            .param(to).query { rs, _ -> rs.getLong(1) to rs.getString(2) }.list()
+        val wrong = db.sql("select coalesce(sum(attempts), 0) from login_code where email = ? and created_at > now() - interval '15 minutes'").param(to).query(Long::class.java).single()
+        require(rows.isNotEmpty() && wrong < 5) { "인증 코드가 만료됐어요. 새 코드를 받아 주세요" }
+        val given = sha("$to:${code.trim()}").toByteArray()
+        val hit = rows.firstOrNull { MessageDigest.isEqual(it.second.toByteArray(), given) }
+        if (hit == null) {
+            db.sql("update login_code set attempts = attempts + 1 where id = ?").param(rows.first().first).update()
             throw IllegalArgumentException("인증 코드가 맞지 않아요")
         }
-        db.sql("update login_code set used_at = now() where id = ?").param(row.first).update()
+        db.sql("update login_code set used_at = now() where email = ? and used_at is null").param(to).update() // 남은 코드도 끝
         val user = db.sql("""insert into app_user(email, display_name) values (?, ?)
                              on conflict (email) do update set email = excluded.email returning id""")
             .params(to, to.substringBefore('@').take(30)).query(Long::class.java).single()

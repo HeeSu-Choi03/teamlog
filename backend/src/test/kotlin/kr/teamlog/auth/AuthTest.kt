@@ -74,4 +74,19 @@ class AuthTest {
         }
         assertEquals(ids[0], ids[1])
     }
+
+    @Test
+    fun `새 코드를 요청해도 먼저 받은 코드가 살아 있고, 끝 점이 붙은 메일도 같은 계정`() {
+        val mail = "d${System.nanoTime()}@ex.test"
+        fun code() = Regex("\\d{6}").find(sent.last { it.first == mail }.second)!!.value
+        fun login(m: String, c: String) = mvc.perform(post("/api/auth/email/verify").contentType(MediaType.APPLICATION_JSON).content("""{"email":"$m","code":"$c"}"""))
+            .andExpect(status().isOk).andReturn().response.getCookie("tl_session")!!.value
+        mvc.perform(post("/api/auth/email/start").contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail"}""")).andExpect(status().isOk)
+        val first = code()
+        mvc.perform(post("/api/auth/email/start").contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail"}""")).andExpect(status().isOk)
+        val a = mvc.perform(get("/api/auth/me").cookie(Cookie("tl_session", login(mail, first)))).andReturn().response.contentAsString
+        mvc.perform(post("/api/auth/email/start").contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail."}""")).andExpect(status().isOk)
+        val b = mvc.perform(get("/api/auth/me").cookie(Cookie("tl_session", login("$mail.", code())))).andReturn().response.contentAsString
+        assertEquals(a, b)
+    }
 }
