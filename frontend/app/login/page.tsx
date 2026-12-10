@@ -29,7 +29,7 @@ export default function Login() {
       <p className="sub">단톡과 회의에서 바뀐 결정을 한곳에 모아요</p>
       {!sent ? (
         <>
-          <a className="btn block mt2" href="/api/auth/kakao" onClick={() => sessionStorage.setItem("next", nextPath())} style={{ background: "#fee500", borderColor: "#fee500", color: "#191600", fontWeight: 700 }}>카카오로 시작하기</a>
+          <a className="btn block mt2 kakao" href="/api/auth/kakao" onClick={() => sessionStorage.setItem("next", nextPath())}>카카오로 시작하기</a>
           <form onSubmit={send}>
             <div className="field">
               <label htmlFor="email">메일로 시작하기</label>
