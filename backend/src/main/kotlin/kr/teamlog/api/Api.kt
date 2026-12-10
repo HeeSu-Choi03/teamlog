@@ -97,6 +97,7 @@ data class Done(val done: Boolean)
 data class Assign(val memberId: Long?)
 data class Question(val question: String)
 data class Channel(val kind: String, val channel: String)
+data class NewReport(val kind: String, val note: String = "")
 
 @RestController
 @RequestMapping("/api/teams")
@@ -134,7 +135,10 @@ class IngestApi(private val ingest: IngestService) {
 
 @RestController
 @RequestMapping("/api/teams/{t}")
-class LedgerApi(private val ledger: LedgerService, private val board: BoardService, private val ask: AskService) {
+class LedgerApi(private val ledger: LedgerService, private val board: BoardService, private val ask: AskService, private val reports: kr.teamlog.ledger.ReportService) {
+    @PostMapping("/decisions/{d}/reports") fun report(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: NewReport) = reports.report(t, me.userId, d, b.kind, b.note)
+    @GetMapping("/reports") fun openReports(me: Me, @PathVariable t: Long) = reports.open(t, me.userId)
+    @PostMapping("/reports/{r}/resolve") fun resolve(me: Me, @PathVariable t: Long, @PathVariable r: Long) = reports.resolve(t, me.userId, r)
     @PostMapping("/summarize") fun summarize(me: Me, @PathVariable t: Long) = ledger.summarize(t, me.userId)
     @GetMapping("/decisions") fun decisions(me: Me, @PathVariable t: Long) = ledger.decisions(t, me.userId)
     @PostMapping("/decisions/{d}/confirm") fun confirm(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: Confirm) = ledger.confirm(t, me.userId, d, b.value)
