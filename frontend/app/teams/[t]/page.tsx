@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { addDays, api, arrowKeys, day, isEnded, kstToday, type Decision, type Member } from "@/lib/api"
+import { addDays, api, arrowKeys, day, isEnded, kstToday, useOnline, type Decision, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
@@ -40,8 +40,17 @@ export default function Ledger() {
     const on = () => setWide(m.matches); on(); m.addEventListener("change", on); return () => m.removeEventListener("change", on)
   }, [])
 
-  const load = useCallback(() => api<Decision[]>(`/teams/${t}/decisions`).then(setDs).catch(e => setErr(e.message)), [t])
-  useEffect(() => { load() }, [load])
+  // 끊겼을 때 보여 줄 마지막 장부(탭을 닫으면 지워지게 sessionStorage)
+  const [savedAt, setSavedAt] = useState<number | null>(null)
+  const online = useOnline()
+  const load = useCallback(() => api<Decision[]>(`/teams/${t}/decisions`).then(x => {
+    setDs(x); setSavedAt(null); setErr(null)
+    sessionStorage.setItem(`ledger:${t}`, JSON.stringify({ at: Date.now(), ds: x }))
+  }).catch(e => {
+    const c = sessionStorage.getItem(`ledger:${t}`)
+    if (c && !navigator.onLine) { const v = JSON.parse(c); setDs(v.ds); setSavedAt(v.at) } else setErr(e.message)
+  }), [t])
+  useEffect(() => { load() }, [load, online]) // 끊기면 저장본으로, 다시 이어지면 새로
   useEffect(() => { if (team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/pending`).then(p => setPending(p.length)).catch(() => {}) }, [t, team])
 
   const shown = useMemo(() => (ds ?? []).filter(d =>
@@ -88,6 +97,7 @@ export default function Ledger() {
         </div>
       )}
 
+      {savedAt && <p className="sub mt">{day(new Date(savedAt + 9 * 36e5).toISOString())} {new Date(savedAt + 9 * 36e5).toISOString().slice(11, 16)}까지 받은 내용이에요. 확인·고치기는 연결된 뒤에 할 수 있어요</p>}
       {err && <p className="err" role="alert">{err}</p>}
       {ds === null && !err && <><div className="skel" /><div className="skel" /></>}
       {ds && ds.length === 0 && (
