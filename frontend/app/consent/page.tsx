@@ -1,5 +1,5 @@
 "use client"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { api, safePath } from "@/lib/api"
 import { Icon } from "@/components/Icon"
@@ -29,13 +29,16 @@ export default function Consent() {
   const ready = REQUIRED.every(([k]) => on[k])
   const all = ready && !!on.marketing
   const flip = (k: string) => setOn(o => ({ ...o, [k]: !o[k] }))
+  const next = () => { const n = safePath(new URLSearchParams(window.location.search).get("next")); return n.startsWith("/consent") ? "/" : n }
+  // 이미 동의했으면 바로 원래 가려던 곳으로
+  useEffect(() => { api<{ agreed: boolean }>("/auth/me").then(m => { if (m.agreed) router.replace(next()) }).catch(() => {}) }, [router])
 
   async function agree() {
     if (!ready || busy) return
     setBusy(true); setErr(null)
     try {
       await api("/auth/consent", { body: on })
-      router.replace(safePath(new URLSearchParams(window.location.search).get("next")))
+      router.replace(next())
     } catch (x) { setErr((x as Error).message); setBusy(false) }
   }
 

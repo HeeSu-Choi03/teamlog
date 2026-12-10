@@ -1,5 +1,6 @@
 package kr.teamlog.auth
 
+import kr.teamlog.ledger.lockTeam
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
@@ -137,7 +138,8 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
     }
 
     fun userOf(token: String): Long? =
-        db.sql("select user_id from login_session where token_hash = ? and expires_at > now()").param(sha(token)).query(Long::class.java).list().firstOrNull()
+        db.sql("select s.user_id from login_session s join app_user u on u.id = s.user_id where s.token_hash = ? and s.expires_at > now() and u.deleted_at is null")
+            .param(sha(token)).query(Long::class.java).list().firstOrNull()
 
     fun agreed(user: Long): Boolean =
         db.sql("select agreed_at is not null from app_user where id = ?").param(user).query(Boolean::class.java).list().firstOrNull() ?: false
@@ -157,26 +159,38 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
      */
     @Transactional
     fun withdraw(user: Long) {
-        val teams = db.sql("select team_id, id, role, status from team_member where user_id = ? and status in ('APPROVED', 'PENDING')").param(user)
-            .query { rs, _ -> listOf(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4)) }.list()
-        for ((teamId, memberId, role, status) in teams) {
-            teamId as Long; memberId as Long
-            if (status == "APPROVED" && role == "ORGANIZER") {
+        // 팀마다 잠그고(id 순서로, 두 탈퇴가 겹쳐도 교착 없이) 잠근 뒤에 역할·인원을 다시 읽는다
+        val teamIds = db.sql("select team_id from team_member where user_id = ? and status in ('APPROVED', 'PENDING') order by team_id").param(user)
+            .query(Long::class.java).list().filterNotNull()
+        teamIds.forEach { db.lockTeam(it) }
+        for (teamId in teamIds) {
+            val (memberId, role, status) = db.sql("select id, role, status from team_member where team_id = ? and user_id = ?").params(teamId, user)
+                .query { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getString(3)) }.single()
+            // 끝났거나 삭제 예약된 팀은 어차피 지워지니 막지 않는다
+            val (name, closing) = db.sql("select name, ends_on < current_date or deletion_scheduled_at is not null from team where id = ?").param(teamId)
+                .query { rs, _ -> rs.getString(1) to rs.getBoolean(2) }.single()
+            if (status == "APPROVED" && role == "ORGANIZER" && !closing) {
                 val others = db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and id <> ?").params(teamId, memberId).query(Long::class.java).single()
                 val orgs = db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and role = 'ORGANIZER'").param(teamId).query(Long::class.java).single()
-                if (others > 0 && orgs == 1L) {
-                    val name = db.sql("select name from team where id = ?").param(teamId).query(String::class.java).single()
-                    throw IllegalStateException("'$name'의 정리 담당을 다른 팀원에게 넘긴 뒤 탈퇴할 수 있어요")
-                }
+                if (others > 0 && orgs == 1L) throw IllegalStateException("'$name'의 정리 담당을 다른 팀원에게 넘기거나 팀 삭제를 예약한 뒤 탈퇴할 수 있어요")
             }
-            db.sql("update team_member set status = 'LEFT', role = 'MEMBER', decided_at = now() where id = ?").param(memberId).update()
+            db.sql("update team_member set status = 'LEFT', role = 'MEMBER', written_name = '탈퇴한 사용자', decided_at = now() where id = ?").param(memberId).update()
             db.sql("update todo set owner_id = null where owner_id = ? and not done").param(memberId).update()
+            db.sql("delete from member_account where member_id = ?").param(memberId).update()
+            // 승인된 사람이 아무도 안 남으면 7일 뒤 삭제, 기다리던 요청은 닫는다
+            val left = db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED'").param(teamId).query(Long::class.java).single()
+            if (left == 0L) {
+                db.sql("update team set deletion_scheduled_at = coalesce(deletion_scheduled_at, now() + interval '7 days') where id = ?").param(teamId).update()
+                db.sql("update team_member set status = 'REJECTED', decided_at = now() where team_id = ? and status = 'PENDING'").param(teamId).update()
+            }
         }
         val mail = db.sql("select email from app_user where id = ?").param(user).query(String::class.java).list().firstOrNull()
         if (mail != null) db.sql("delete from login_code where email = ?").param(mail).update()
         db.sql("delete from login_session where user_id = ?").param(user).update()
         db.sql("update app_user set email = null, kakao_id = null, display_name = '탈퇴한 사용자', marketing = false, deleted_at = now() where id = ?").param(user).update()
     }
+
+    fun setMarketing(user: Long, on: Boolean) { db.sql("update app_user set marketing = ? where id = ?").params(on, user).update() }
 
     fun logout(token: String) { db.sql("delete from login_session where token_hash = ?").param(sha(token)).update() }
 

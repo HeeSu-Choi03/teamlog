@@ -73,6 +73,13 @@ class AuthTest {
         mvc.perform(get("/api/auth/me").cookie(c)).andExpect(status().isUnauthorized)
         assertEquals(0L, db.sql("select count(*) from app_user where email = ?").param(mail).query(Long::class.java).single())
         assertEquals("LEFT", db.sql("select status from team_member where team_id = ? and user_id = ?").params(team, me).query(String::class.java).single())
+        // 혼자 남은 팀은 7일 뒤 삭제 예약, 탈퇴한 사람의 세션은 다시 살아나지 않는다
+        val mail2 = "s${System.nanoTime()}@ex.test"
+        val c2 = login(mail2)
+        mvc.perform(post("/api/auth/consent").cookie(c2).contentType(MediaType.APPLICATION_JSON).content("""{"age14":true,"terms":true,"privacy":true,"overseas":true}""")).andExpect(status().isOk)
+        val solo = members.createTeam("혼자", db.sql("select id from app_user where email = ?").param(mail2).query(Long::class.java).single(), "나", java.time.LocalDate.now().plusMonths(4))
+        mvc.perform(post("/api/auth/withdraw").cookie(c2)).andExpect(status().isNoContent)
+        assertEquals(true, db.sql("select deletion_scheduled_at is not null from team where id = ?").param(solo).query(Boolean::class.java).single())
     }
 
 

@@ -44,8 +44,8 @@ class MeResolver(
     override fun resolveArgument(p: MethodParameter, m: ModelAndViewContainer?, req: NativeWebRequest, b: WebDataBinderFactory?): Me {
         val http = req.nativeRequest as HttpServletRequest
         http.cookies?.firstOrNull { it.name == SESSION_COOKIE }?.value?.let { auth.userOf(it) }?.let {
-            // 동의 전에는 /api/auth/* (내 계정·동의·탈퇴·로그아웃)만
-            if (!http.requestURI.startsWith("/api/auth/") && !auth.agreed(it)) throw kr.teamlog.auth.NeedConsent()
+            // 동의 전에는 AuthApi(내 계정·동의·탈퇴·로그아웃)만. 경로 문자열은 ..로 돌려 쓸 수 있어 컨트롤러로 본다
+            if (p.containingClass != AuthApi::class.java && !auth.agreed(it)) throw kr.teamlog.auth.NeedConsent()
             return Me(it)
         }
         if (!devAuth) throw Unauthenticated()
@@ -195,6 +195,7 @@ class AuthApi(
 
     @GetMapping("/me") fun me(me: Me) = auth.account(me.userId).let { mapOf("id" to me.userId, "name" to it.name, "email" to it.email, "kakao" to it.kakao, "marketing" to it.marketing, "agreed" to it.agreed) }
     @PostMapping("/consent") fun consent(me: Me, @RequestBody b: Consent) = auth.consent(me.userId, b.age14, b.terms, b.privacy, b.overseas, b.marketing)
+    @PutMapping("/marketing") fun marketing(me: Me, @RequestBody b: Marketing) = auth.setMarketing(me.userId, b.on)
     @PostMapping("/withdraw") fun withdraw(me: Me): org.springframework.http.ResponseEntity<Void> {
         auth.withdraw(me.userId)
         return org.springframework.http.ResponseEntity.noContent().header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, "", java.time.Duration.ZERO)).build()
@@ -258,3 +259,4 @@ class SlackApiRoutes(
 }
 
 data class Consent(val age14: Boolean = false, val terms: Boolean = false, val privacy: Boolean = false, val overseas: Boolean = false, val marketing: Boolean = false)
+data class Marketing(val on: Boolean = false)
