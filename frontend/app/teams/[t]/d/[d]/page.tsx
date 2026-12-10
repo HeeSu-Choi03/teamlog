@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { api, type Decision } from "@/lib/api"
+import { api, day, type Decision } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { useToast } from "@/components/useToast"
@@ -50,6 +50,7 @@ export default function Detail() {
   if (missing) return <main className="body"><button className="back" onClick={() => router.back()}><Icon n="back" />결정 장부</button><div className="empty"><p>없는 결정이에요</p></div></main>
   if (!dec) return <main className="body">{err ? <p className="err" role="alert">{err}</p> : <><div className="skel" /><div className="skel" /></>}</main>
   const hist = [...dec.history].reverse()
+  const at = [...(dec.historyAt ?? [])].reverse()
 
   return (
     <main className="body">
@@ -68,7 +69,8 @@ export default function Detail() {
       {hist.length > 1 && <>
         <h2>바뀐 과정</h2>
         <div className="tl">
-          {hist.map((h, i) => <div key={i} className={`step${i === 0 ? " cur" : ""}`}><div className="quote" style={i ? { color: "var(--ink-2)" } : undefined}>{h}</div></div>)}
+          {hist.map((h, i) => <div key={i} className={`step${i === 0 ? " cur" : ""}`}>
+            {at[i] && <div className="sub" style={{ margin: "0 0 4px" }}>{day(at[i]!)} {at[i]!.slice(11, 16)}{i === 1 && " · 이전"}</div>}<div className="quote" style={i ? { color: "var(--ink-2)" } : undefined}>{h}</div></div>)}
         </div>
       </>}
 
