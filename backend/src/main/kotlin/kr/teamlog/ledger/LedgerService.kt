@@ -4,6 +4,7 @@ import kr.teamlog.team.requireOpen
 import kr.teamlog.extract.DecisionExtractor
 import kr.teamlog.extract.Extraction
 import kr.teamlog.extract.ExtractionFailed
+import kr.teamlog.notice.notice
 import kr.teamlog.parser.KakaoMessage
 import kr.teamlog.team.AccessDenied
 import kr.teamlog.team.MembershipService
@@ -81,7 +82,7 @@ class LedgerService(
      * 조각마다 지금 장부를 같이 보내 주제 이름을 맞추고, 반영과 "정리함" 표시는 한 트랜잭션에서. AI 호출은 트랜잭션 밖에서.
      */
     fun summarize(teamId: Long, userId: Long, limit: Int = CHUNK_CHARS): SummarizeResult {
-        members.requireApproved(teamId, userId)
+        val me = members.requireApproved(teamId, userId)
         db.requireOpen(teamId)
         val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
         check(!scheduled) { "삭제가 예약된 팀은 정리하지 않아요" } // 지울 대화를 AI로 보내지 않게
@@ -90,6 +91,9 @@ class LedgerService(
         // ponytail: 같은 팀이 동시에 정리를 누르면 같은 조각을 두 번 보낼 수 있다(먼저 끝난 쪽만 반영). 비용이 문제되면 팀별 실행 중 표시로
         val parts = chunks(msgs, limit)
         var failed = 0
+        fun counts() = db.sql("select (select count(*) from decision where team_id = ?), (select count(*) from todo where team_id = ?)").params(teamId, teamId)
+            .query { rs, _ -> rs.getInt(1) to rs.getInt(2) }.single()
+        val before = counts()
         for (planned in parts) {
             // 보내기 직전에 다시 읽는다: 그사이 빼기된 메시지는 보내지 않는다
             val keys = planned.map { it.key }
@@ -111,6 +115,11 @@ class LedgerService(
                 failed++; log.error("정리 조각 실패(저장) team={}: {}", teamId, e.javaClass.simpleName)
             }
         }
+        val after = counts()
+        // 새로 생긴 결정·할 일이 있을 때만 알린다
+        // ponytail: 같은 팀 정리가 동시에 돌면 개수가 섞인다(알림 문구만 틀림). 정확해야 하면 apply가 넣은 행 수를 모아서
+        if (after.first > before.first || after.second > before.second)
+            db.notice(teamId, "SUMMARIZED", actorId = me.id, decisions = maxOf(0, after.first - before.first), todos = maxOf(0, after.second - before.second))
         return SummarizeResult(parts.size, failed)
     }
 
@@ -171,7 +180,10 @@ class LedgerService(
                 } else if (cur[2] == "CONFIRMED") {
                     // 사람이 확정한 값: 값·상태는 그대로, 다른 값이면 후보로만(같은 후보는 한 번)
                     val proposed = d.value.takeIf { it != value }
-                    if (proposed != cur[3]) db.sql("update decision set proposed = ? where id = ?").params(listOf<Any?>(proposed, id)).update()
+                    if (proposed != cur[3]) {
+                        db.sql("update decision set proposed = ? where id = ?").params(listOf<Any?>(proposed, id)).update()
+                        if (proposed != null) db.notice(teamId, "PROPOSED", decisionId = id, value = proposed)
+                    }
                 } else if (value != d.value) {
                     db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(id, value, d.value).update()
                     db.sql("update decision set value = ?, status = ?, updated_at = now() where id = ?").params(d.value, status, id).update()
@@ -234,6 +246,7 @@ class LedgerService(
             }
             db.sql("update decision set value = ?, status = 'CONFIRMED', confirmed_by = ?, proposed = null, updated_at = now() where id = ? and team_id = ?")
                 .params(v, me.id, decisionId, teamId).update()
+            db.notice(teamId, "CONFIRMED", memberId = me.id, actorId = me.id, decisionId = decisionId, value = v)
         }
     }
 
