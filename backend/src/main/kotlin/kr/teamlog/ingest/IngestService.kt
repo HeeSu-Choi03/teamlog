@@ -178,6 +178,26 @@ class IngestService(
         db.sql("insert into $table(team_id, channel_id) values (?, ?) on conflict do nothing").params(teamId, channel).update()
     }
 
+    /**
+     * 채널 연결 해제(정리 담당). 이후 가져오기는 안 되고, 이미 가져온 대화는 남는다.
+     * 가져온 위치도 함께 지운다: 다시 연결하면 채널 처음부터 가져오지만 메시지 키가 같아 중복으로 들어가지 않는다
+     */
+    @Transactional
+    fun disconnectChannel(teamId: Long, organizerUserId: Long, kind: String, channel: String) {
+        db.lockTeam(teamId)
+        members.requireOrganizer(teamId, organizerUserId)
+        val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("모르는 채널 종류") }
+        val n = db.sql("delete from $table where team_id = ? and channel_id = ?").params(teamId, channel).update()
+        require(n == 1) { "연결된 채널이 아니에요" }
+    }
+
+    /** 연결된 채널 목록(승인된 팀원): 종류와 채널 ID */
+    fun channels(teamId: Long, userId: Long): List<Pair<String, String>> {
+        members.requireApproved(teamId, userId)
+        return db.sql("select 'SLACK', channel_id from slack_channel where team_id = :t union all select 'DISCORD', channel_id from discord_channel where team_id = :t order by 1, 2")
+            .param("t", teamId).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list()
+    }
+
     private fun requireConnected(table: String, teamId: Long, channel: String) {
         val n = db.sql("select count(*) from $table where team_id = ? and channel_id = ?").params(teamId, channel).query(Long::class.java).single()
         if (n == 0L) throw AccessDenied("팀에 연결된 채널이 아니에요")
@@ -195,6 +215,8 @@ class IngestService(
         val f = SlackFetch.history(api, channel, oldest)
         val newest = f.newest ?: return null
         return tx.execute {
+            db.lockTeam(teamId)
+            requireConnected("slack_channel", teamId, channel) // 가져오는 사이 연결이 해제됐으면 넣지 않는다
             // 입장 알림만 있던 구간도 다시 가져오지 않도록 걸러진 것까지 포함한 가장 새 ts로(슬랙 ts는 정수 10자리.소수 6자리라 숫자로 비교)
             db.sql("update slack_channel set last_ts = ? where team_id = ? and channel_id = ? and (last_ts is null or last_ts::numeric < ?::numeric)")
                 .params(newest, teamId, channel, newest).update()
@@ -217,6 +239,8 @@ class IngestService(
         val f = DiscordFetch.history(api, channel, after)
         val newest = f.newest ?: return null
         return tx.execute {
+            db.lockTeam(teamId)
+            requireConnected("discord_channel", teamId, channel) // 가져오는 사이 연결이 해제됐으면 넣지 않는다
             db.sql("update discord_channel set last_id = greatest(coalesce(last_id, 0), ?) where team_id = ? and channel_id = ?")
                 .params(newest, teamId, channel).update()
             when {

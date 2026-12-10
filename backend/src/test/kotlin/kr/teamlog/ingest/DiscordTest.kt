@@ -96,4 +96,22 @@ class DiscordSyncTest {
         val rows = db.sql("select author_name, body from message where team_id = ? order by at, seq").param(team).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list()
         assertEquals(listOf("민재" to "a", "하린" to null, "민재" to "c"), rows)
     }
+
+    @Test
+    fun `연결 해제하면 가져오기가 막히고, 다시 연결해 가져와도 중복은 안 들어간다`() {
+        val ch = "223456789012345678"
+        val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("u${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4))
+        val api = FakeDiscord(listOf(dmsg(100, minjae, "a"), dmsg(101, harin, "b")))
+        svc.connectChannel(team, me, "DISCORD", ch)
+        assertEquals(2, svc.syncDiscord(team, me, ch, api)!!.added)
+        assertEquals(listOf("DISCORD" to ch), svc.channels(team, me))
+        svc.disconnectChannel(team, me, "DISCORD", ch)
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { svc.syncDiscord(team, me, ch, api) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { svc.disconnectChannel(team, me, "DISCORD", ch) }
+        svc.connectChannel(team, me, "DISCORD", ch)
+        val again = svc.syncDiscord(team, me, ch, api)!!
+        assertEquals(0, again.added)
+        assertEquals(2, again.duplicate)
+    }
 }
