@@ -23,6 +23,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 
 export type Team = { id: number; name: string; role: string; endsOn: string; deletionAt: string | null; memberId: number }
 export type Decision = { id: number; topic: string; value: string; status: "NEEDS_CHECK" | "AI_CONFIDENT" | "CONFIRMED"; history: string[]; historyAt?: (string | null)[]; proposed: string | null }
+export type Quote = { author: string; at: string; body: string }
 export type Todo = { id: number; task: string; ownerId: number | null; ownerName: string | null; due: string | null; done: boolean; recheck: boolean; ownerLeft: boolean; decisionId?: number | null }
 export type Member = { id: number; role: string; chatName: string | null; writtenName: string }
 export type Plan = { plan: string; used: number; freeLimit: number; price: number; billing: boolean }

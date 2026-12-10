@@ -80,6 +80,17 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `근거 대화는 최근 것부터, 빼기한 메시지는 빠진다`() {
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대"))))
+        val d = ledger.decisions(team, minjae).single()
+        assertEquals(listOf("교수님이 발표 17일 목요일 3시로 당기셨대", "발표는 18일 금요일로 하자"), ledger.evidence(team, minjae, d.id).map { it.body.lineSequence().first() })
+        db.sql("update message set excluded = true where id = ?").param(key.getValue("발표는 18일 금요일로 하자").let { k ->
+            db.sql("select id from message where team_id = ? and msg_key = ?").params(team, k).query(Long::class.java).single() }).update()
+        assertEquals(1, ledger.evidence(team, minjae, d.id).size)
+    }
+
+    @Test
     fun `빼기한 메시지만 근거인 결정과 할 일은 들어가지 않는다`() {
         db.sql("update message set excluded = true, body = null where team_id = ? and author_name = '도윤'").param(team).update()
         ledger.apply(team, Extraction(todos = listOf(Todo("표 넣기", "도윤", evidence = listOf(key.getValue("표 : 3쪽에 넣을게"))))))

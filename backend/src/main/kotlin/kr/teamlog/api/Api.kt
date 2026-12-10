@@ -151,6 +151,7 @@ class LedgerApi(private val ledger: LedgerService, private val board: BoardServi
     @PostMapping("/reports/{r}/resolve") fun resolve(me: Me, @PathVariable t: Long, @PathVariable r: Long) = reports.resolve(t, me.userId, r)
     @PostMapping("/summarize") fun summarize(me: Me, @PathVariable t: Long) = ledger.summarize(t, me.userId)
     @GetMapping("/decisions") fun decisions(me: Me, @PathVariable t: Long) = ledger.decisions(t, me.userId)
+    @GetMapping("/decisions/{d}/evidence") fun evidence(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.evidence(t, me.userId, d)
     @PostMapping("/decisions/{d}/confirm") fun confirm(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: Confirm) = ledger.confirm(t, me.userId, d, b.value)
     @PostMapping("/decisions/{d}/unconfirm") fun unconfirm(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.unconfirm(t, me.userId, d)
     @GetMapping("/board") fun board(me: Me, @PathVariable t: Long, @RequestParam(defaultValue = "false") mine: Boolean) = board.board(t, me.userId, mine)
