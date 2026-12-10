@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { addDays, api, arrowKeys, day, isEnded, kstToday, useOnline, type Decision, type Member } from "@/lib/api"
+import { addDays, api, ApiError, arrowKeys, day, isEnded, kstToday, useOnline, type Decision, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
@@ -23,8 +23,8 @@ export default function Ledger() {
       const r = await fetch(`/api/teams/${t}/export`)
       if (!r.ok) throw new Error()
       const url = URL.createObjectURL(await r.blob())
-      const a = Object.assign(document.createElement("a"), { href: url, download: `${team?.name ?? "팀로그"} 결정 장부.md` })
-      a.click(); URL.revokeObjectURL(url)
+      const a = Object.assign(document.createElement("a"), { href: url, download: `${(team?.name ?? "팀로그").replace(/[\\/:*?"<>|]/g, "_")} 결정 장부.md` })
+      a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) // 바로 지우면 사파리·파이어폭스에서 못 받는다
     } catch { setExportErr("내보내지 못했어요. 잠시 뒤 다시 해 주세요") }
   }
   const [f, setF] = useState<"all" | "check" | "changed">("all")
@@ -47,8 +47,13 @@ export default function Ledger() {
     setDs(x); setSavedAt(null); setErr(null)
     sessionStorage.setItem(`ledger:${t}`, JSON.stringify({ at: Date.now(), ds: x }))
   }).catch(e => {
-    const c = sessionStorage.getItem(`ledger:${t}`)
-    if (c && !navigator.onLine) { const v = JSON.parse(c); setDs(v.ds); setSavedAt(v.at) } else setErr(e.message)
+    // 서버가 답했으면(권한 없음 등) 저장본은 버리고, 닿지 못했을 때만 저장본을 보여 준다
+    if (e instanceof ApiError) { sessionStorage.removeItem(`ledger:${t}`); setErr(e.message); return }
+    try {
+      const v = JSON.parse(sessionStorage.getItem(`ledger:${t}`) ?? "null")
+      if (v) { setDs(v.ds); setSavedAt(v.at); return }
+    } catch {}
+    setErr("인터넷 연결을 확인해 주세요")
   }), [t])
   useEffect(() => { load() }, [load, online]) // 끊기면 저장본으로, 다시 이어지면 새로
   useEffect(() => { if (team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/pending`).then(p => setPending(p.length)).catch(() => {}) }, [t, team])
