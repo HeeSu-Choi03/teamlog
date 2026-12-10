@@ -69,6 +69,7 @@ export default function Ledger() {
 
   return (
     <main className="body">
+      <h1 className="sr-only">결정</h1>
       {isEnded(team) && <>
         <button className="btn primary block mt" onClick={download}>결정 장부 내보내기</button>
         {exportErr && <p className="err" role="alert">{exportErr}</p>}

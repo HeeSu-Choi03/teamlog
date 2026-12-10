@@ -16,7 +16,7 @@ button:disabled{opacity:.5;cursor:default}
 .app{max-width:480px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;background:var(--bg)}
 .body{flex:1;padding:0 var(--s4) calc(96px + env(safe-area-inset-bottom))}
 .body.plain{padding-bottom:var(--s6)}
-h1{font-size:22px;line-height:1.35;font-weight:700;letter-spacing:-.01em}
+h1,.h1{font-size:22px;line-height:1.35;font-weight:700;letter-spacing:-.01em}
 h2{font-size:15px;font-weight:700;color:var(--ink-2);margin:var(--s5) 0 var(--s2)}
 p{font-size:16px;line-height:1.6}
 .sub{font-size:14px;color:var(--ink-3);line-height:1.5;margin-top:var(--s1)}
@@ -130,6 +130,7 @@ textarea.input:focus{padding:11px 13px}
   .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s5);align-items:start}
   .split .pane{position:sticky;top:64px;max-height:calc(100dvh - 80px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:var(--s4)}
   .row.sel{background:var(--accent-weak)}
+  .row.sel .topic,.row.sel .was{color:var(--ink-2)} /* 옅은 청록 위 ink-3는 4.35:1 */
 }
 
 /* A3 동의 체크 줄, 머리의 내 계정 */
