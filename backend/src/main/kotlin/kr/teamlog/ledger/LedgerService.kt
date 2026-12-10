@@ -10,6 +10,8 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 
+data class EvidenceQuote(val author: String, val at: String, val body: String)
+
 data class LedgerDecision(
     val id: Long,
     val topic: String,
@@ -246,6 +248,17 @@ class LedgerService(
     private fun current(teamId: Long, decisionId: Long): String =
         db.sql("select value from decision where id = ? and team_id = ?").params(decisionId, teamId)
             .query { rs, _ -> rs.getString(1) }.optional().orElseThrow { AccessDenied("결정을 찾을 수 없어요") }
+
+    /** 결정의 근거 대화(최근 3개). 빼기했거나 보관 기간이 지나 본문이 지워진 메시지는 안 보인다 */
+    fun evidence(teamId: Long, userId: Long, decisionId: Long): List<EvidenceQuote> {
+        members.requireApproved(teamId, userId)
+        return db.sql(
+            """select m.author_name, to_char(m.at, 'YYYY-MM-DD"T"HH24:MI'), left(m.body, 300)
+               from decision_evidence e join decision d on d.id = e.decision_id join message m on m.id = e.message_id
+               where d.team_id = ? and d.id = ? and m.team_id = d.team_id and not m.excluded and m.body is not null
+               order by m.at desc, m.seq desc limit 3""",
+        ).params(teamId, decisionId).query { rs, _ -> EvidenceQuote(rs.getString(1), rs.getString(2), rs.getString(3)) }.list()
+    }
 
     fun decisions(teamId: Long, userId: Long): List<LedgerDecision> {
         members.requireApproved(teamId, userId)

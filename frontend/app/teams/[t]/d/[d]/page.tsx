@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { api, arrowKeys, day, type Decision, type Todo } from "@/lib/api"
+import { api, arrowKeys, day, type Decision, type Quote, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { useToast } from "@/components/useToast"
@@ -18,6 +18,8 @@ export default function Detail() {
   const [report, setReport] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
   const [todos, setTodos] = useState<Todo[]>([])
+  const [quotes, setQuotes] = useState<Quote[]>([])
+  useEffect(() => { api<Quote[]>(`/teams/${t}/decisions/${d}/evidence`).then(setQuotes).catch(() => {}) }, [t, d])
   useEffect(() => { api<Todo[]>(`/teams/${t}/board?mine=false`).then(xs => setTodos(xs.filter(x => String(x.decisionId) === d))).catch(() => {}) }, [t, d])
   const [kind, setKind] = useState<"WRONG" | "PRIVACY">("WRONG")
   const [note, setNote] = useState("")
@@ -86,6 +88,14 @@ export default function Detail() {
           {hist.map((h, i) => <div key={i} className={`step${i === 0 ? " cur" : ""}`}>
             {at[i] && <div className="sub" style={{ margin: "0 0 4px" }}>{day(at[i]!)} {at[i]!.slice(11, 16)}</div>}<div className="quote" style={i ? { color: "var(--ink-2)" } : undefined}>{h}</div></div>)}
         </div>
+      </>}
+
+      {quotes.length > 0 && <>
+        <h2>근거 대화</h2>
+        {quotes.map((q, i) => <div key={i} className="mt">
+          <div className="sub" style={{ margin: "0 0 4px" }}>{day(q.at)} {q.at.slice(11, 16)}, {q.author}</div>
+          <div className="quote" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{q.body}</div>
+        </div>)}
       </>}
 
       {todos.length > 0 && <>
