@@ -1,18 +1,75 @@
 "use client"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { api, ApiError, safePath, type Team } from "@/lib/api"
+import { api, safePath, type Team } from "@/lib/api"
+import { Icon } from "@/components/Icon"
 
-/** 처음 들어오면: 로그인 안 했으면 로그인, 팀이 하나면 그 팀, 아니면 시작 화면 */
+/** 처음 들어오면: 로그인했으면 팀(하나면 그 팀, 아니면 시작 화면), 안 했으면 A1 첫 화면 */
 export default function Home() {
   const router = useRouter()
+  const [guest, setGuest] = useState(false)
   useEffect(() => {
     const back = safePath(sessionStorage.getItem("next")) // 카카오 로그인 뒤 원래 가려던 곳
     sessionStorage.removeItem("next")
     if (back !== "/") { router.replace(back); return }
-    api<Team[]>("/teams")
-      .then(ts => router.replace(ts.length === 1 ? `/teams/${ts[0].id}` : "/start"))
-      .catch(e => router.replace(e instanceof ApiError && e.status === 401 ? "/login" : "/start"))
+    // api()는 401이면 로그인으로 보내 버리니, 로그인했는지는 먼저 직접 본다
+    fetch("/api/auth/me").then(r => {
+      if (r.status === 401) { setGuest(true); return }
+      api<Team[]>("/teams").then(ts => router.replace(ts.length === 1 ? `/teams/${ts[0].id}` : "/start")).catch(() => router.replace("/start"))
+    }).catch(() => setGuest(true))
   }, [router])
-  return <div className="body plain"><div className="skel" style={{ marginTop: 80 }} /></div>
+  if (!guest) return <div className="body plain"><div className="skel" style={{ marginTop: 80 }} /></div>
+  return <Landing />
+}
+
+function Landing() {
+  const router = useRouter()
+  const [link, setLink] = useState<string | null>(null)
+  const [bad, setBad] = useState(false)
+  // 받은 팀 링크를 붙여 넣으면 그 팀 참여 화면으로(이 사이트의 /join/… 경로만)
+  function open(e: React.FormEvent) {
+    e.preventDefault()
+    try {
+      const u = new URL(link!.trim(), window.location.origin)
+      if (u.origin === window.location.origin && /^\/join\/\d+/.test(u.pathname)) { router.push(u.pathname + u.search); return }
+    } catch {}
+    setBad(true)
+  }
+  return (
+    <main className="body plain" style={{ paddingTop: 40 }}>
+      <div className="brand">팀<span>로그</span></div>
+      <h1 className="hero">단톡에서 바뀐 결정,<br />지금 유효한 것만 남겨요</h1>
+      <p className="sub">카톡 대화를 올리면 바뀐 결정과 어긋난 말을 짚어 줘요</p>
+
+      <div className="list mt2" aria-label="예시">
+        <div className="row">
+          <div className="topic"><span>최종 발표일</span><span className="tag ok"><Icon n="check" />민재 확인</span></div>
+          <div className="now">12월 17일(목) 15시</div>
+          <div className="was">12월 18일(금)</div>
+        </div>
+      </div>
+      <div className="warn mt">
+        <div className="topic">결정과 어긋난 말</div>
+        <p style={{ marginTop: 4 }}>&ldquo;금요일 발표니까 목요일 밤까지 PPT 끝내자&rdquo;</p>
+        <p>확인된 결정은 <b>17일(목)</b>이에요</p>
+      </div>
+      <p className="help">예시 화면이에요</p>
+
+      <div className="foot col">
+        <a className="btn block kakao" href="/api/auth/kakao">카카오로 시작하기</a>
+        <Link className="btn block" href="/login">메일로 시작하기</Link>
+        {link === null
+          ? <button className="btn ghost block" onClick={() => setLink("")}>팀 링크를 받았어요</button>
+          : <form onSubmit={open} className="field" style={{ marginTop: 0 }}>
+              <label htmlFor="link">받은 팀 링크</label>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input id="link" className="input" autoFocus inputMode="url" value={link} onChange={e => { setLink(e.target.value); setBad(false) }} placeholder="링크 붙여 넣기" />
+                <button className="btn primary" style={{ flex: "none" }} disabled={!link.trim()}>열기</button>
+              </div>
+              {bad && <p className="err" role="alert">팀로그 팀 링크가 아니에요. 받은 링크를 그대로 붙여 넣어 주세요</p>}
+            </form>}
+      </div>
+    </main>
+  )
 }
