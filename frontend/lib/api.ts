@@ -4,15 +4,23 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 
+/** 끊겼을 때 쓰는 장부 저장본(sessionStorage "ledger:팀"): 로그아웃·탈퇴·로그인 풀림·권한 없음이면 지운다 */
+export function forgetLedger() {
+  if (typeof sessionStorage === "undefined") return
+  Object.keys(sessionStorage).filter(k => k.startsWith("ledger:")).forEach(k => sessionStorage.removeItem(k))
+}
+
 export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; text?: string } = {}): Promise<T> {
   const headers: Record<string, string> = {}
   let body: BodyInit | undefined
   if (opts.text !== undefined) { headers["Content-Type"] = "text/plain;charset=UTF-8"; body = opts.text }
   else if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.body) }
+  if (path === "/auth/logout" || path === "/auth/withdraw") forgetLedger()
   const res = await fetch(`/api${path}`, { method: opts.method ?? (body ? "POST" : "GET"), headers, body, credentials: "same-origin" })
   // 로그인 풀림(401)·동의 전(428)이면 그 화면으로 보내고, 이 호출은 끝내지 않는다(뒤 코드가 오류를 그리지 않게)
   const loginFlow = path.startsWith("/auth/email") || path.startsWith("/auth/kakao")
   const to = res.status === 401 && !loginFlow ? "/login" : res.status === 428 ? "/consent" : null
+  if (res.status === 401) forgetLedger()
   if (to && typeof window !== "undefined" && window.location.pathname !== to) {
     window.location.href = `${to}?next=${encodeURIComponent(window.location.pathname + window.location.search)}`
     return new Promise<T>(() => {})

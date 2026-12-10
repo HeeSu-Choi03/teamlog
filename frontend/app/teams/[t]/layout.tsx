@@ -45,7 +45,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
         <Link href="/me" className="me-link" aria-label="내 계정"><span className="av" aria-hidden>{me?.name.slice(0, 1) ?? ""}</span></Link>
         </span>
       </header>
-      {!online && <p className="ended offline" role="status">인터넷 연결이 끊겼어요</p>}
+      <div role="status">{!online && <p className="ended offline">인터넷 연결이 끊겼어요</p>}</div>
       {isEnded(team) && <p className="ended">{day(team!.endsOn)}에 끝난 팀이에요 (읽기 전용)</p>}
       <nav className="tabs" aria-label="메뉴">
         {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
