@@ -181,6 +181,9 @@ class IngestService(
         val ms = all.filter { !isFuture(LocalDateTime.parse(it.at)) }
         require(ms.isNotEmpty()) { "메시지 시각이 모두 미래예요. 기기 시간을 확인해 주세요" }
         db.lockTeam(teamId) // 빼기와 동시에 돌 때 빼기가 새지 않게
+        // 삭제 예약 중인 팀에는 새로 넣지 않는다(지울 데이터가 늘고 정리 때 AI로 나가지 않게). 예약을 취소하면 다시 된다
+        val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
+        check(!scheduled) { "삭제가 예약된 팀이에요. 예약을 취소한 뒤 올려 주세요" }
         val optedOut = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - "" // 빈 이름은 아무와도 맞추지 않는다
         val coveredUntil = ms.maxOf { LocalDateTime.parse(it.at) }
         val sourceId = db.sql("insert into source(team_id, kind, uploaded_by, covered_until) values (?, ?, ?, ?) returning id")
@@ -218,9 +221,9 @@ class IngestService(
     /** 본인 대화 속 이름의 메시지를 지금부터 계속 빼고, 이미 저장된 본문도 지운다(슬랙·디스코드의 다른 이름으로 저장된 것까지) */
     @Transactional
     fun optOut(teamId: Long, userId: Long) {
-        val me = members.requireApproved(teamId, userId)
-        val name = me.chatName ?: error("대화 속 이름이 아직 연결되지 않았어요")
         db.lockTeam(teamId)
+        val me = members.requireFormerOrCurrent(teamId, userId)
+        val name = me.chatName ?: error("대화 속 이름이 아직 연결되지 않았어요")
         db.sql("insert into opt_out(team_id, chat_name) values (?, ?) on conflict do nothing").params(teamId, name).update()
         // 이름 비교는 업로드와 같은 normName(Kotlin)으로: DB 정규식과 공백 정의가 달라 새는 것을 막는다
         val target = normName(name)
