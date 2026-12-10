@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { api, arrowKeys, day, type Decision, type Quote, type Todo, jo } from "@/lib/api"
+import { api, arrowKeys, day, type Decision, type Quote, type Todo, jo, useOnline } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { useToast } from "@/components/useToast"
@@ -47,7 +47,8 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
     return () => { window.removeEventListener("keydown", esc); back?.focus() }
   }, [report])
   useEffect(() => { load() }, [load])
-  const canConfirm = team != null && !team.ended // 승인된 팀원 누구나 확인할 수 있다(백엔드와 같게), 끝난 팀은 읽기만
+  const online = useOnline()
+  const canConfirm = team != null && !team.ended && online // 승인된 팀원 누구나 확인할 수 있다(백엔드와 같게), 끝난 팀·끊겼을 때는 읽기만
 
   async function confirm(value: string) {
     setErr(null)
@@ -94,7 +95,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
       {quotes.length > 0 && <>
         <h2>근거 대화</h2>
         <ul className="plain">{quotes.map((q, i) => <li key={i} className="mt">
-          <div className="sub" style={{ margin: "0 0 4px" }}>{day(q.at)} {q.at.slice(11, 16)}, {q.author}{q.recordedBy && ` (${q.recordedBy}${jo(q.recordedBy, "이", "가")} 붙여 넣음)`}</div>
+          <div className="sub" style={{ margin: "0 0 4px" }}>{day(q.at)} {q.at.slice(11, 16)}, {q.author}{q.recordedBy && q.recordedBy !== q.author && ` (${q.recordedBy}${jo(q.recordedBy, "이", "가")} 붙여 넣음)`}</div>
           <div className="quote" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{q.body}</div>
         </li>)}</ul>
       </>}
