@@ -186,7 +186,10 @@ class LedgerServiceTest {
         assertEquals("NEEDS_CHECK", d.status)
         ledger.confirm(team, minjae, d.id, d.value)
         val k2 = ingest.note(team, minjae, "민재", "교수님이 17일 목요일 3시로 당기셨대")
-        ledger.apply(team, Extraction(listOf(Decision("최종 발표일", "17일(목) 15시", evidence = listOf(k2)))), listOf(k2))
+        ledger.apply(team, Extraction(listOf(Decision("최종 발표일", "17일(목) 15시", evidence = listOf(k2)))), listOf(k2), minjae)
+        // 직접 기록한 사람이 알림의 actor라 본인에게는 '바뀌었을 수 있어요'가 가지 않는다
+        assertEquals(db.sql("select id from team_member where team_id = ? and user_id = ?").params(team, minjae).query(Long::class.java).single(),
+            db.sql("select actor_id from notice where team_id = ? and kind = 'PROPOSED' order by id desc limit 1").param(team).query(Long::class.java).single())
         val after = ledger.decisions(team, minjae).single()
         assertEquals("18일(금)", after.value); assertEquals("17일(목) 15시", after.proposed)
         assertEquals("NOTE", ingest.sources(team, minjae)[0].kind)

@@ -161,7 +161,7 @@ class LedgerApi(private val ledger: LedgerService, private val board: BoardServi
         // 메시지 넣기와 반영을 한 트랜잭션으로(반영이 실패하면 메시지도 남기지 않는다)
         tx.executeWithoutResult {
             val key = ingest.note(t, me.userId, b.author, b.text, b.at)
-            ledger.apply(t, kr.teamlog.extract.Extraction(listOf(kr.teamlog.extract.Decision(topic, value, evidence = listOf(key)))), listOf(key))
+            ledger.apply(t, kr.teamlog.extract.Extraction(listOf(kr.teamlog.extract.Decision(topic, value, evidence = listOf(key)))), listOf(key), me.userId)
         }
         return mapOf("id" to ledger.decisions(t, me.userId).firstOrNull { kr.teamlog.ledger.normTopic(it.topic) == kr.teamlog.ledger.normTopic(topic) }?.id)
     }
