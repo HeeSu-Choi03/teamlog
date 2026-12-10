@@ -144,3 +144,6 @@ textarea.input:focus{padding:11px 13px}
 .hero{font-size:26px;line-height:1.35;margin:var(--s5) 0 var(--s2)}
 .foot.col{flex-direction:column}
 .btn.kakao{background:#fee500;border-color:#fee500;color:#191600;font-weight:700}
+.tag.prev{text-decoration:none;display:inline-block;margin-right:6px;font-size:12px;padding:0 6px;background:var(--surface)}
+.foot.col{border-top:1px solid var(--line)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
