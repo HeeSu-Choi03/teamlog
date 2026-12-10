@@ -59,10 +59,15 @@ class MembershipService(private val db: JdbcClient) {
 
     /** 내가 승인된 팀 목록(로그인 직후 어느 팀으로 갈지): id, 이름, 내 역할, 끝나는 날, 삭제 예약 시각, 내 팀원 id */
     fun myTeams(userId: Long): List<Map<String, Any?>> =
-        db.sql("""select t.id, t.name, m.role, t.ends_on, t.deletion_scheduled_at, m.id from team t join team_member m on m.team_id = t.id
+        db.sql("""select t.id, t.name, m.role, t.ends_on, t.deletion_scheduled_at, m.id, t.ends_on_extended from team t join team_member m on m.team_id = t.id
                   where m.user_id = ? and m.status = 'APPROVED' order by t.ends_on desc, t.id""").param(userId)
             .query { rs, _ -> mapOf("id" to rs.getLong(1), "name" to rs.getString(2), "role" to rs.getString(3),
-                "endsOn" to rs.getObject(4, java.time.LocalDate::class.java), "deletionAt" to rs.getObject(5, java.time.OffsetDateTime::class.java), "memberId" to rs.getLong(6)) }.list()
+                "endsOn" to rs.getObject(4, java.time.LocalDate::class.java), "deletionAt" to rs.getObject(5, java.time.OffsetDateTime::class.java), "memberId" to rs.getLong(6)).let { m ->
+                    // 끝남·지우는 날은 서버(KST, RetentionService 규칙)가 정한다: 화면이 기기 시계·윤년 계산으로 어긋나지 않게
+                    val ends = m["endsOn"] as java.time.LocalDate
+                    m + mapOf("ended" to ends.isBefore(RetentionService.today()), "extended" to rs.getBoolean(7),
+                        "rawPurgeOn" to RetentionService.rawPurgeDay(ends), "teamPurgeOn" to RetentionService.teamPurgeDay(ends))
+                } }.list()
 
     /** 승인된 팀원 목록(승인된 팀원만 본다): 멤버 화면(D2)과 회의 참석자 칩에 쓴다 */
     fun members(teamId: Long, userId: Long): List<Member> {

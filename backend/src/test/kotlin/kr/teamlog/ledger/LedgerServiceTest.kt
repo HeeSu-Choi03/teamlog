@@ -172,6 +172,8 @@ class LedgerServiceTest {
         assertEquals(1, ledger.decisions(team, minjae).size) // 읽기는 된다
         db.sql("update team set ends_on = current_date where id = ?").param(team).update()
         ledger.confirm(team, minjae, d.id, d.value) // 끝나는 날 당일까지는 쓸 수 있다
+        // 내보내기 서식: 대화 글자가 링크·이미지·줄바꿈으로 바뀌지 않는다
+        assertEquals("""\!\[x\](http://a) 12월 17일(목) \<b\>""", kr.teamlog.api.md("![x](http://a)\n12월 17일(목) <b>"))
     }
 
     @Test

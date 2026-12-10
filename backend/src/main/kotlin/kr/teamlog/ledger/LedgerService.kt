@@ -136,6 +136,7 @@ class LedgerService(
     fun apply(teamId: Long, ex: Extraction, done: List<String> = emptyList()) {
         tx.executeWithoutResult {
             db.lockTeam(teamId)
+            db.requireOpen(teamId) // 정리가 도는 사이 끝나는 날이 지나면 저장하지 않는다
             var use = ex
             if (done.isNotEmpty()) {
                 val fresh = db.sql("update message set summarized = true where team_id = :t and msg_key in (:k) and not summarized returning msg_key")
@@ -223,7 +224,6 @@ class LedgerService(
      */
     fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String) {
         val me = members.requireApproved(teamId, userId)
-        db.requireOpen(teamId)
         val v = value.trim()
         val ok = v.codePointCount(0, v.length) in 1..200 &&
             // 제어·서식(양방향 제어, 제로폭 등)·줄 구분 문자, 짝 없는 서로게이트는 거절
@@ -233,6 +233,7 @@ class LedgerService(
         require(ok) { "확정할 값은 1~200자로 써 주세요" }
         tx.executeWithoutResult {
             db.lockTeam(teamId)
+            db.requireOpen(teamId)
             val cur = current(teamId, decisionId)
             // 이미 같은 값으로 확정돼 있으면 처음 확정한 사람을 그대로 두고 후보만 버린다
             val confirmed = db.sql("select status = 'CONFIRMED' from decision where id = ?").param(decisionId).query { rs, _ -> rs.getBoolean(1) }.single()
@@ -253,9 +254,9 @@ class LedgerService(
     /** 확정을 푼다: 다음 정리부터 AI가 다시 값을 바꿀 수 있다. 확정되지 않은 결정은 그대로 둔다 */
     fun unconfirm(teamId: Long, userId: Long, decisionId: Long) {
         members.requireApproved(teamId, userId)
-        db.requireOpen(teamId)
         tx.executeWithoutResult {
             db.lockTeam(teamId)
+            db.requireOpen(teamId)
             current(teamId, decisionId)
             db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status = 'CONFIRMED'").params(decisionId, teamId).update()
         }
