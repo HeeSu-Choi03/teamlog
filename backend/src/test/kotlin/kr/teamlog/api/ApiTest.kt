@@ -57,6 +57,7 @@ class ApiTest {
         mvc.perform(get("/api/teams/$t/board").header("X-Dev-User", hr)).andExpect(status().isOk)
         mvc.perform(get("/api/teams/$t/members").header("X-Dev-User", hr)).andExpect(jsonPath("$[0].userId").doesNotExist())
         mvc.perform(get("/api/teams").header("X-Dev-User", hr)).andExpect(jsonPath("$[0].name").value("t"))
+        mvc.perform(get("/api/teams/$t/plan").header("X-Dev-User", hr)).andExpect(jsonPath("$.plan").value("FREE")).andExpect(jsonPath("$.used").value(1)).andExpect(jsonPath("$.billing").value(false))
         db.sql("insert into decision(team_id, topic, topic_norm, value, status) values (?, '발표일', '발표일', '18일', 'AI_CONFIDENT')").param(t.toLong()).update()
         mvc.perform(post("/api/teams/$t/ask").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"question":"발표 언제?"}"""))
             .andExpect(status().isServiceUnavailable).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("DKU"))))

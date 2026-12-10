@@ -76,6 +76,7 @@ class IngestService(
     private val members: MembershipService,
     private val tx: TransactionTemplate,
     private val retention: kr.teamlog.team.RetentionService,
+    private val plans: kr.teamlog.team.PlanService,
 ) {
 
     @Transactional
@@ -279,6 +280,7 @@ class IngestService(
         require(ms.isNotEmpty()) { "메시지 시각이 모두 미래예요. 기기 시간을 확인해 주세요" }
         db.lockTeam(teamId) // 빼기와 동시에 돌 때 빼기가 새지 않게
         requireWritable(teamId)
+        plans.requireCanUpload(teamId)
         val optedOut = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - "" // 빈 이름은 아무와도 맞추지 않는다
         val coveredUntil = ms.maxOf { LocalDateTime.parse(it.at) }
         val sourceId = db.sql("insert into source(team_id, kind, uploaded_by, covered_until) values (?, ?, ?, ?) returning id")
