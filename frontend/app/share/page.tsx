@@ -19,7 +19,7 @@ export default function Share() {
     const to = (id: number) => `/teams/${id}/record?text=${encodeURIComponent(t)}`
     setText(t)
     api<Team[]>("/teams").then(ts => {
-      const open = ts.filter(x => !isEnded(x))
+      const open = ts.filter(x => !isEnded(x) && !x.deletionAt) // 끝난 팀·삭제 예약 팀에는 기록할 수 없다
       if (open.length === 1) router.replace(to(open[0].id))
       else setTeams(open)
     }).catch(() => setFailed(true))

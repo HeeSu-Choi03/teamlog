@@ -133,7 +133,8 @@ class LedgerService(
      * done: 이번 반영으로 정리를 마친 메시지 키.
      * 다른 정리가 이미 표시한 메시지에서 나온 항목은 버리고, 이번에 처음 표시한 메시지를 근거로 댄 항목만 반영한다(옛 결과가 새 결과를 덮지 않게)
      */
-    fun apply(teamId: Long, ex: Extraction, done: List<String> = emptyList()) {
+    /** actorUserId: 사람이 직접 기록했으면 그 사람(그 사람에게는 '바뀌었을 수 있어요' 알림을 보내지 않는다) */
+    fun apply(teamId: Long, ex: Extraction, done: List<String> = emptyList(), actorUserId: Long? = null) {
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             db.requireOpen(teamId) // 정리가 도는 사이 끝나는 날이 지나면 저장하지 않는다
@@ -146,11 +147,12 @@ class LedgerService(
                     use = Extraction(ex.decisions.filter { d -> d.evidence.all { it in fresh } }, ex.todos.filter { t -> t.evidence.all { it in fresh } })
                 }
             }
-            applyInTx(teamId, use)
+            val actor = actorUserId?.let { u -> db.sql("select id from team_member where team_id = ? and user_id = ?").params(teamId, u).query(Long::class.java).optional().orElse(null) }
+            applyInTx(teamId, use, actor)
         }
     }
 
-    private fun applyInTx(teamId: Long, ex: Extraction) {
+    private fun applyInTx(teamId: Long, ex: Extraction, actorId: Long? = null) {
         fun ids(keys: List<String>) = if (keys.isEmpty()) emptyList() else
             db.sql("select id from message where team_id = :t and msg_key in (:k) and not excluded")
                 .param("t", teamId).param("k", keys).query { rs, _ -> rs.getLong(1) }.list()
@@ -183,7 +185,7 @@ class LedgerService(
                     val proposed = d.value.takeIf { it != value }
                     if (proposed != cur[3]) {
                         db.sql("update decision set proposed = ? where id = ?").params(listOf<Any?>(proposed, id)).update()
-                        if (proposed != null) db.notice(teamId, "PROPOSED", decisionId = id, value = proposed)
+                        if (proposed != null) db.notice(teamId, "PROPOSED", actorId = actorId, decisionId = id, value = proposed)
                     }
                 } else if (value != d.value) {
                     db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(id, value, d.value).update()
@@ -280,7 +282,7 @@ class LedgerService(
         return db.sql(
             """select m.author_name, to_char(m.at, 'YYYY-MM-DD"T"HH24:MI'),
                       case when length(m.body) > 300 then left(m.body, 300) || '…' else m.body end, coalesce(m.author_aliases, '{}'),
-                      case when s.kind = 'NOTE' then coalesce(u.written_name, '나간 팀원') end
+                      case when s.kind = 'NOTE' then coalesce(u.chat_name, u.written_name, '나간 팀원') end
                from decision_evidence e join decision d on d.id = e.decision_id join message m on m.id = e.message_id
                left join source s on s.id = m.source_id
                left join team_member u on u.id = s.uploaded_by and u.status = 'APPROVED'
