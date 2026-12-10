@@ -113,4 +113,6 @@ textarea.input:focus{padding:11px 13px}
   .tab{flex:none;flex-direction:row;justify-content:flex-start;gap:10px;padding:0 12px;border-radius:10px;font-size:15px;color:var(--ink-2)}
   .tab.on{background:var(--accent-weak)}
   .tab:hover:not(.on){background:var(--bg)}
+  .app:has(.tabs) .toast{left:calc(50% + 116px);bottom:24px}
+  .app:has(.tabs) .sheet-bg{padding-left:232px}
 }

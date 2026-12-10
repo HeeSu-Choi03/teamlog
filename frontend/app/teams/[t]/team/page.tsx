@@ -1,4 +1,5 @@
 "use client"
+import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { api, day, type Member } from "@/lib/api"
@@ -22,7 +23,7 @@ export default function TeamTab() {
   const [slack, setSlack] = useState<string | null>(null)
   const [accounts, setAccounts] = useState<{ account: string; name: string }[]>([])
   const [deletionAt, setDeletionAt] = useState<string | null>(null)
-  const [reports, setReports] = useState<{ id: number; decisionId: number; topic: string; kind: string; note: string; reporter: string | null }[]>([])
+  const [reports, setReports] = useState<{ id: number; decisionId: number; topic: string; kind: string; note: string }[]>([])
   const [kind, setKind] = useState("SLACK"); const [ch, setCh] = useState("")
   const [err, setErr] = useState<string | null>(null)
 
@@ -84,7 +85,7 @@ export default function TeamTab() {
               <div className="topic"><span>{r.topic}</span><span className="tag">{r.kind === "PRIVACY" ? "개인정보" : "잘못 정리"}</span></div>
               {r.note && <p style={{ marginTop: 4, overflowWrap: "anywhere" }}>{r.note}</p>}
               <div className="acts">
-                <a className="btn sm" href={`/teams/${t}/d/${r.decisionId}`}>결정 보기</a>
+                <Link className="btn sm" href={`/teams/${t}/d/${r.decisionId}`}>결정 보기</Link>
                 <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/reports/${r.id}/resolve`, { method: "POST" }), "처리했어요")}>처리 완료</button>
               </div>
             </div>

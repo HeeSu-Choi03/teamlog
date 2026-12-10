@@ -35,10 +35,10 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
       <header className="apphead">
         <Link href="/start" className="teamsw" aria-label="팀 바꾸기"><b>{team?.name ?? " "}</b><Icon n="down" /></Link>
       </header>
-      {team ? children : <div className="body"><div className="skel" /><div className="skel" /></div>}
       <nav className="tabs" aria-label="메뉴">
         {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
       </nav>
+      {team ? children : <div className="body"><div className="skel" /><div className="skel" /></div>}
     </TeamCtx.Provider>
   )
 }

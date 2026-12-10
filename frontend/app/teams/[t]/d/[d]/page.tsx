@@ -84,7 +84,7 @@ export default function Detail() {
         <h2>바뀐 과정</h2>
         <div className="tl">
           {hist.map((h, i) => <div key={i} className={`step${i === 0 ? " cur" : ""}`}>
-            {at[i] && <div className="sub" style={{ margin: "0 0 4px" }}>{day(at[i]!)} {at[i]!.slice(11, 16)}{i === 1 && " · 이전"}</div>}<div className="quote" style={i ? { color: "var(--ink-2)" } : undefined}>{h}</div></div>)}
+            {at[i] && <div className="sub" style={{ margin: "0 0 4px" }}>{day(at[i]!)} {at[i]!.slice(11, 16)}</div>}<div className="quote" style={i ? { color: "var(--ink-2)" } : undefined}>{h}</div></div>)}
         </div>
       </>}
 
