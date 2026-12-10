@@ -47,7 +47,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
     return () => { window.removeEventListener("keydown", esc); back?.focus() }
   }, [report])
   useEffect(() => { load() }, [load])
-  const canConfirm = team != null // 승인된 팀원 누구나 확인할 수 있다(백엔드와 같게)
+  const canConfirm = team != null && !team.ended // 승인된 팀원 누구나 확인할 수 있다(백엔드와 같게), 끝난 팀은 읽기만
 
   async function confirm(value: string) {
     setErr(null)

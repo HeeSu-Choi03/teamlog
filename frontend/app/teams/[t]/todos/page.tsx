@@ -14,7 +14,8 @@ export default function Todos() {
   const [err, setErr] = useState<string | null>(null)
 
   const [members, setMembers] = useState<Member[]>([])
-  const org = team?.role === "ORGANIZER"
+  const ro = !!team?.ended // 끝난 팀은 읽기만
+  const org = team?.role === "ORGANIZER" && !ro
   useEffect(() => { if (org) api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {}) }, [t, org])
   const load = useCallback(() => api<Todo[]>(`/teams/${t}/board?mine=${mine}`).then(setItems).catch(e => setErr(e.message)), [t, mine])
   useEffect(() => { load() }, [load])
@@ -34,7 +35,7 @@ export default function Todos() {
     const own = x.ownerId != null && x.ownerId === me
     return (
       <div key={x.id} className="todo">
-        <button className={`box${x.done ? " on" : ""}`} role="checkbox" aria-checked={x.done} aria-label={`${x.task} 끝냄`} disabled={!own}
+        <button className={`box${x.done ? " on" : ""}`} role="checkbox" aria-checked={x.done} aria-label={`${x.task} 끝냄`} disabled={!own || ro}
           onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }))}>
           <span>{x.done && <Icon n="check" />}</span>
         </button>
@@ -48,7 +49,7 @@ export default function Todos() {
               {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
             </select>
           )}
-          {!org && x.ownerId == null && !x.done && <button className="btn sm mt" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
+          {!org && !ro && x.ownerId == null && !x.done && <button className="btn sm mt" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
         </div>
       </div>
     )
