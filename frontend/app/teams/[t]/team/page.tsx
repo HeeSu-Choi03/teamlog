@@ -17,7 +17,8 @@ export default function TeamTab() {
   const team = useTeam()
   const { toast, view } = useToast()
   const org = team?.role === "ORGANIZER"
-  const sec = useSearchParams().get("s") // D1: 없으면 메뉴, 있으면 그 하위 화면
+  const raw = useSearchParams().get("s") // D1: 없으면 메뉴, 있으면 그 하위 화면
+  const sec = raw && raw in TITLE && (org || !["invite", "reports"].includes(raw)) ? raw : null
   const [members, setMembers] = useState<Member[]>([])
   const [pending, setPending] = useState<Member[]>([])
   const [names, setNames] = useState<Record<number, string>>({})

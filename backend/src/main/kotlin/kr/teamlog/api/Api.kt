@@ -238,7 +238,7 @@ class SlackApiRoutes(
         val base = webUrl.trimEnd('/')
         if (code == null || error != null) return go("$base/start?$kind=cancel")
         return runCatching { finish(code, state, session?.let { auth.userOf(it) }) }
-            .fold({ go("$base/teams/$it/team?$kind=ok") }, { go("$base/start?$kind=fail") })
+            .fold({ go("$base/teams/$it/team?s=import&$kind=ok") }, { go("$base/start?$kind=fail") })
     }
 
     @GetMapping("/api/slack/callback") fun slackBack(@RequestParam(required = false) code: String?, @RequestParam state: String, @RequestParam(required = false) error: String?,

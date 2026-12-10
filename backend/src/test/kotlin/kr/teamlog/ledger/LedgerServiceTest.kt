@@ -88,6 +88,11 @@ class LedgerServiceTest {
         db.sql("update message set excluded = true where id = ?").param(key.getValue("발표는 18일 금요일로 하자").let { k ->
             db.sql("select id from message where team_id = ? and msg_key = ?").params(team, k).query(Long::class.java).single() }).update()
         assertEquals(1, ledger.evidence(team, minjae, d.id).size)
+        // 남은 근거를 쓴 사람이 팀에서 나가면 그 말도 가린다
+        val author = ledger.evidence(team, minjae, d.id).single().author
+        val u = db.sql("insert into app_user(email, display_name) values (?, 'x') returning id").param("g${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        db.sql("insert into team_member(team_id, user_id, status, written_name, chat_name) values (?, ?, 'LEFT', ?, ?)").params(team, u, author, " $author ").update()
+        assertEquals(0, ledger.evidence(team, minjae, d.id).size)
     }
 
     @Test

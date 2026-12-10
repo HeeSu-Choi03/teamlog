@@ -35,7 +35,7 @@ export default function Ledger() {
   const shown = useMemo(() => (ds ?? []).filter(d =>
     (f === "all" || (f === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (f === "changed" && d.history.length > 1)) &&
     (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, f, q])
-  const cur = wide ? (shown.find(x => x.id === sel) ?? shown[0]) : undefined
+  const cur = wide ? ((ds ?? []).find(x => x.id === sel) ?? shown[0]) : undefined // 고른 결정은 필터에서 빠져도 그대로 둔다
   const clashes = (ds ?? []).filter(d => d.status === "CONFIRMED" && d.proposed) // B6: 확인된 결정과 다른 말이 새로 나옴
   const clash = clashes[0]
   const count = (k: typeof f) => (ds ?? []).filter(d => k === "all" || (k === "check" ? d.status === "NEEDS_CHECK" || d.proposed : d.history.length > 1)).length
@@ -60,7 +60,7 @@ export default function Ledger() {
           <button key={k} role="tab" aria-selected={f === k} tabIndex={f === k ? 0 : -1} className={`chip${f === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
       </div>
 
-      {pending > 0 && <div className="info"><span>들어오려는 사람 <b>{pending}명</b>이 승인을 기다려요</span><Link className="btn primary sm" href={`/teams/${t}/team`}>확인</Link></div>}
+      {pending > 0 && <div className="info"><span>들어오려는 사람 <b>{pending}명</b>이 승인을 기다려요</span><Link className="btn primary sm" href={`/teams/${t}/team?s=members`}>확인</Link></div>}
 
       {clash && (
         <div className="warn mt">
@@ -94,7 +94,7 @@ export default function Ledger() {
             </Link>
           ))}
         </div>
-        {cur && <aside className="pane" aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={load} /></aside>}
+        {cur && <aside className="pane" aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} /></aside>}
       </div>}
     </main>
   )
