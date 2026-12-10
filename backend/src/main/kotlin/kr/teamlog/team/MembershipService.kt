@@ -52,6 +52,20 @@ class MembershipService(private val db: JdbcClient) {
         ).params(teamId, userId, writtenName.trim()).update()
     }
 
+    /** 내가 승인된 팀 목록(로그인 직후 어느 팀으로 갈지): id, 이름, 내 역할, 끝나는 날, 삭제 예약 시각 */
+    fun myTeams(userId: Long): List<Map<String, Any?>> =
+        db.sql("""select t.id, t.name, m.role, t.ends_on, t.deletion_scheduled_at from team t join team_member m on m.team_id = t.id
+                  where m.user_id = ? and m.status = 'APPROVED' order by t.ends_on desc, t.id""").param(userId)
+            .query { rs, _ -> mapOf("id" to rs.getLong(1), "name" to rs.getString(2), "role" to rs.getString(3),
+                "endsOn" to rs.getObject(4, java.time.LocalDate::class.java), "deletionAt" to rs.getObject(5, java.time.OffsetDateTime::class.java)) }.list()
+
+    /** 승인된 팀원 목록(승인된 팀원만 본다): 멤버 화면(D2)과 회의 참석자 칩에 쓴다 */
+    fun members(teamId: Long, userId: Long): List<Member> {
+        requireApproved(teamId, userId)
+        return db.sql("select id, team_id, user_id, role, status, written_name, chat_name from team_member where team_id = ? and status = 'APPROVED' order by role, chat_name")
+            .param(teamId).query { rs, _ -> Member(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)) }.list()
+    }
+
     fun requireApproved(teamId: Long, userId: Long): Member =
         find(teamId, userId)?.takeIf { it.status == "APPROVED" } ?: throw AccessDenied("승인된 팀원만 볼 수 있어요")
 

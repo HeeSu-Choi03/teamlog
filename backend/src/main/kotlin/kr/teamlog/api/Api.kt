@@ -1,0 +1,147 @@
+package kr.teamlog.api
+
+import jakarta.servlet.http.HttpServletRequest
+import kr.teamlog.ask.AskService
+import kr.teamlog.board.BoardService
+import kr.teamlog.ingest.IngestService
+import kr.teamlog.ledger.LedgerService
+import kr.teamlog.team.AccessDenied
+import kr.teamlog.team.MembershipService
+import kr.teamlog.team.RetentionService
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.core.MethodParameter
+import org.springframework.http.HttpStatus
+import org.springframework.http.ProblemDetail
+import org.springframework.stereotype.Component
+import org.springframework.web.bind.annotation.*
+import org.springframework.web.bind.support.WebDataBinderFactory
+import org.springframework.web.context.request.NativeWebRequest
+import org.springframework.web.method.support.HandlerMethodArgumentResolver
+import org.springframework.web.method.support.ModelAndViewContainer
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/** 요청한 사람(app_user.id). 컨트롤러 인자로 받는다 */
+data class Me(val userId: Long)
+
+class Unauthenticated : RuntimeException("로그인이 필요해요")
+
+/**
+ * 현재 사용자 고르기. 로그인 방식이 정해지면 이 클래스만 바꾼다.
+ * ponytail: 지금은 개발 설정(teamlog.dev-auth=true + local 프로필)에서만 X-Dev-User 헤더를 믿는다. 운영에서는 항상 401.
+ * 쿠키 로그인을 붙이면 CSRF 방어(SameSite=Strict 또는 토큰)를 같이 넣을 것
+ */
+@Component
+class MeResolver(
+    @Value("\${teamlog.dev-auth:false}") devAuthSetting: Boolean,
+    env: org.springframework.core.env.Environment,
+) : HandlerMethodArgumentResolver, WebMvcConfigurer {
+    // 환경변수 하나(TEAMLOG_DEV_AUTH)로 운영에서 켜지지 않게 local 프로필일 때만
+    private val devAuth = devAuthSetting && env.acceptsProfiles(org.springframework.core.env.Profiles.of("local"))
+    override fun supportsParameter(p: MethodParameter) = p.parameterType == Me::class.java
+    override fun resolveArgument(p: MethodParameter, m: ModelAndViewContainer?, req: NativeWebRequest, b: WebDataBinderFactory?): Me {
+        if (!devAuth) throw Unauthenticated()
+        val id = (req.nativeRequest as HttpServletRequest).getHeader("X-Dev-User")?.toLongOrNull() ?: throw Unauthenticated()
+        return Me(id)
+    }
+    override fun addArgumentResolvers(r: MutableList<HandlerMethodArgumentResolver>) { r += this }
+}
+
+/** 오류를 상태 코드로: 권한 403, 로그인 401, 잘못된 입력 400, 지금 상태로 안 됨 409. 메시지는 화면에 그대로 보여 줄 한국어 문장 */
+@RestControllerAdvice
+class Errors {
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+    private fun pd(s: HttpStatus, e: Exception) = ProblemDetail.forStatusAndDetail(s, e.message ?: s.reasonPhrase)
+    private fun pd(s: HttpStatus, msg: String) = ProblemDetail.forStatusAndDetail(s, msg)
+    // 내부 사유(키 이름·SQL·외부 응답)는 화면에 내보내지 않고 로그에만 종류를 남긴다
+    @ExceptionHandler fun ai(e: kr.teamlog.llm.AiUnavailable) = pd(HttpStatus.SERVICE_UNAVAILABLE, "AI 정리를 지금 할 수 없어요. 잠시 뒤 다시 해 주세요").also { log.warn("AI 사용 불가: {}", e.message) }
+    @ExceptionHandler fun remote(e: org.springframework.web.client.RestClientException) = pd(HttpStatus.BAD_GATEWAY, "연결한 서비스가 응답하지 않아요. 잠시 뒤 다시 해 주세요").also { log.warn("외부 호출 실패: {}", e.javaClass.simpleName) }
+    @ExceptionHandler fun unreadable(e: org.springframework.http.converter.HttpMessageNotReadableException) = pd(HttpStatus.BAD_REQUEST, "보낸 내용의 형식이 잘못됐어요")
+    @ExceptionHandler fun mismatch(e: org.springframework.beans.TypeMismatchException) = pd(HttpStatus.BAD_REQUEST, "주소나 값의 형식이 잘못됐어요")
+    @ExceptionHandler fun tooBig(e: TooLarge) = pd(HttpStatus.CONTENT_TOO_LARGE, e)
+    @ExceptionHandler fun other(e: Exception): ProblemDetail {
+        if (e is org.springframework.web.ErrorResponse) return e.body // 잘못된 JSON·없는 경로 등은 스프링이 정한 코드 그대로
+        log.error("처리 못 한 오류: {}", e.javaClass.name, e)
+        return pd(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 문제가 생겼어요. 다시 해 주세요")
+    }
+    @ExceptionHandler fun auth(e: Unauthenticated) = pd(HttpStatus.UNAUTHORIZED, e)
+    @ExceptionHandler fun denied(e: AccessDenied) = pd(HttpStatus.FORBIDDEN, e)
+    @ExceptionHandler fun bad(e: IllegalArgumentException) = pd(HttpStatus.BAD_REQUEST, e)
+    @ExceptionHandler fun state(e: IllegalStateException) = pd(HttpStatus.CONFLICT, e)
+}
+
+class TooLarge : RuntimeException("올린 내용이 너무 커요(최대 10MB). 나눠서 올려 주세요")
+
+/** 본문 크기 제한: 카톡 파일도 10MB면 충분하다. ponytail: 길이를 안 밝힌(chunked) 요청은 못 막음, 앞단 프록시에서 막기 */
+@Component
+class BodyLimit : org.springframework.web.filter.OncePerRequestFilter() {
+    override fun doFilterInternal(req: HttpServletRequest, res: jakarta.servlet.http.HttpServletResponse, chain: jakarta.servlet.FilterChain) {
+        if (req.contentLengthLong > 10L * 1024 * 1024) { res.status = 413; res.contentType = "application/problem+json;charset=UTF-8"; res.writer.write("""{"status":413,"detail":"올린 내용이 너무 커요(최대 10MB). 나눠서 올려 주세요"}"""); return }
+        chain.doFilter(req, res)
+    }
+}
+
+/** 화면에 내보내는 팀원 모양(내부 사용자 id는 빼고): 승인 대기 목록에는 본인이 적은 이름, 팀원 목록에는 대화 속 이름 */
+data class MemberView(val id: Long, val role: String, val chatName: String?, val writtenName: String)
+
+data class NewTeam(val name: String, val creatorName: String, val endsOn: LocalDate)
+data class Join(val writtenName: String)
+data class Approve(val chatName: String)
+data class Role(val organizer: Boolean)
+data class EndsOn(val endsOn: LocalDate)
+data class Paste(val text: String, val date: LocalDate)
+data class MeetingUpload(val text: String, val startedAt: LocalDateTime, val attendees: List<String> = emptyList(), val externals: List<String> = emptyList())
+data class Confirm(val value: String)
+data class Done(val done: Boolean)
+data class Assign(val memberId: Long?)
+data class Question(val question: String)
+data class Channel(val kind: String, val channel: String)
+
+@RestController
+@RequestMapping("/api/teams")
+class TeamApi(private val members: MembershipService, private val retention: RetentionService) {
+    @PostMapping fun create(me: Me, @RequestBody b: NewTeam) = mapOf("id" to members.createTeam(b.name, me.userId, b.creatorName, b.endsOn))
+    @PostMapping("/{t}/join") fun join(me: Me, @PathVariable t: Long, @RequestBody b: Join) = members.requestJoin(t, me.userId, b.writtenName)
+    @GetMapping fun mine(me: Me) = members.myTeams(me.userId)
+    @GetMapping("/{t}/members") fun list(me: Me, @PathVariable t: Long) = members.members(t, me.userId).map { MemberView(it.id, it.role, it.chatName, it.writtenName) }
+    @GetMapping("/{t}/pending") fun pending(me: Me, @PathVariable t: Long) = members.pending(t, me.userId).map { MemberView(it.id, it.role, it.chatName, it.writtenName) }
+    @PostMapping("/{t}/members/{m}/approve") fun approve(me: Me, @PathVariable t: Long, @PathVariable m: Long, @RequestBody b: Approve) = members.approve(t, me.userId, m, b.chatName)
+    @PostMapping("/{t}/members/{m}/reject") fun reject(me: Me, @PathVariable t: Long, @PathVariable m: Long) = members.reject(t, me.userId, m)
+    @PostMapping("/{t}/members/{m}/remove") fun remove(me: Me, @PathVariable t: Long, @PathVariable m: Long) = members.remove(t, me.userId, m)
+    @PutMapping("/{t}/members/{m}/role") fun role(me: Me, @PathVariable t: Long, @PathVariable m: Long, @RequestBody b: Role) = members.setRole(t, me.userId, m, b.organizer)
+    @PostMapping("/{t}/leave") fun leave(me: Me, @PathVariable t: Long) = members.leave(t, me.userId)
+    @GetMapping("/{t}/deletion") fun deletion(me: Me, @PathVariable t: Long) = mapOf("at" to members.deletionScheduledAt(t, me.userId))
+    @PostMapping("/{t}/deletion") fun schedule(me: Me, @PathVariable t: Long) = mapOf("at" to members.scheduleDeletion(t, me.userId))
+    @DeleteMapping("/{t}/deletion") fun cancel(me: Me, @PathVariable t: Long) = members.cancelDeletion(t, me.userId)
+    @PutMapping("/{t}/ends-on") fun endsOn(me: Me, @PathVariable t: Long, @RequestBody b: EndsOn) = retention.setEndsOn(t, me.userId, b.endsOn)
+}
+
+@RestController
+@RequestMapping("/api/teams/{t}")
+class IngestApi(private val ingest: IngestService) {
+    /** 카톡 내보내기 파일: 화면이 파일을 텍스트로 읽어 본문으로 보낸다 */
+    @PostMapping("/uploads/kakao", consumes = ["text/plain"]) fun kakao(me: Me, @PathVariable t: Long, @RequestBody text: String) = ingest.uploadKakao(t, me.userId, text)
+    @PostMapping("/uploads/paste") fun paste(me: Me, @PathVariable t: Long, @RequestBody b: Paste) = ingest.uploadPaste(t, me.userId, b.text, b.date)
+    @PostMapping("/uploads/meeting") fun meeting(me: Me, @PathVariable t: Long, @RequestBody b: MeetingUpload) =
+        ingest.uploadMeeting(t, me.userId, b.text, b.startedAt, b.attendees, b.externals)
+    @PostMapping("/opt-out") fun optOut(me: Me, @PathVariable t: Long) = ingest.optOut(t, me.userId)
+    @GetMapping("/channels") fun channels(me: Me, @PathVariable t: Long) = ingest.channels(t, me.userId).map { Channel(it.first, it.second) }
+    @PostMapping("/channels") fun connect(me: Me, @PathVariable t: Long, @RequestBody b: Channel) = ingest.connectChannel(t, me.userId, b.kind, b.channel)
+    @DeleteMapping("/channels/{kind}/{channel}") fun disconnect(me: Me, @PathVariable t: Long, @PathVariable kind: String, @PathVariable channel: String) =
+        ingest.disconnectChannel(t, me.userId, kind, channel)
+}
+
+@RestController
+@RequestMapping("/api/teams/{t}")
+class LedgerApi(private val ledger: LedgerService, private val board: BoardService, private val ask: AskService) {
+    @PostMapping("/summarize") fun summarize(me: Me, @PathVariable t: Long) = ledger.summarize(t, me.userId)
+    @GetMapping("/decisions") fun decisions(me: Me, @PathVariable t: Long) = ledger.decisions(t, me.userId)
+    @PostMapping("/decisions/{d}/confirm") fun confirm(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: Confirm) = ledger.confirm(t, me.userId, d, b.value)
+    @PostMapping("/decisions/{d}/unconfirm") fun unconfirm(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.unconfirm(t, me.userId, d)
+    @GetMapping("/board") fun board(me: Me, @PathVariable t: Long, @RequestParam(defaultValue = "false") mine: Boolean) = board.board(t, me.userId, mine)
+    @PutMapping("/todos/{id}/done") fun done(me: Me, @PathVariable t: Long, @PathVariable id: Long, @RequestBody b: Done) = board.setDone(t, me.userId, id, b.done)
+    @PostMapping("/todos/{id}/claim") fun claim(me: Me, @PathVariable t: Long, @PathVariable id: Long) = board.claim(t, me.userId, id)
+    @PutMapping("/todos/{id}/owner") fun assign(me: Me, @PathVariable t: Long, @PathVariable id: Long, @RequestBody b: Assign) = board.assign(t, me.userId, id, b.memberId)
+    @PostMapping("/ask") fun ask(me: Me, @PathVariable t: Long, @RequestBody b: Question) = ask.ask(t, me.userId, b.question)
+}

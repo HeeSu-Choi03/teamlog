@@ -1,0 +1,63 @@
+package kr.teamlog.api
+
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.postgresql.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
+import java.io.File
+
+@SpringBootTest(properties = ["teamlog.dev-auth=true", "DKU_API_KEY="]) // 실제 AI 호출 없이: 키 없음 → 503 확인
+@org.springframework.test.context.ActiveProfiles("local")
+@AutoConfigureMockMvc
+@Testcontainers
+class ApiTest {
+    companion object {
+        @Container
+        @ServiceConnection
+        @JvmStatic
+        val pg = PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))
+    }
+
+    @Autowired lateinit var mvc: MockMvc
+    @Autowired lateinit var db: JdbcClient
+
+    private fun user(n: String) = db.sql("insert into app_user(email, display_name) values (?, ?) returning id").params("$n${System.nanoTime()}@ex.test", n).query(Long::class.java).single()
+
+    @Test
+    fun `팀 만들기부터 승인·올리기·보드까지, 오류는 상태 코드로`() {
+        val mj = user("민재"); val hr = user("하린")
+        val end = java.time.LocalDate.now().plusMonths(3)
+        mvc.perform(post("/api/teams").contentType(MediaType.APPLICATION_JSON).content("""{"name":"t","creatorName":"민재","endsOn":"$end"}"""))
+            .andExpect(status().isUnauthorized)
+        val res = mvc.perform(post("/api/teams").header("X-Dev-User", mj).contentType(MediaType.APPLICATION_JSON).content("""{"name":"t","creatorName":"민재","endsOn":"$end"}"""))
+            .andExpect(status().isOk).andReturn().response.contentAsString
+        val t = Regex("\\d+").find(res)!!.value
+        mvc.perform(get("/api/teams/$t/board").header("X-Dev-User", hr)).andExpect(status().isForbidden)
+        mvc.perform(post("/api/teams/$t/join").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"writtenName":"하린"}""")).andExpect(status().isOk)
+        val pending = mvc.perform(get("/api/teams/$t/pending").header("X-Dev-User", mj)).andExpect(status().isOk).andReturn().response.contentAsString
+        val m = Regex("\"id\":(\\d+)").find(pending)!!.groupValues[1]
+        mvc.perform(post("/api/teams/$t/members/$m/approve").header("X-Dev-User", mj).contentType(MediaType.APPLICATION_JSON).content("""{"chatName":"하린"}""")).andExpect(status().isOk)
+        mvc.perform(post("/api/teams/$t/uploads/kakao").header("X-Dev-User", hr).contentType(MediaType.TEXT_PLAIN).content(File("../fixtures/kakao/android_ko.txt").readText()))
+            .andExpect(status().isOk).andExpect(jsonPath("$.added").value(7))
+        mvc.perform(post("/api/teams/$t/uploads/kakao").header("X-Dev-User", hr).contentType(MediaType.TEXT_PLAIN).content("형식 아님")).andExpect(status().isBadRequest)
+        mvc.perform(post("/api/teams/$t/leave").header("X-Dev-User", mj)).andExpect(status().isConflict) // 마지막 정리 담당
+        mvc.perform(get("/api/teams/$t/members").header("X-Dev-User", hr)).andExpect(status().isOk).andExpect(jsonPath("$.length()").value(2))
+        mvc.perform(get("/api/teams/$t/board").header("X-Dev-User", hr)).andExpect(status().isOk)
+        mvc.perform(get("/api/teams/$t/members").header("X-Dev-User", hr)).andExpect(jsonPath("$[0].userId").doesNotExist())
+        mvc.perform(get("/api/teams").header("X-Dev-User", hr)).andExpect(jsonPath("$[0].name").value("t"))
+        db.sql("insert into decision(team_id, topic, topic_norm, value, status) values (?, '발표일', '발표일', '18일', 'AI_CONFIDENT')").param(t.toLong()).update()
+        mvc.perform(post("/api/teams/$t/ask").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"question":"발표 언제?"}"""))
+            .andExpect(status().isServiceUnavailable).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("DKU"))))
+        mvc.perform(post("/api/teams/$t/join").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("{깨진")).andExpect(status().isBadRequest)
+    }
+}
