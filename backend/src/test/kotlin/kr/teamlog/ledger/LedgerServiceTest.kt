@@ -127,6 +127,39 @@ class LedgerServiceTest {
         kotlin.test.assertNull(ingest.sources(team, other)[0].uploader)
     }
 
+    @Autowired lateinit var notices: kr.teamlog.notice.NoticeService
+
+    @Test
+    fun `알림은 받을 사람에게만, 내가 한 일은 빼고, 읽으면 사라진다`() {
+        val sj = db.sql("insert into app_user(email, display_name) values (?, '서진') returning id").param("j${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        members.requestJoin(team, sj, "서진")
+        val req = notices.list(minjae).single { it.kind == "JOIN_REQUEST" }
+        assertEquals("서진", req.who); assertEquals(true, req.pending)
+        assertEquals(emptyList(), notices.list(sj)) // 승인 전에는 아무것도
+        val sjId = db.sql("select id from team_member where team_id = ? and user_id = ?").params(team, sj).query(Long::class.java).single()
+        members.approve(team, minjae, sjId, "서진")
+        assertEquals(false, notices.list(minjae).single { it.kind == "JOIN_REQUEST" }.pending)
+        assertEquals(1, notices.list(minjae).count { it.kind == "JOINED" })
+        assertEquals(emptyList(), notices.list(sj).map { it.kind }) // 들어오기 전 일, 정리 담당용 요청, 내 입장은 안 보임
+
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        val d = ledger.decisions(team, minjae).single()
+        ledger.confirm(team, minjae, d.id, d.value)
+        assertEquals(listOf("CONFIRMED"), notices.list(sj).map { it.kind })
+        assertEquals("민재", notices.list(sj)[0].who)
+        assertEquals(0, notices.list(minjae).count { it.kind == "CONFIRMED" })
+        ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대"))))
+        assertEquals("PROPOSED", notices.list(sj)[0].kind)
+
+        assertEquals(2, notices.unread(sj))
+        notices.seen(sj)
+        assertEquals(0, notices.unread(sj))
+        // 나간 사람에게는 더 안 보이고, 그 사람 이름도 가린다
+        db.sql("update team_member set status = 'LEFT' where id = ?").param(sjId).update()
+        assertEquals(emptyList(), notices.list(sj))
+        assertEquals(null, notices.list(minjae).single { it.kind == "JOINED" }.who)
+    }
+
     @Test
     fun `빼기한 메시지만 근거인 결정과 할 일은 들어가지 않는다`() {
         db.sql("update message set excluded = true, body = null where team_id = ? and author_name = '도윤'").param(team).update()

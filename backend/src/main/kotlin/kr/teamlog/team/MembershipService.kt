@@ -1,5 +1,6 @@
 package kr.teamlog.team
 
+import kr.teamlog.notice.notice
 import kr.teamlog.ledger.lockTeam
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
@@ -48,8 +49,8 @@ class MembershipService(private val db: JdbcClient) {
             """insert into team_member(team_id, user_id, written_name) values (?, ?, ?)
                on conflict (team_id, user_id) do update set status = 'PENDING', role = 'MEMBER', chat_name = null,
                    written_name = excluded.written_name, requested_at = now(), decided_by = null, decided_at = null
-               where team_member.status = 'LEFT'""",
-        ).params(teamId, userId, writtenName.trim()).update()
+               where team_member.status = 'LEFT' returning id""",
+        ).params(teamId, userId, writtenName.trim()).query(Long::class.java).optional().ifPresent { db.notice(teamId, "JOIN_REQUEST", memberId = it) }
     }
 
     /** 내가 승인된 팀 목록(로그인 직후 어느 팀으로 갈지): id, 이름, 내 역할, 끝나는 날, 삭제 예약 시각, 내 팀원 id */
@@ -80,6 +81,7 @@ class MembershipService(private val db: JdbcClient) {
         val n = db.sql("update team_member set status = 'APPROVED', chat_name = ?, decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'PENDING'")
             .params(name, by.id, memberId, teamId).update()
         check(n == 1) { "승인할 요청이 없어요" }
+        db.notice(teamId, "JOINED", memberId = memberId)
     }
 
     @Transactional
