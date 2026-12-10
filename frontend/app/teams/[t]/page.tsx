@@ -15,6 +15,18 @@ export default function Ledger() {
   const team = useTeam()
   const [ds, setDs] = useState<Decision[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [exportErr, setExportErr] = useState<string | null>(null)
+  // 실패하면 오류 JSON이 파일로 받아지지 않게 먼저 받아 본다
+  async function download() {
+    setExportErr(null)
+    try {
+      const r = await fetch(`/api/teams/${t}/export`)
+      if (!r.ok) throw new Error()
+      const url = URL.createObjectURL(await r.blob())
+      const a = Object.assign(document.createElement("a"), { href: url, download: `${team?.name ?? "팀로그"} 결정 장부.md` })
+      a.click(); URL.revokeObjectURL(url)
+    } catch { setExportErr("내보내지 못했어요. 잠시 뒤 다시 해 주세요") }
+  }
   const [f, setF] = useState<"all" | "check" | "changed">("all")
   const [q, setQ] = useState("")
   const [answer, setAnswer] = useState<{ text: string; decisionIds: number[] } | null>(null)
@@ -48,7 +60,10 @@ export default function Ledger() {
 
   return (
     <main className="body">
-      {isEnded(team) && <a className="btn primary block mt" href={`/api/teams/${t}/export`} download>결정 장부 내보내기</a>}
+      {isEnded(team) && <>
+        <button className="btn primary block mt" onClick={download}>결정 장부 내보내기</button>
+        {exportErr && <p className="err" role="alert">{exportErr}</p>}
+      </>}
       <form onSubmit={ask} className="search mt" role="search">
         <Icon n="search" />
         <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null) }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />

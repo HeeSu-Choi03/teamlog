@@ -190,6 +190,7 @@ class LedgerServiceTest {
         val after = ledger.decisions(team, minjae).single()
         assertEquals("18일(금)", after.value); assertEquals("17일(목) 15시", after.proposed)
         assertEquals("NOTE", ingest.sources(team, minjae)[0].kind)
+        assertEquals(listOf("민재", "민재"), ledger.evidence(team, minjae, d.id).map { it.recordedBy }) // 붙여 넣은 사람
         // 빼기를 요청한 사람(민재)의 말은 기록할 수 없다
         db.sql("update team_member set chat_name = '민재' where team_id = ? and user_id = ?").params(team, minjae).update()
         ingest.optOut(team, minjae)

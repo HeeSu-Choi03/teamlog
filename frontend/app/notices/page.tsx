@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { api, day, kstToday } from "@/lib/api"
+import { api, day, kstToday, jo } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 
 type Notice = {
@@ -11,13 +11,6 @@ type Notice = {
   decisions: number | null; todos: number | null; at: string; unread: boolean
 }
 
-// 받침 있으면 a, 없으면 b. 끝의 괄호·따옴표는 건너뛰고, 숫자는 읽는 소리로(1·3·6·7·8·0은 받침). 영문 등은 b
-const jo = (w: string, a: string, b: string) => {
-  const ch = w.replace(/[\s)\]}"'”’.!?]+$/, "").slice(-1)
-  if (/\d/.test(ch)) return "013678".includes(ch) ? a : b
-  const c = ch.charCodeAt(0) - 0xac00
-  return c >= 0 && c < 11172 && c % 28 ? a : b
-}
 
 function line(n: Notice): React.ReactNode {
   const who = n.who ? <><b>{n.who}</b>님이</> : "팀원이"
