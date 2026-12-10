@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { api, arrowKeys, day, type Decision } from "@/lib/api"
+import { api, arrowKeys, day, type Decision, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { useToast } from "@/components/useToast"
@@ -17,6 +17,8 @@ export default function Detail() {
   const [edit, setEdit] = useState<string | null>(null)
   const [report, setReport] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
+  const [todos, setTodos] = useState<Todo[]>([])
+  useEffect(() => { api<Todo[]>(`/teams/${t}/board?mine=false`).then(xs => setTodos(xs.filter(x => String(x.decisionId) === d))).catch(() => {}) }, [t, d])
   const [kind, setKind] = useState<"WRONG" | "PRIVACY">("WRONG")
   const [note, setNote] = useState("")
   const [err, setErr] = useState<string | null>(null)
@@ -83,6 +85,16 @@ export default function Detail() {
         <div className="tl">
           {hist.map((h, i) => <div key={i} className={`step${i === 0 ? " cur" : ""}`}>
             {at[i] && <div className="sub" style={{ margin: "0 0 4px" }}>{day(at[i]!)} {at[i]!.slice(11, 16)}{i === 1 && " · 이전"}</div>}<div className="quote" style={i ? { color: "var(--ink-2)" } : undefined}>{h}</div></div>)}
+        </div>
+      </>}
+
+      {todos.length > 0 && <>
+        <h2>걸린 할 일</h2>
+        <div className="list">
+          {todos.map(x => <div key={x.id} className="row">
+            <div className="topic"><span style={x.done ? { textDecoration: "line-through" } : undefined}>{x.task}</span>{x.recheck && <span className="tag guess">다시 확인</span>}</div>
+            <div className="sub">{x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"}{x.due && `, ${day(x.due)}까지`}</div>
+          </div>)}
         </div>
       </>}
 
