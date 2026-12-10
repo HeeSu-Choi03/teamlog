@@ -9,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 
 /** ownerLeft: 담당자가 나갔거나 내보내짐(이름·id는 가리고 화면에 "나간 팀원") */
-data class BoardItem(val id: Long, val task: String, val ownerId: Long?, val ownerName: String?, val due: LocalDate?, val done: Boolean, val recheck: Boolean, val ownerLeft: Boolean = false)
+data class BoardItem(val id: Long, val task: String, val ownerId: Long?, val ownerName: String?, val due: LocalDate?, val done: Boolean, val recheck: Boolean, val ownerLeft: Boolean = false, val decisionId: Long? = null)
 
 /**
  * 약속 보드(기획안 3-6, 화면 B17):
@@ -24,13 +24,13 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
         val me = members.requireApproved(teamId, userId)
         return db.sql(
             """select t.id, t.task, case when m.status = 'APPROVED' then t.owner_id end, case when m.status = 'APPROVED' then m.chat_name end, t.due, t.done, t.recheck,
-                      m.id is not null and m.status <> 'APPROVED'
+                      m.id is not null and m.status <> 'APPROVED', t.decision_id
                from todo t left join team_member m on m.id = t.owner_id
                where t.team_id = :team and (:mine = false or t.owner_id = :me)
                order by t.done, t.owner_id nulls last, t.due nulls last, t.id""",
         ).param("team", teamId).param("mine", mineOnly).param("me", me.id)
             .query { rs, _ ->
-                BoardItem(rs.getLong(1), rs.getString(2), rs.getObject(3) as Long?, rs.getString(4), rs.getObject(5, LocalDate::class.java), rs.getBoolean(6), rs.getBoolean(7), rs.getBoolean(8))
+                BoardItem(rs.getLong(1), rs.getString(2), rs.getObject(3) as Long?, rs.getString(4), rs.getObject(5, LocalDate::class.java), rs.getBoolean(6), rs.getBoolean(7), rs.getBoolean(8), rs.getObject(9) as Long?)
             }.list()
     }
 
