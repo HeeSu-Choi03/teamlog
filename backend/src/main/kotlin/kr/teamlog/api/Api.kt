@@ -43,7 +43,11 @@ class MeResolver(
     override fun supportsParameter(p: MethodParameter) = p.parameterType == Me::class.java
     override fun resolveArgument(p: MethodParameter, m: ModelAndViewContainer?, req: NativeWebRequest, b: WebDataBinderFactory?): Me {
         val http = req.nativeRequest as HttpServletRequest
-        http.cookies?.firstOrNull { it.name == SESSION_COOKIE }?.value?.let { auth.userOf(it) }?.let { return Me(it) }
+        http.cookies?.firstOrNull { it.name == SESSION_COOKIE }?.value?.let { auth.userOf(it) }?.let {
+            // 동의 전에는 AuthApi(내 계정·동의·탈퇴·로그아웃)만. 경로 문자열은 ..로 돌려 쓸 수 있어 컨트롤러로 본다
+            if (p.containingClass != AuthApi::class.java && !auth.agreed(it)) throw kr.teamlog.auth.NeedConsent()
+            return Me(it)
+        }
         if (!devAuth) throw Unauthenticated()
         val id = http.getHeader("X-Dev-User")?.toLongOrNull() ?: throw Unauthenticated()
         return Me(id)
@@ -70,6 +74,7 @@ class Errors {
         return pd(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 문제가 생겼어요. 다시 해 주세요")
     }
     @ExceptionHandler fun auth(e: Unauthenticated) = pd(HttpStatus.UNAUTHORIZED, e)
+    @ExceptionHandler fun consent(e: kr.teamlog.auth.NeedConsent) = pd(HttpStatus.PRECONDITION_REQUIRED, e)
     @ExceptionHandler fun denied(e: AccessDenied) = pd(HttpStatus.FORBIDDEN, e)
     @ExceptionHandler fun bad(e: IllegalArgumentException) = pd(HttpStatus.BAD_REQUEST, e)
     @ExceptionHandler fun state(e: IllegalStateException) = pd(HttpStatus.CONFLICT, e)
@@ -188,7 +193,13 @@ class AuthApi(
     private fun loggedIn(token: String) = org.springframework.http.ResponseEntity.ok()
         .header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, token, java.time.Duration.ofDays(30))).body(mapOf("ok" to true))
 
-    @GetMapping("/me") fun me(me: Me) = mapOf("id" to me.userId)
+    @GetMapping("/me") fun me(me: Me) = auth.account(me.userId).let { mapOf("id" to me.userId, "name" to it.name, "email" to it.email, "kakao" to it.kakao, "marketing" to it.marketing, "agreed" to it.agreed) }
+    @PostMapping("/consent") fun consent(me: Me, @RequestBody b: Consent) = auth.consent(me.userId, b.age14, b.terms, b.privacy, b.overseas, b.marketing)
+    @PutMapping("/marketing") fun marketing(me: Me, @RequestBody b: Marketing) = auth.setMarketing(me.userId, b.on)
+    @PostMapping("/withdraw") fun withdraw(me: Me): org.springframework.http.ResponseEntity<Void> {
+        auth.withdraw(me.userId)
+        return org.springframework.http.ResponseEntity.noContent().header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, "", java.time.Duration.ZERO)).build()
+    }
     @PostMapping("/email/start") fun start(@RequestBody b: EmailStart, req: HttpServletRequest) = auth.startEmail(b.email, req.remoteAddr ?: "")
     @PostMapping("/email/verify") fun verify(@RequestBody b: EmailVerify) = loggedIn(auth.verifyEmail(b.email, b.code))
 
@@ -246,3 +257,6 @@ class SlackApiRoutes(
     @GetMapping("/api/discord/callback") fun discordBack(@RequestParam(required = false) code: String?, @RequestParam state: String, @RequestParam(required = false) error: String?,
                                                          @CookieValue(SESSION_COOKIE, required = false) session: String?) = back("discord", code, state, error, session, slack::discordFinish)
 }
+
+data class Consent(val age14: Boolean = false, val terms: Boolean = false, val privacy: Boolean = false, val overseas: Boolean = false, val marketing: Boolean = false)
+data class Marketing(val on: Boolean = false)

@@ -15,6 +15,8 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   const path = usePathname()
   const router = useRouter()
   const [team, setTeam] = useState<Team | null>(null)
+  const [me, setMe] = useState<{ name: string } | null>(null)
+  useEffect(() => { api<{ name: string }>("/auth/me").then(setMe).catch(() => {}) }, [])
 
   useEffect(() => {
     api<Team[]>("/teams").then(ts => {
@@ -34,6 +36,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
     <TeamCtx.Provider value={team}>
       <header className="apphead">
         <Link href="/start" className="teamsw" aria-label="팀 바꾸기"><b>{team?.name ?? " "}</b><Icon n="down" /></Link>
+        <Link href="/me" className="me-link" aria-label="내 계정"><span className="av" aria-hidden>{me?.name.slice(0, 1) ?? ""}</span></Link>
       </header>
       <nav className="tabs" aria-label="메뉴">
         {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
