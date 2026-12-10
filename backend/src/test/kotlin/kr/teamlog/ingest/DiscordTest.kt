@@ -146,6 +146,14 @@ class DiscordSyncTest {
         svc.syncDiscord(team, me, ch, FakeDiscord(listOf(dmsg(100, renamed, "발표는 18일"), dmsg(101, harin, "좋아요"))))
         assertEquals(listOf("discord:1", "discord:2"), svc.unlinkedAccounts(team, me).map { it.first })
         kotlin.test.assertFailsWith<IllegalArgumentException> { svc.linkAccount(team, me, "discord:999") }
+        // 팀원(정리 담당 아님)은 대화 속 이름이 다른 ID를 자기 것으로 연결할 수 없다
+        val hr = db.sql("insert into app_user(email, display_name) values (?, '하린') returning id").param("h${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        members.requestJoin(team, hr, "하린")
+        val hrMember = members.pending(team, me).single().id
+        members.approve(team, me, hrMember, "하린")
+        kotlin.test.assertFailsWith<IllegalStateException> { svc.linkAccount(team, hr, "discord:1") }
+        svc.linkAccount(team, hr, "discord:2") // 이름이 같으면 직접
+        svc.unlinkAccount(team, me, "discord:2")
         svc.linkAccount(team, me, "discord:1")
         svc.optOut(team, me)
         val bodies = { db.sql("select author_name, body from message where team_id = ? order by msg_key").param(team).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list() }

@@ -336,19 +336,43 @@ class IngestService(
      * ponytail: 본인 확인 없이 자기 신고로 연결(목록이 팀원 모두에게 보여 잘못 연결하면 드러남). 슬랙 로그인으로 확인은 앱 설치 뒤
      */
     @Transactional
-    fun linkAccount(teamId: Long, userId: Long, account: String) {
+    fun linkAccount(teamId: Long, userId: Long, account: String, memberId: Long? = null) {
         db.lockTeam(teamId)
-        val me = members.requireApproved(teamId, userId)
+        val actor = members.requireApproved(teamId, userId)
+        // 남의 ID를 자기 것으로 연결해 빼기로 지우지 못하게: 본인 연결은 그 계정의 이름 중 하나가 내 대화 속 이름과 같을 때만.
+        // 다르면(이름을 바꾼 경우 등) 정리 담당이 팀원을 골라 연결한다
+        val me = if (memberId == null || memberId == actor.id) actor else {
+            members.requireOrganizer(teamId, userId)
+            members.requireFormerOrCurrentMember(teamId, memberId)
+        }
         val (provider, ext) = account.split(":", limit = 2).takeIf { it.size == 2 && it[0] in setOf("slack", "discord") && it[1].isNotBlank() }
             ?: throw IllegalArgumentException("연결할 계정을 골라 주세요")
         val seen = db.sql("select exists(select 1 from message where team_id = ? and ? = any(author_aliases))").params(teamId, account).query(Boolean::class.java).single()
         require(seen) { "이 팀 대화에 없는 계정이에요" }
+        if (memberId == null || memberId == actor.id) {
+            val names = db.sql("select distinct a from message m, unnest(m.author_aliases) a where m.team_id = ? and ? = any(m.author_aliases)")
+                .params(teamId, account).query(String::class.java).list().filterNotNull() +
+                db.sql("select distinct author_name from message where team_id = ? and ? = any(author_aliases)").params(teamId, account).query(String::class.java).list().filterNotNull()
+            val mine = me.chatName?.let { normName(it) }
+            check(actor.role == "ORGANIZER" || (mine != null && names.any { normName(it) == mine })) { "대화 속 이름이 달라 직접 연결할 수 없어요. 정리 담당에게 연결을 부탁해 주세요" }
+        }
         val owner = db.sql("select member_id from member_account where team_id = ? and provider = ? and ext_id = ?").params(teamId, provider, ext).query(Long::class.java).list().firstOrNull()
         check(owner == null || owner == me.id) { "다른 팀원이 이미 연결한 계정이에요" }
         db.sql("insert into member_account(team_id, member_id, provider, ext_id) values (?, ?, ?, ?) on conflict do nothing").params(teamId, me.id, provider, ext).update()
         // 이미 빼기를 했으면 새로 연결한 ID의 글도 뺀다
         val optedOut = me.chatName != null && db.sql("select exists(select 1 from opt_out where team_id = ? and chat_name = ?)").params(teamId, me.chatName).query(Boolean::class.java).single()
         if (optedOut) excludeAccount(teamId, account)
+    }
+
+    /** 정리 담당이 잘못된 연결을 푼다. 빼기 목록의 그 ID도 지운다(이미 지운 본문은 되돌릴 수 없음) */
+    @Transactional
+    fun unlinkAccount(teamId: Long, organizer: Long, account: String) {
+        db.lockTeam(teamId)
+        members.requireOrganizer(teamId, organizer)
+        val (provider, ext) = account.split(":", limit = 2).takeIf { it.size == 2 } ?: throw IllegalArgumentException("연결을 골라 주세요")
+        val n = db.sql("delete from member_account where team_id = ? and provider = ? and ext_id = ?").params(teamId, provider, ext).update()
+        require(n == 1) { "연결되지 않은 계정이에요" }
+        db.sql("delete from opt_out where team_id = ? and chat_name = ?").params(teamId, account).update()
     }
 
     /** 본인 대화 속 이름의 메시지를 지금부터 계속 빼고, 이미 저장된 본문도 지운다(슬랙·디스코드의 다른 이름으로 저장된 것까지) */

@@ -24,6 +24,6 @@
 | 삭제 예약 중 | 올리기·정리를 막음(취소하면 다시 됨) | 허용 | `IngestService.requireWritable`, `LedgerService.summarize` |
 | 원문 삭제 뒤 작성자 이름 | 이름·메시지 키는 남김(다시 올려도 중복 안 되게) | 이름도 지우기 | `RetentionService.purge` |
 | 원문 삭제 뒤 장부 문장 | AI가 옮긴 결정 값·근거 인용문은 남김 | 인용문도 지우기 | `RetentionService.purge` |
-| 슬랙·디스코드 ID 연결 확인 | 본인 신고로 연결(목록이 팀원에게 보여 잘못 연결하면 드러남) | 슬랙 로그인으로 본인 확인 | `IngestService.linkAccount` |
+| 슬랙·디스코드 ID 연결 확인 | 그 계정 이름이 내 대화 속 이름과 같으면 본인이, 다르면 정리 담당이 연결·해제. 원래 저장된 글(기능 전)에는 ID가 없어 소급 안 됨 | 슬랙 로그인으로 본인 확인 | `IngestService.linkAccount` |
 | 문제 신고 | 한 사람의 열린 신고 30건까지, 보관 기간 뒤 메모 비움 | | `ReportService` |
 | 열람·삭제 요청 | 같은 메일 하루 3건, 처리 기한 10일, 처리는 DB 쿼리(docs/data-requests.md) | | `DataRequestService` |
