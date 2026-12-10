@@ -1,0 +1,145 @@
+"use client"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useRouter } from "next/navigation"
+import { api, arrowKeys, day, type Decision, type Quote, type Todo } from "@/lib/api"
+import { useTeam } from "@/components/team"
+import { Icon } from "@/components/Icon"
+import { useToast } from "@/components/useToast"
+
+/** B8 결정 상세 + B9 결정 고치기 + 문제 신고 */
+export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string; d: string; embedded?: boolean; onChange?: () => void }) {
+  const W = embedded ? "section" : "main" // 넓은 화면 장부 오른쪽 칸에서는 뒤로 가기 없이
+  const router = useRouter()
+  const team = useTeam()
+  const { toast, view } = useToast()
+  const [dec, setDec] = useState<Decision | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [edit, setEdit] = useState<string | null>(null)
+  const [report, setReport] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  const [todos, setTodos] = useState<Todo[]>([])
+  const [quotes, setQuotes] = useState<Quote[]>([])
+  useEffect(() => { api<Quote[]>(`/teams/${t}/decisions/${d}/evidence`).then(setQuotes).catch(() => {}) }, [t, d])
+  useEffect(() => { api<Todo[]>(`/teams/${t}/board?mine=false`).then(xs => setTodos(xs.filter(x => String(x.decisionId) === d))).catch(() => {}) }, [t, d])
+  const [kind, setKind] = useState<"WRONG" | "PRIVACY">("WRONG")
+  const [note, setNote] = useState("")
+  const [err, setErr] = useState<string | null>(null)
+
+  const load = useCallback(() => api<Decision[]>(`/teams/${t}/decisions`).then(all => {
+    const x = all.find(y => String(y.id) === d); if (x) setDec(x); else setMissing(true)
+  }).catch(e => setErr(e.message)), [t, d])
+  const [sheetErr, setSheetErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!report) return
+    const back = opener.current
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setReport(false)
+      if (e.key !== "Tab") return
+      const els = [...document.querySelectorAll<HTMLElement>('.sheet button:not([disabled]),.sheet textarea,.sheet [tabindex="0"]')]
+      if (!els.length) return
+      const first = els[0], last = els[els.length - 1]
+      if (!document.querySelector(".sheet")!.contains(document.activeElement)) { e.preventDefault(); first.focus() }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
+    window.addEventListener("keydown", esc)
+    return () => { window.removeEventListener("keydown", esc); back?.focus() }
+  }, [report])
+  useEffect(() => { load() }, [load])
+  const canConfirm = team != null // 승인된 팀원 누구나 확인할 수 있다(백엔드와 같게)
+
+  async function confirm(value: string) {
+    setErr(null)
+    try { await api(`/teams/${t}/decisions/${d}/confirm`, { body: { value } }); setEdit(null); toast("확인한 결정으로 바꿨어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message) }
+  }
+  async function unconfirm() {
+    try { await api(`/teams/${t}/decisions/${d}/unconfirm`, { method: "POST" }); load(); onChange?.() } catch (x) { setErr((x as Error).message) }
+  }
+  async function sendReport(e: React.FormEvent) {
+    e.preventDefault(); if (busy) return
+    setBusy(true); setSheetErr(null)
+    try { await api(`/teams/${t}/decisions/${d}/reports`, { body: { kind, note } }); setReport(false); setNote(""); toast("신고했어요. 정리 담당이 확인해요") }
+    catch (x) { setSheetErr((x as Error).message) } finally { setBusy(false) }
+  }
+
+  if (missing) return <W className={embedded ? undefined : "body"}>{!embedded && <button className="back" onClick={() => router.back()}><Icon n="back" />결정 장부</button>}<div className="empty"><p>없는 결정이에요</p></div></W>
+  if (!dec) return <W className={embedded ? undefined : "body"}>{err ? <p className="err" role="alert">{err}</p> : <><div className="skel" /><div className="skel" /></>}</W>
+  const hist = [...dec.history].reverse()
+  const at = [...(dec.historyAt ?? [])].reverse()
+
+  return (
+    <W className={embedded ? undefined : "body"}>
+      {!embedded && <button className="back" onClick={() => router.push(`/teams/${t}`)}><Icon n="back" />결정 장부</button>}
+      <div className="topic mt"><span>{dec.topic}</span>{dec.status === "CONFIRMED" && <span className="tag ok"><Icon n="check" />확인됨</span>}</div>
+      <h1 style={{ marginTop: 4, overflowWrap: "anywhere" }}>{dec.value}</h1>
+
+      {dec.proposed && (
+        <div className="warn mt">
+          <div className="topic">AI가 다르게 읽은 값</div>
+          <p style={{ marginTop: 4 }}><b>{dec.proposed}</b></p>
+          {canConfirm && <div className="acts"><button className="btn sm" onClick={() => confirm(dec.proposed!)}>이 값으로 바꾸기</button><button className="btn ghost sm" onClick={() => confirm(dec.value)}>지금 값 그대로</button></div>}
+        </div>
+      )}
+
+      {hist.length > 1 && <>
+        <h2>바뀐 과정</h2>
+        <div className="tl">
+          {hist.map((h, i) => <div key={i} className={`step${i === 0 ? " cur" : ""}`}>
+            {at[i] && <div className="sub" style={{ margin: "0 0 4px" }}>{day(at[i]!)} {at[i]!.slice(11, 16)}</div>}<div className="quote" style={i ? { color: "var(--ink-2)" } : undefined}>{h}</div></div>)}
+        </div>
+      </>}
+
+      {quotes.length > 0 && <>
+        <h2>근거 대화</h2>
+        {quotes.map((q, i) => <div key={i} className="mt">
+          <div className="sub" style={{ margin: "0 0 4px" }}>{day(q.at)} {q.at.slice(11, 16)}, {q.author}</div>
+          <div className="quote" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{q.body}</div>
+        </div>)}
+      </>}
+
+      {todos.length > 0 && <>
+        <h2>걸린 할 일</h2>
+        <div className="list">
+          {todos.map(x => <div key={x.id} className="row">
+            <div className="topic"><span style={x.done ? { textDecoration: "line-through" } : undefined}>{x.task}</span>{x.recheck && <span className="tag guess">다시 확인</span>}</div>
+            <div className="sub">{x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"}{x.due && `, ${day(x.due)}까지`}</div>
+          </div>)}
+        </div>
+      </>}
+
+      {edit !== null && (
+        <form className="mt2" onSubmit={e => { e.preventDefault(); confirm(edit) }}>
+          <div className="field"><label htmlFor="v">맞는 값</label><input id="v" className="input" autoFocus maxLength={200} value={edit} onChange={e => setEdit(e.target.value)} /></div>
+          <div className="acts"><button className="btn primary" disabled={!edit.trim()}>저장</button><button type="button" className="btn" onClick={() => setEdit(null)}>취소</button></div>
+        </form>
+      )}
+      {err && <p className="err" role="alert">{err}</p>}
+
+      <button className="btn sm mt2" ref={opener} onClick={() => { setSheetErr(null); setReport(true) }}>잘못 뽑혔거나 개인정보가 보이면 신고</button>
+
+      {canConfirm && edit === null && (
+        <div className="foot">
+          <button className="btn" onClick={() => setEdit(dec.value)}><Icon n="edit" />고치기</button>
+          {dec.status === "CONFIRMED" ? <button className="btn" onClick={unconfirm}>확인 풀기</button> : <button className="btn primary" onClick={() => confirm(dec.value)}>맞아요</button>}
+        </div>
+      )}
+
+      {report && (
+        <div className="sheet-bg" onClick={() => setReport(false)}>
+          <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="rp" onClick={e => e.stopPropagation()} onSubmit={sendReport}>
+            <h1 id="rp" style={{ fontSize: 19 }}>무엇이 문제인가요?</h1>
+            <div className="mt" role="radiogroup" onKeyDown={arrowKeys}>
+              {([["WRONG", "잘못 정리됐어요"], ["PRIVACY", "개인정보가 보여요"]] as const).map(([k, l]) =>
+                <button type="button" key={k} role="radio" aria-checked={kind === k} tabIndex={kind === k ? 0 : -1} autoFocus={kind === k} className={`opt${kind === k ? " on" : ""}`} onClick={() => setKind(k)}><span className="radio" />{l}</button>)}
+            </div>
+            <div className="field"><label htmlFor="nt">메모 (선택)</label><textarea id="nt" className="input" style={{ minHeight: 96 }} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></div>
+            {sheetErr && <p className="err" role="alert">{sheetErr}</p>}
+            <div className="acts"><button className="btn primary" style={{ flex: 1 }} disabled={busy}>신고하기</button><button type="button" className="btn" onClick={() => setReport(false)}>취소</button></div>
+          </form>
+        </div>
+      )}
+      {view}
+    </W>
+  )
+}

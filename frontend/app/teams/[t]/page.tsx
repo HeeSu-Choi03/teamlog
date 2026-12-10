@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { api, arrowKeys, type Decision, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
+import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
 
 const LABEL = { NEEDS_CHECK: "확인 필요", AI_CONFIDENT: "AI 정리", CONFIRMED: "확인됨" } as const
@@ -19,6 +20,13 @@ export default function Ledger() {
   const [answer, setAnswer] = useState<{ text: string; decisionIds: number[] } | null>(null)
   const [asking, setAsking] = useState(false)
   const [pending, setPending] = useState(0)
+  // W3: 넓은 화면(1280px~)은 목록 오른쪽에 상세
+  const [wide, setWide] = useState(false)
+  const [sel, setSel] = useState<number | null>(null)
+  useEffect(() => {
+    const m = window.matchMedia("(min-width:1280px)")
+    const on = () => setWide(m.matches); on(); m.addEventListener("change", on); return () => m.removeEventListener("change", on)
+  }, [])
 
   const load = useCallback(() => api<Decision[]>(`/teams/${t}/decisions`).then(setDs).catch(e => setErr(e.message)), [t])
   useEffect(() => { load() }, [load])
@@ -27,6 +35,7 @@ export default function Ledger() {
   const shown = useMemo(() => (ds ?? []).filter(d =>
     (f === "all" || (f === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (f === "changed" && d.history.length > 1)) &&
     (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, f, q])
+  const cur = wide ? (shown.find(x => x.id === sel) ?? shown[0]) : undefined
   const clashes = (ds ?? []).filter(d => d.status === "CONFIRMED" && d.proposed) // B6: 확인된 결정과 다른 말이 새로 나옴
   const clash = clashes[0]
   const count = (k: typeof f) => (ds ?? []).filter(d => k === "all" || (k === "check" ? d.status === "NEEDS_CHECK" || d.proposed : d.history.length > 1)).length
@@ -73,10 +82,11 @@ export default function Ledger() {
         </div>
       )}
       {ds && ds.length > 0 && shown.length === 0 && <div className="empty"><p>맞는 결정이 없어요</p></div>}
-      {shown.length > 0 && (
-        <div className="list mt">
+      {shown.length > 0 && <div className={cur ? "split mt" : undefined}>
+        <div className={cur ? "list" : "list mt"}>
           {shown.map(d => (
-            <Link key={d.id} href={`/teams/${t}/d/${d.id}`} className="row">
+            <Link key={d.id} href={`/teams/${t}/d/${d.id}`} className={`row${cur?.id === d.id ? " sel" : ""}`} aria-current={cur?.id === d.id ? "true" : undefined}
+              onClick={e => { if (wide) { e.preventDefault(); setSel(d.id) } }}>
               <div className="topic"><span>{d.topic}</span>
                 <span className={`tag${d.status === "CONFIRMED" ? " ok" : d.status === "AI_CONFIDENT" ? " guess" : ""}`}>{d.status === "CONFIRMED" && <Icon n="check" />}{d.proposed ? "바뀐 값 확인" : LABEL[d.status]}</span></div>
               <div className="now">{d.value}</div>
@@ -84,7 +94,8 @@ export default function Ledger() {
             </Link>
           ))}
         </div>
-      )}
+        {cur && <aside className="pane" aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={load} /></aside>}
+      </div>}
     </main>
   )
 }
