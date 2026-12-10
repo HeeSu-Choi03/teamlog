@@ -106,7 +106,7 @@ data class NewReport(val kind: String, val note: String = "")
 
 @RestController
 @RequestMapping("/api/teams")
-class TeamApi(private val members: MembershipService, private val retention: RetentionService) {
+class TeamApi(private val members: MembershipService, private val retention: RetentionService, private val plans: kr.teamlog.team.PlanService) {
     @PostMapping fun create(me: Me, @RequestBody b: NewTeam) = mapOf("id" to members.createTeam(b.name, me.userId, b.creatorName, b.endsOn))
     @PostMapping("/{t}/join") fun join(me: Me, @PathVariable t: Long, @RequestBody b: Join) = members.requestJoin(t, me.userId, b.writtenName)
     @GetMapping fun mine(me: Me) = members.myTeams(me.userId)
@@ -117,6 +117,7 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
     @PostMapping("/{t}/members/{m}/remove") fun remove(me: Me, @PathVariable t: Long, @PathVariable m: Long) = members.remove(t, me.userId, m)
     @PutMapping("/{t}/members/{m}/role") fun role(me: Me, @PathVariable t: Long, @PathVariable m: Long, @RequestBody b: Role) = members.setRole(t, me.userId, m, b.organizer)
     @PostMapping("/{t}/leave") fun leave(me: Me, @PathVariable t: Long) = members.leave(t, me.userId)
+    @GetMapping("/{t}/plan") fun plan(me: Me, @PathVariable t: Long) = plans.plan(t, me.userId)
     @GetMapping("/{t}/deletion") fun deletion(me: Me, @PathVariable t: Long) = mapOf("at" to members.deletionScheduledAt(t, me.userId))
     @PostMapping("/{t}/deletion") fun schedule(me: Me, @PathVariable t: Long) = mapOf("at" to members.scheduleDeletion(t, me.userId))
     @DeleteMapping("/{t}/deletion") fun cancel(me: Me, @PathVariable t: Long) = members.cancelDeletion(t, me.userId)
