@@ -27,6 +27,41 @@ fun normName(s: String): String {
 /** 회의 받아쓰기에서 이름을 읽었지만 팀원·외부 참석자 누구와도 맞지 않는 사람 */
 const val UNKNOWN_SPEAKER = "알 수 없는 참석자"
 
+private val COPIED_MSG = Regex("""^\[.+?] \[(오전|오후) (\d{1,2}):(\d{2})] .*""", RegexOption.DOT_MATCHES_ALL)
+private val COPIED_DATE = Regex("""^(\d{4})년 (\d{1,2})월 (\d{1,2})일 .요일$""")
+// 복사본 본문 속에 다른 내보내기 모양 줄(인용 등)이 있으면 파서가 새 메시지로 읽는다: 앞에 공백을 붙여 본문으로 남긴다
+private val EXPORT_LIKE = Regex("""^(\d{4}년 \d{1,2}월 \d{1,2}일 (오전|오후) |\d{4}\. \d{1,2}\. \d{1,2}\. (오전|오후) |-+ \d{4}년 ).*""", RegexOption.DOT_MATCHES_ALL)
+
+/**
+ * 붙여넣은 글을 카톡 내보내기 모양으로 바꾼다(파서는 TS와 같아야 하므로 건드리지 않고 입력을 맞춘다).
+ * "[이름] [오후 3:12] 내용" 줄이 하나라도 있으면 복사본으로 본다: 고른 날짜의 PC 날짜 줄을 앞에 붙이고,
+ * 중간의 "2026년 12월 9일 수요일" 줄은 PC 날짜 줄로 바꾸고, 시각이 거꾸로 가면(자정 넘김) 다음 날 줄을 넣는다.
+ * 그런 줄이 없으면 내보내기 텍스트로 보고 그대로 둔다.
+ */
+fun pasteAsExport(text: String, date: java.time.LocalDate): String {
+    val lines = text.removePrefix("\uFEFF").split(Regex("\r\n|\n|\r"))
+    if (lines.none { COPIED_MSG.matches(it) }) return text
+    fun head(d: java.time.LocalDate) = "--------------- ${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일 ${"월화수목금토일"[d.dayOfWeek.value - 1]}요일 ---------------"
+    var day = date
+    var last = -1
+    val out = mutableListOf(head(day))
+    for (line in lines) {
+        COPIED_DATE.matchEntire(line)?.let { m ->
+            day = java.time.LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+            last = -1
+            out += head(day)
+        }?.let { continue }
+        COPIED_MSG.matchEntire(line)?.let { m ->
+            val h = m.groupValues[2].toInt() % 12 + if (m.groupValues[1] == "오후") 12 else 0
+            val min = h * 60 + m.groupValues[3].toInt()
+            if (min < last) { day = day.plusDays(1); out += head(day) }
+            last = min
+        }
+        out += if (EXPORT_LIKE.matches(line)) " $line" else line
+    }
+    return out.joinToString("\n")
+}
+
 data class IngestResult(val sourceId: Long, val added: Int, val duplicate: Int, val excluded: Int, val skippedLines: Int, val coveredUntil: LocalDateTime?)
 
 /**
@@ -49,6 +84,22 @@ class IngestService(
         val parsed = KakaoParser.parse(text)
         require(parsed.messages.isNotEmpty()) { "카톡 대화 형식을 읽지 못했어요" }
         return insert(teamId, me.id, "KAKAO_FILE", parsed.messages).let { it.copy(skippedLines = it.skippedLines + parsed.skipped) }
+    }
+
+    /**
+     * 대화 텍스트 붙여넣기(기획안 76줄: 파일 형식이 안 맞을 때도 열려 있는 길).
+     * 내보내기 텍스트면 그대로, 카톡에서 여러 메시지를 복사한 "[이름] [오후 3:12] 내용"(날짜 없음)이면 고른 날짜의 PC 내보내기로 읽는다.
+     * 키가 파일 올리기와 같아 나중에 같은 대화를 내보내기로 올려도 중복으로 들어가지 않는다.
+     * ponytail: 작성자 없는 글 한 개(공유하기로 받은 본문)는 받지 않는다. 카톡 공유 시트 지원을 확인한 뒤(기획안 v1.5)
+     */
+    @Transactional
+    fun uploadPaste(teamId: Long, userId: Long, text: String, date: java.time.LocalDate): IngestResult {
+        val me = members.requireApproved(teamId, userId)
+        require(text.length <= 300_000) { "붙여넣은 글이 너무 길어요. 파일로 올려 주세요" }
+        require(!date.isAfter(kr.teamlog.team.RetentionService.today())) { "대화 날짜가 오늘 뒤예요" }
+        val parsed = KakaoParser.parse(pasteAsExport(text, date))
+        require(parsed.messages.isNotEmpty()) { "카톡 대화 형식을 읽지 못했어요. 카톡에서 메시지를 길게 눌러 복사해 주세요" }
+        return insert(teamId, me.id, "PASTE", parsed.messages).let { it.copy(skippedLines = it.skippedLines + parsed.skipped) }
     }
 
     /**
