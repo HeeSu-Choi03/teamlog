@@ -1,0 +1,90 @@
+"use client"
+import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { api, day } from "@/lib/api"
+import { Icon } from "@/components/Icon"
+
+type Notice = {
+  id: number; teamId: number; team: string; kind: string; who: string | null; memberId: number | null; pending: boolean
+  decisionId: number | null; topic: string | null; value: string | null
+  decisions: number | null; todos: number | null; at: string; unread: boolean
+}
+
+// 받침 있으면 a, 없으면 b. 끝의 괄호·따옴표는 건너뛰고, 숫자는 읽는 소리로(1·3·6·7·8·0은 받침). 영문 등은 b
+const jo = (w: string, a: string, b: string) => {
+  const ch = w.replace(/[\s)\]}"'”’.!?]+$/, "").slice(-1)
+  if (/\d/.test(ch)) return "013678".includes(ch) ? a : b
+  const c = ch.charCodeAt(0) - 0xac00
+  return c >= 0 && c < 11172 && c % 28 ? a : b
+}
+
+function line(n: Notice): React.ReactNode {
+  const who = n.who ? <><b>{n.who}</b>님이</> : "팀원이"
+  switch (n.kind) {
+    case "JOIN_REQUEST": return n.pending ? <>{who} 팀에 들어오려 해요</> : <>{who} 팀에 들어오려 했어요</>
+    case "JOINED": return <>{who} 팀에 들어왔어요</>
+    case "SUMMARIZED": {
+      const got = [n.decisions ? `결정 ${n.decisions}개` : "", n.todos ? `할 일 ${n.todos}개` : ""].filter(Boolean).join(", ")
+      return got ? <>정리가 끝났어요. {got}가 새로 나왔어요</> : <>정리가 끝났어요</>
+    }
+    case "PROPOSED": return <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} <b>바뀌었을 수 있어요</b>(확인 필요)</>
+    case "CONFIRMED": { const q = `${n.topic}: ${n.value}`; return <>{who} &ldquo;{q}&rdquo;{jo(n.value ?? "", "을", "를")} 맞다고 확인했어요</> }
+    default: return null
+  }
+}
+
+function href(n: Notice) {
+  const b = `/teams/${n.teamId}`
+  if (n.decisionId) return `${b}/d/${n.decisionId}`
+  if (n.kind === "JOIN_REQUEST" || n.kind === "JOINED") return `${b}/team?s=members`
+  return b
+}
+
+const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
+
+/** B13 알림: 오늘 / 이번 주 / 그 전. 읽지 않은 것만 점, 열면 모두 읽음 */
+export default function Notices() {
+  const router = useRouter()
+  const [list, setList] = useState<Notice[] | null>(null)
+  const [err, setErr] = useState(false)
+  useEffect(() => {
+    // 보여 준 것 중 가장 새 알림까지만 읽음(그사이 생긴 것은 다음에 새 알림으로)
+    api<Notice[]>("/notices").then(x => { setList(x); if (x.some(n => n.unread)) api("/notices/seen", { body: { upTo: Math.max(...x.map(n => n.id)) } }).catch(() => {}) }).catch(() => setErr(true))
+  }, [])
+
+  const today = kstToday()
+  const weekAgo = new Date(Date.parse(today) - 6 * 864e5).toISOString().slice(0, 10)
+  const groups: [string, Notice[]][] = list ? [
+    ["오늘", list.filter(n => n.at.slice(0, 10) >= today)],
+    ["이번 주", list.filter(n => n.at.slice(0, 10) < today && n.at.slice(0, 10) >= weekAgo)],
+    ["그 전", list.filter(n => n.at.slice(0, 10) < weekAgo)],
+  ] : []
+
+  return (
+    <main className="body plain">
+      <button className="back" onClick={() => history.length > 1 ? router.back() : router.push("/")}><Icon n="back" />닫기</button>
+      <h1>알림</h1>
+      {err ? <p className="err" role="alert">알림을 못 불러왔어요</p>
+        : list === null ? <><div className="skel" /><div className="skel" /></>
+        : list.length === 0 ? <p className="sub">아직 알림이 없어요</p>
+        : groups.filter(([, xs]) => xs.length).map(([label, xs]) => (
+          <section key={label}>
+            <h2 className="gh">{label}</h2>
+            <ul className="list plain">
+              {xs.map(n => (
+                <li key={n.id}>
+                  <Link href={href(n)} className={`row note${n.unread ? " new" : ""}`}>
+                    {n.unread && <><span className="dot" aria-hidden /><span className="sr-only">새 알림, </span></>}
+                    <span className="txt">{line(n)}</span>
+                    <span className="meta">{n.team}, {label === "오늘" ? n.at.slice(11, 16) : day(n.at)}</span>
+                    {n.kind === "JOIN_REQUEST" && n.pending && <span className="btn sm" style={{ alignSelf: "flex-start", marginTop: 8 }}>승인 요청 보기</span>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+    </main>
+  )
+}

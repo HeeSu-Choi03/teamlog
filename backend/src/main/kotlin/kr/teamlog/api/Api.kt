@@ -261,3 +261,13 @@ class SlackApiRoutes(
 
 data class Consent(val age14: Boolean = false, val terms: Boolean = false, val privacy: Boolean = false, val overseas: Boolean = false, val marketing: Boolean = false)
 data class Marketing(val on: Boolean = false)
+
+data class Seen(val upTo: Long = 0)
+
+@RestController
+@RequestMapping("/api/notices")
+class NoticeApi(private val notices: kr.teamlog.notice.NoticeService) {
+    @GetMapping fun list(me: Me) = notices.list(me.userId)
+    @GetMapping("/unread") fun unread(me: Me) = mapOf("count" to notices.unread(me.userId))
+    @PostMapping("/seen") @ResponseStatus(HttpStatus.NO_CONTENT) fun seen(me: Me, @RequestBody b: Seen) = notices.seen(me.userId, b.upTo)
+}

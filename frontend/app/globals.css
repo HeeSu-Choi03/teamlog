@@ -147,3 +147,17 @@ textarea.input:focus{padding:11px 13px}
 .tag.prev{text-decoration:none;display:inline-block;margin-right:6px;font-size:12px;padding:0 6px;background:var(--surface)}
 .foot.col{border-top:1px solid var(--line)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* B13 알림 */
+.gh{font-size:14px;font-weight:500;color:var(--ink-3);margin:var(--s5) 0 var(--s2)}
+.row.note{display:flex;flex-direction:column;position:relative;padding-left:32px}
+.row.note.new{background:var(--accent-weak)}
+.row.note{border-top:0}
+li+li>.row.note{border-top:1px solid var(--line)}
+.list:has(.note){overflow:hidden}
+.row.note .txt{font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+.row.note .meta{font-size:14px;color:var(--ink-3);margin-top:2px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent);display:inline-block}
+.row.note .dot{position:absolute;left:14px;top:23px}
+.bell{position:relative}
+.bell .dot{position:absolute;top:11px;right:11px;box-shadow:0 0 0 2px var(--bg)}
+.row.note.new .meta{color:var(--ink-2)}
