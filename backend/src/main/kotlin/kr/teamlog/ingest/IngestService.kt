@@ -388,14 +388,22 @@ class IngestService(
      * 빼기를 요청한 사람의 말이면 거절한다(결정 근거로 쓸 수 없으니)
      */
     @Transactional
-    fun note(teamId: Long, userId: Long, author: String, text: String): String {
+    fun note(teamId: Long, userId: Long, author: String, text: String, at: LocalDateTime? = null): String {
         val me = members.requireApproved(teamId, userId)
         val a = author.trim().ifEmpty { me.chatName ?: me.writtenName }
+        // 말한 사람은 지금 승인된 팀원 이름 중에서만(다른 사람 말처럼 꾸미지 못하게)
+        val names = db.sql("select coalesce(chat_name, written_name) from team_member where team_id = ? and status = 'APPROVED'").param(teamId).query(String::class.java).list().filterNotNull()
+        require(names.any { normName(it) == normName(a) }) { "말한 사람은 팀원 이름 중에서 골라 주세요" }
+        val today = db.sql("select count(*) from source where team_id = ? and uploaded_by = ? and kind = 'NOTE' and created_at > now() - interval '1 day'")
+            .params(teamId, me.id).query(Long::class.java).single()
+        check(today < 20) { "메시지 기록은 하루 20개까지예요. 많으면 대화를 올려 주세요" }
         val body = text.trim()
         require(body.length in 1..2000) { "메시지는 1~2000자로 붙여 넣어 주세요" }
         require(a.length <= 50) { "이름이 너무 길어요" }
         val key = "note-" + java.util.UUID.randomUUID()
-        val at = LocalDateTime.now(kr.teamlog.team.RetentionService.ZONE).withSecond(0).withNano(0)
+        val now = LocalDateTime.now(kr.teamlog.team.RetentionService.ZONE).withSecond(0).withNano(0)
+        val at = (at ?: now).withSecond(0).withNano(0)
+        require(!at.isAfter(now)) { "메시지 시각이 지금보다 뒤예요" }
         val r = insert(teamId, me.id, "NOTE", listOf(KakaoMessage(a, at.toString().take(16), 0, body, key)))
         check(r.excluded == 0) { "메시지 빼기를 요청한 사람의 말은 기록할 수 없어요" }
         return key
