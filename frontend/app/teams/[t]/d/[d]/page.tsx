@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { api, arrowKeys, day, type Decision } from "@/lib/api"
 import { useTeam } from "@/components/team"
@@ -16,6 +16,7 @@ export default function Detail() {
   const [missing, setMissing] = useState(false)
   const [edit, setEdit] = useState<string | null>(null)
   const [report, setReport] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
   const [kind, setKind] = useState<"WRONG" | "PRIVACY">("WRONG")
   const [note, setNote] = useState("")
   const [err, setErr] = useState<string | null>(null)
@@ -27,8 +28,19 @@ export default function Detail() {
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!report) return
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setReport(false) }
-    window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc)
+    const back = opener.current
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setReport(false)
+      if (e.key !== "Tab") return
+      const els = [...document.querySelectorAll<HTMLElement>('.sheet button:not([disabled]),.sheet textarea,.sheet [tabindex="0"]')]
+      if (!els.length) return
+      const first = els[0], last = els[els.length - 1]
+      if (!document.querySelector(".sheet")!.contains(document.activeElement)) { e.preventDefault(); first.focus() }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
+    window.addEventListener("keydown", esc)
+    return () => { window.removeEventListener("keydown", esc); back?.focus() }
   }, [report])
   useEffect(() => { load() }, [load])
   const canConfirm = team != null // 승인된 팀원 누구나 확인할 수 있다(백엔드와 같게)
@@ -82,7 +94,7 @@ export default function Detail() {
       )}
       {err && <p className="err" role="alert">{err}</p>}
 
-      <button className="btn sm mt2" onClick={() => setReport(true)}>잘못 뽑혔거나 개인정보가 보이면 신고</button>
+      <button className="btn sm mt2" ref={opener} onClick={() => { setSheetErr(null); setReport(true) }}>잘못 뽑혔거나 개인정보가 보이면 신고</button>
 
       {canConfirm && edit === null && (
         <div className="foot">

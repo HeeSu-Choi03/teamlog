@@ -23,10 +23,11 @@ export default function Todos() {
   const me = team?.memberId
   const open = (items ?? []).filter(x => !x.done), done = (items ?? []).filter(x => x.done)
   // B17: 사람별로 묶고, 담당자 없는 일은 맨 아래
+  const who = (x: Todo) => x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"
   const groups = (xs: Todo[]) => {
     const m = new Map<string, Todo[]>()
-    for (const x of xs) { const k = x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"; m.set(k, [...(m.get(k) ?? []), x]) }
-    return [...m.entries()].sort(([a], [b]) => Number(a === "담당자 없음") - Number(b === "담당자 없음"))
+    for (const x of xs) { const k = x.ownerLeft ? "left" : String(x.ownerId ?? "none"); m.set(k, [...(m.get(k) ?? []), x]) }
+    return [...m.entries()].sort(([a], [b]) => Number(a === "none") - Number(b === "none")).map(([k, v]) => [k, who(v[0]), v] as const)
   }
 
   const row = (x: Todo) => {
@@ -63,10 +64,10 @@ export default function Todos() {
       {err && <p className="err" role="alert">{err}</p>}
       {items === null && !err && <><div className="skel" /><div className="skel" /></>}
       {items && items.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p></div>}
-      {open.length > 0 && (mine ? <div className="list mt">{open.map(row)}</div> : groups(open).map(([who, xs]) => (
-        <section key={who}><h2>{who} {xs.length}</h2><div className="list">{xs.map(row)}</div></section>
+      {open.length > 0 && (mine ? <div className="list mt">{open.map(row)}</div> : groups(open).map(([k, name, xs]) => (
+        <section key={k}><h2>{name} {xs.length}</h2><div className="list">{xs.map(row)}</div></section>
       )))}
-      {done.length > 0 && <><h2>끝낸 일 {done.length}</h2><div className="list">{done.map(row)}</div></>}
+      {done.length > 0 && <><h2>끝낸 일 {done.length}</h2><div className="list">{done.map(x => <div key={x.id}><div className="sub" style={{ margin: "8px 16px 0" }}>{who(x)}</div>{row(x)}</div>)}</div></>}
     </main>
   )
 }

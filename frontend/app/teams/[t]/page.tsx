@@ -27,7 +27,8 @@ export default function Ledger() {
   const shown = useMemo(() => (ds ?? []).filter(d =>
     (f === "all" || (f === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (f === "changed" && d.history.length > 1)) &&
     (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, f, q])
-  const clash = (ds ?? []).find(d => d.status === "CONFIRMED" && d.proposed) // B6: 확인된 결정과 다른 말이 새로 나옴
+  const clashes = (ds ?? []).filter(d => d.status === "CONFIRMED" && d.proposed) // B6: 확인된 결정과 다른 말이 새로 나옴
+  const clash = clashes[0]
   const count = (k: typeof f) => (ds ?? []).filter(d => k === "all" || (k === "check" ? d.status === "NEEDS_CHECK" || d.proposed : d.history.length > 1)).length
 
   async function ask(e: React.FormEvent) {
@@ -57,7 +58,8 @@ export default function Ledger() {
           <div className="topic">결정과 어긋난 말</div>
           <p style={{ marginTop: 4, overflowWrap: "anywhere" }}>{clash.topic}: 대화에서 &ldquo;{clash.proposed}&rdquo;</p>
           <p style={{ overflowWrap: "anywhere" }}>확인된 결정 <b>{clash.value}</b></p>
-          <div className="acts"><Link className="btn sm" href={`/teams/${t}/d/${clash.id}`}>결정 보기</Link></div>
+          <div className="acts"><Link className="btn sm" href={`/teams/${t}/d/${clash.id}`}>결정 보기</Link>
+            {clashes.length > 1 && <button className="btn ghost sm" onClick={() => setF("check")}>외 {clashes.length - 1}건 보기</button>}</div>
         </div>
       )}
 
