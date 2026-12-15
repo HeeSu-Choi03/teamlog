@@ -91,6 +91,12 @@ class IngestService(
      * 단톡 대화는 정리 담당이 단톡에 알린(A6) 지 6시간 뒤부터 받는다(이의 제기 시간). 회의 기록은 참석자에게 직접 알리므로 기다리지 않는다
      */
     fun consented(teamId: Long, userId: Long, consent: String?, chat: Boolean, upload: () -> IngestResult): IngestResult {
+        requireConsent(teamId, userId, consent, chat)
+        return upload().also { db.sql("update source set consent = ? where id = ?").params(UPLOAD_CONSENT, it.sourceId).update() }
+    }
+
+    /** 동의 확인만(메시지 하나 기록처럼 따로 트랜잭션을 여는 곳에서) */
+    fun requireConsent(teamId: Long, userId: Long, consent: String?, chat: Boolean) {
         members.requireApproved(teamId, userId)
         require(consent == UPLOAD_CONSENT) { "올리기 전에 두 가지 모두 확인해 주세요" }
         if (chat) {
@@ -99,7 +105,6 @@ class IngestService(
             check(open != null) { "먼저 단톡방에 팀로그를 알려 주세요" }
             check(open) { "단톡방에 알린 지 6시간 뒤($at)부터 올릴 수 있어요" }
         }
-        return upload().also { db.sql("update source set consent = ? where id = ?").params(consent, it.sourceId).update() }
     }
 
     @Transactional
@@ -408,7 +413,7 @@ class IngestService(
      * 빼기를 요청한 사람의 말이면 거절한다(결정 근거로 쓸 수 없으니)
      */
     @Transactional
-    fun note(teamId: Long, userId: Long, author: String, text: String, at: LocalDateTime? = null): String {
+    fun note(teamId: Long, userId: Long, author: String, text: String, at: LocalDateTime? = null, consent: String? = null): String {
         val me = members.requireApproved(teamId, userId)
         db.lockTeam(teamId) // 하루 20개 세기와 넣기 사이에 같은 사람이 동시에 넣지 못하게
         val a = author.trim().ifEmpty { me.chatName ?: me.writtenName }
@@ -426,6 +431,7 @@ class IngestService(
         val at = (at ?: now).withSecond(0).withNano(0)
         require(!at.isAfter(now)) { "메시지 시각이 지금보다 뒤예요" }
         val r = insert(teamId, me.id, "NOTE", listOf(KakaoMessage(a, at.toString().take(16), 0, body, key)))
+        if (consent != null) db.sql("update source set consent = ? where id = ?").params(consent, r.sourceId).update()
         check(r.excluded == 0) { "메시지 빼기를 요청한 사람의 말은 기록할 수 없어요" }
         return key
     }

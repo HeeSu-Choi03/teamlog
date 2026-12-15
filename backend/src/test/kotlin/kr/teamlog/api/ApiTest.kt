@@ -57,6 +57,7 @@ class ApiTest {
         db.sql("update team set noticed_at = now() - interval '7 hours' where id = ?").param(t.toLong()).update()
         mvc.perform(post("/api/teams/$t/uploads/kakao?consent=upload-2026-12").header("X-Dev-User", hr).contentType(MediaType.TEXT_PLAIN).content(kakao))
             .andExpect(status().isOk).andExpect(jsonPath("$.added").value(7))
+        mvc.perform(post("/api/teams/$t/notes").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"text":"발표는 18일로 해요","author":"하린","topic":"최종 발표일","value":"18일"}""")).andExpect(status().isBadRequest) // 메시지 하나 기록도 동의 필요
         // 메시지 하나 기록: 늦게 말한 값은 반영, 그보다 이른 다른 값은 근거로만(applied=false)
         val note = { v: String, at: String -> """{"text":"발표 $v","author":"하린","topic":"최종 발표일","value":"$v","at":"$at"}""" }
         val now = java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")).withSecond(0).withNano(0)

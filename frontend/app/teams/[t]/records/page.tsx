@@ -30,7 +30,16 @@ export default function Records() {
   const [from, setFrom] = useState<string | null | undefined>(undefined)
   useEffect(() => { api<Team[]>("/teams").then(ts => setFrom(ts.find(x => String(x.id) === t)?.uploadsFrom ?? null)).catch(() => setFrom(null)) }, [t])
   const chat = mode !== "meeting"
+  const [, tick] = useState(0)
   const wait = chat && from !== undefined && (from === null || new Date(from) > new Date())
+  // 기다리는 시각이 되면 다시 그려 버튼을 푼다(setTimeout 상한 약 24일)
+  useEffect(() => {
+    if (!from) return
+    const ms = new Date(from).getTime() - Date.now()
+    if (ms <= 0 || ms > 2 ** 31 - 1) return
+    const id = setTimeout(() => tick(n => n + 1), ms + 500)
+    return () => clearTimeout(id)
+  }, [from])
 
   useEffect(() => { api<Plan>(`/teams/${t}/plan`).then(setPlan).catch(() => {}) }, [t, result])
   // C1 올린 기록: 올리거나 정리할 때마다 다시 불러온다
@@ -54,7 +63,7 @@ export default function Records() {
         : mode === "paste" ? await api<IngestResult>(`/teams/${t}/uploads/paste${q}`, { body: { text, date } })
         : await api<IngestResult>(`/teams/${t}/uploads/meeting${q}`, { body: { text, startedAt: `${start}:00`, attendees: split(att), externals: split(ext) } })
       setResult(`새 메시지 ${r.added}개를 넣었어요` + (r.duplicate ? `, 이미 있던 ${r.duplicate}개는 건너뛰었어요` : "") + (r.excluded ? `, 빼기를 요청한 ${r.excluded}개는 넣지 않았어요` : ""))
-      setText(""); setFileName("")
+      setText(""); setFileName(""); setTold(false); setAbroad(false) // 동의는 올리기마다
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   async function summarize() {
@@ -72,7 +81,7 @@ export default function Records() {
       {plan && <p className="sub">{plan.plan === "PAID" ? "결제한 팀이에요" : plan.billing ? `무료로 ${Math.max(0, plan.freeLimit - plan.used)}번 더 올릴 수 있어요` : `지금은 무료로 쓰는 기간이에요 (${plan.used}번 올림)`}</p>}
       <div className="seg" role="tablist" onKeyDown={arrowKeys}>
         {([["file", "카톡 파일"], ["paste", "붙여넣기"], ["meeting", "회의 기록"]] as const).map(([k, l]) =>
-          <button key={k} role="tab" aria-selected={mode === k} tabIndex={mode === k ? 0 : -1} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null); setTold(false) }}>{l}</button>)}
+          <button key={k} role="tab" aria-selected={mode === k} tabIndex={mode === k ? 0 : -1} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null); setTold(false); setAbroad(false) }}>{l}</button>)}
       </div>
       <form onSubmit={upload}>
         {mode === "file" && (

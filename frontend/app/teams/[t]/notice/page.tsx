@@ -16,11 +16,12 @@ export default function Notice() {
   const link = typeof window !== "undefined" ? `${window.location.origin}/join/${t}` : ""
   const msg = `[팀로그] 이 대화를 해외 AI로 정리해요. 승인된 팀원만 보고, 빼기는 가입 없이 돼요. 원문은 팀이 끝난 다음 날부터 30일 뒤 삭제. 6시간 뒤 올려요. 참여·빼기는 아래 링크에서.\n${link}`
 
+  const org = team?.role === "ORGANIZER"
   async function copy() {
     setErr(null)
     if (!manual) try { await navigator.clipboard.writeText(msg) } catch { setManual(true); setErr("복사하지 못했어요. 메시지를 길게 눌러 복사한 뒤 아래 버튼을 눌러 주세요"); return }
     try {
-      if (team?.role === "ORGANIZER") await api(`/teams/${t}/noticed`, { method: "POST" })
+      if (org) await api(`/teams/${t}/noticed`, { method: "POST" })
       setDone(true)
     } catch (x) { setErr((x as Error).message) }
   }
@@ -37,10 +38,10 @@ export default function Notice() {
         <li>말풍선을 길게 눌러 공지로 올려요</li>
       </ol>
       {err && <p className="err" role="alert">{err}</p>}
-      <div role="status">{done && <p className="sub">복사했어요. 단톡방에 올리고 6시간이 지나면 대화를 올릴 수 있어요</p>}</div>
+      <div role="status">{done && <p className="sub">{org ? "복사했어요. 단톡방에 올리고 6시간이 지나면 대화를 올릴 수 있어요" : "복사했어요. 대화 올리기는 정리 담당이 단톡방에 알린 뒤부터 돼요"}</p>}</div>
       <div className="foot">
         {done ? <Link className="btn primary" href={`/teams/${t}`}>다 올렸어요</Link>
-          : <button className="btn primary" onClick={copy}><Icon n="copy" />{manual ? "직접 복사했어요" : "메시지 복사"}</button>}
+          : <button className="btn primary" onClick={copy} disabled={!team}><Icon n="copy" />{manual ? "직접 복사했어요" : "메시지 복사"}</button>}
       </div>
     </main>
   )
