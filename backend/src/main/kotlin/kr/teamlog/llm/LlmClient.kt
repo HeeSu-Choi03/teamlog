@@ -21,7 +21,10 @@ class MessagesApiClient(
     private val model: String,
     private val maxTokens: Int = 4096,
 ) : LlmClient {
-    private val http = RestClient.builder().baseUrl(baseUrl.trimEnd('/')).build()
+    // 연결 10초, 응답 2분: 막힌 AI 호출이 정리 스레드를 영영 잡지 않게
+    private val http = RestClient.builder().baseUrl(baseUrl.trimEnd('/'))
+        .requestFactory(org.springframework.http.client.SimpleClientHttpRequestFactory().apply { setConnectTimeout(java.time.Duration.ofSeconds(10)); setReadTimeout(java.time.Duration.ofMinutes(2)) })
+        .build()
 
     override fun complete(system: String, user: String): String {
         val res = http.post().uri("/v1/messages")

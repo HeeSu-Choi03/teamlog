@@ -109,6 +109,8 @@ class LedgerService(
             .query { rs, _ -> rs.getInt(1) to rs.getInt(2) }.single()
         val before = counts()
         for (planned in parts) {
+            // 조각마다 다시 확인한다: 정리 도중 삭제 예약·끝남·내보내짐이면 더 보내지 않는다
+            requireSummarizable(teamId, userId)
             // 보내기 직전에 다시 읽는다: 그사이 빼기된 메시지는 보내지 않는다
             val keys = planned.map { it.key }
             val chunk = read(teamId, "msg_key in (:k)", mapOf("k" to keys))
@@ -118,17 +120,17 @@ class LedgerService(
                 .query { rs, _ -> rs.getString(1) to (DecisionExtractor.clean(rs.getString(2), 200) + (rs.getTimestamp(3)?.let { " (기준 ${it.toLocalDateTime().toString().take(16)})" } ?: "")) }
                 .list().toMap()
             // 한 조각이 계속 실패해도 뒤 조각은 간다(AI 응답·연결·저장 실패 모두). 실패 조각은 표시하지 않아 다음 정리에서 다시 보낸다
-            try {
-                apply(teamId, extractor.extract(chunk, known), keys)
-                p = p.copy(done = p.done + planned.size); progress(p)
+            val ok = try {
+                apply(teamId, extractor.extract(chunk, known), keys); true
             } catch (e: ExtractionFailed) {
-                failed++
+                failed++; false
             } catch (e: org.springframework.web.client.RestClientException) {
-                failed++; log.warn("정리 조각 실패(AI 연결) team={}: {}", teamId, e.javaClass.simpleName)
+                failed++; log.warn("정리 조각 실패(AI 연결) team={}: {}", teamId, e.javaClass.simpleName); false
             } catch (e: org.springframework.dao.DataAccessException) {
                 // 우리 쪽 버그(스키마·제약)일 수 있어 남긴다. 메시지에는 SQL 값이 들어갈 수 있어 종류만
-                failed++; log.error("정리 조각 실패(저장) team={}: {}", teamId, e.javaClass.simpleName)
+                failed++; log.error("정리 조각 실패(저장) team={}: {}", teamId, e.javaClass.simpleName); false
             }
+            if (ok) { p = p.copy(done = p.done + planned.size); progress(p) } // 진행 기록은 조각 성공·실패와 따로
         }
         progress(p.copy(step = 4))
         val after = counts()

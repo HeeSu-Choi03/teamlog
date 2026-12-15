@@ -10,6 +10,7 @@ create table summarize_job (
     first_at timestamp,
     last_at timestamp,
     started_at timestamptz not null default now(),
+    beat timestamptz not null default now(), -- 마지막으로 진행이 움직인 때(10분 넘게 멈추면 실패로 본다)
     finished_at timestamptz
 );
 create unique index summarize_job_running on summarize_job(team_id) where status = 'RUNNING';
