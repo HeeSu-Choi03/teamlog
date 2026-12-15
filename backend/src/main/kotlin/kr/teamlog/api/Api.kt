@@ -153,7 +153,7 @@ data class NewReport(val kind: String, val note: String = "")
 @RequestMapping("/api/teams")
 class TeamApi(private val members: MembershipService, private val retention: RetentionService, private val plans: kr.teamlog.team.PlanService) {
     @PostMapping fun create(me: Me, @RequestBody b: NewTeam) = mapOf("id" to members.createTeam(b.name, me.userId, b.creatorName, b.endsOn))
-    @PostMapping("/{t}/join") fun join(me: Me, @PathVariable t: Long, @RequestBody b: Join) = members.requestJoin(t, me.userId, b.writtenName)
+    @PostMapping("/{t}/invite/reset") fun resetInvite(me: Me, @PathVariable t: Long) = mapOf("invite" to members.resetInvite(t, me.userId))
     @GetMapping fun mine(me: Me) = members.myTeams(me.userId)
     @GetMapping("/{t}/members") fun list(me: Me, @PathVariable t: Long) = members.members(t, me.userId).map { MemberView(it.id, it.role, it.chatName, it.writtenName) }
     @GetMapping("/{t}/pending") fun pending(me: Me, @PathVariable t: Long) = members.pending(t, me.userId).map { MemberView(it.id, it.role, it.chatName, it.writtenName) }
@@ -374,3 +374,13 @@ class NoticeApi(private val notices: kr.teamlog.notice.NoticeService, private va
 
 /** 내보내기 마크다운: 대화에서 온 글자가 링크·이미지·제목·목록으로 바뀌지 않게 서식 문자를 풀고 줄바꿈은 공백으로 */
 fun md(s: String): String = s.replace(Regex("[\\r\\n]+"), " ").replace(Regex("([\\\\`*_\\[\\]!<>])"), "\\\\$1")
+
+/** 참여 링크(/join/{토큰}): 미리 보기는 로그인 없이, 요청·상태·취소는 로그인 뒤 */
+@RestController
+@RequestMapping("/api/invites/{token}")
+class InviteApi(private val members: MembershipService) {
+    @GetMapping fun preview(@PathVariable token: String) = members.invite(token)
+    @GetMapping("/me") fun mine(me: Me, @PathVariable token: String) = members.myRequest(token, me.userId)
+    @PostMapping("/join") fun join(me: Me, @PathVariable token: String, @RequestBody b: Join) = members.joinByInvite(token, me.userId, b.writtenName)
+    @PostMapping("/cancel") fun cancel(me: Me, @PathVariable token: String) = members.cancelRequest(token, me.userId)
+}
