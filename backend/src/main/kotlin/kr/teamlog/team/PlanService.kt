@@ -23,9 +23,10 @@ class PlanService(private val db: JdbcClient, private val members: MembershipSer
     }
 
     /** 올리기 직전(팀 잠금 안에서) 부른다 */
-    fun requireCanUpload(teamId: Long) {
+    /** pending: 이미 넣은(아직 확정 전) 이번 출처 수 — 세는 데서 뺀다 */
+    fun requireCanUpload(teamId: Long, pending: Int = 0) {
         if (!billing) return
         val p = db.sql("select plan from team where id = ?").param(teamId).query(String::class.java).single()
-        check(p == "PAID" || used(teamId) < FREE_UPLOADS) { "무료로 올릴 수 있는 ${FREE_UPLOADS}번을 다 썼어요. 결제하면 끝나는 날까지 계속 올릴 수 있어요" }
+        check(p == "PAID" || used(teamId) - pending < FREE_UPLOADS) { "무료로 올릴 수 있는 ${FREE_UPLOADS}번을 다 썼어요. 결제하면 끝나는 날까지 계속 올릴 수 있어요" }
     }
 }
