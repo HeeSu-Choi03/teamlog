@@ -221,3 +221,4 @@ li+li>.row.note{border-top:1px solid var(--line)}
 .bulk .btn.ghost{color:#fff}
 .bulk :focus-visible{outline-color:#fff}
 .tbl tr.on .sub{color:var(--ink-2)}
+mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px}
