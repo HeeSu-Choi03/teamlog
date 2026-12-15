@@ -27,7 +27,7 @@ const at = (s: string) => {
 }
 
 // B2 정리 작업(서버 SummarizeJobs): step 1 읽기 · 2 참여자 · 3 결정과 할 일 · 4 이어 붙이기
-type Job = { id: number; status: "RUNNING" | "DONE" | "FAILED"; step: number; total: number; done: number; authors: number; firstAt: string | null; lastAt: string | null; startedAt?: string }
+type Job = { id: number; status: "RUNNING" | "DONE" | "FAILED"; step: number; total: number; done: number; authors: number; firstAt: string | null; lastAt: string | null; startedAt?: string; todoFrom?: number; first?: boolean }
 const md = (s: string) => `${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일`
 
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
@@ -262,57 +262,99 @@ export default function Records() {
   )
 }
 
-/** B4 첫 결과: 이번 정리로 바뀐 결정과 장부 개수. 확인 필요는 B5에서 한 장씩 */
+/** B4 첫 결과 · B7 지난번 이후 달라진 것: 이번 정리로 바뀐 결정과 새 할 일. 확인 필요는 B5에서 한 장씩 */
+type Item = { id: number; ownerName: string | null; recheck: boolean; decisionId: number | null }
+const hm = (s: string) => `${md(s)} ${s.slice(11, 16)}`
 function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void }) {
   const team = useTeam()
   const { toast, view } = useToast()
   const [ds, setDs] = useState<Decision[] | null>(null)
-  const [todos, setTodos] = useState<number | null>(null)
+  const [todos, setTodos] = useState<Item[] | null>(null)
   const [why, setWhy] = useState<Record<number, string>>({})
+  const [bad, setBad] = useState(false); const [tries, retry] = useState(0)
   useEffect(() => {
-    api<Decision[]>(`/teams/${t}/decisions`).then(setDs).catch(() => setDs([]))
-    api<unknown[]>(`/teams/${t}/board`).then(x => setTodos(x.length)).catch(() => setTodos(null))
-  }, [t])
+    api<Decision[]>(`/teams/${t}/decisions`).then(x => { setDs(x); setBad(false) }).catch(() => setBad(true))
+    api<Item[]>(`/teams/${t}/board`).then(setTodos).catch(() => setTodos(null))
+  }, [t, tries])
   // 이번 정리 중에 값이 바뀐 결정: 마지막 바뀐 시각(KST)이 정리 시작 뒤
   const since = job.startedAt ? new Date(Date.parse(job.startedAt) + 9 * 3600e3).toISOString().slice(0, 16) : null
   const changed = (ds ?? []).filter(d => d.history.length > 1 && since && (d.historyAt?.at(-1) ?? "") >= since).slice(0, 3)
   useEffect(() => {
+    if (!job.first) return
     for (const d of changed) api<{ author: string; at: string }[]>(`/teams/${t}/decisions/${d.id}/evidence`)
       .then(q => q[0] && setWhy(w => ({ ...w, [d.id]: `${md(q[0].at)}, ${q[0].author}` }))).catch(() => {})
-  }, [t, changed.map(d => d.id).join()]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t, job.first, changed.map(d => d.id).join()]) // eslint-disable-line react-hooks/exhaustive-deps
   const check = ds?.filter(d => d.status === "NEEDS_CHECK").length ?? 0
   const link = team?.invite ? `${location.origin}/join/${team.invite}` : null
+  const fresh = todos?.filter(x => x.id > (job.todoFrom ?? Infinity)) ?? []
+  const by = Object.entries(fresh.reduce<Record<string, number>>((a, x) => { const k = x.ownerName ?? "담당자 없음"; a[k] = (a[k] ?? 0) + 1; return a }, {}))
+  const clash = ds?.filter(d => d.status === "CONFIRMED" && d.proposed) ?? []
+  const prev = (d: Decision) => <div className="was"><span className="tag prev">이전</span>{d.history.at(-2)}</div>
+
+  const foot = job.first ? <>
+    {link
+      ? <button className="btn primary" onClick={() => (navigator.clipboard?.writeText(link) ?? Promise.reject()).then(() => toast("팀 링크를 복사했어요"), () => toast("복사하지 못했어요"))}><Icon n="copy" />팀 링크 복사</button>
+      : <Link className="btn primary" href={`/teams/${t}`} onClick={onClose}>결정 장부 보기</Link>}
+    {check > 0
+      ? <Link className="btn ghost" href={`/teams/${t}/check`}>확인 필요 {check}개 먼저 보기</Link>
+      : link && <Link className="btn ghost" href={`/teams/${t}`} onClick={onClose}>결정 장부 보기</Link>}
+  </> : <>
+    <Link className="btn primary" href={changed.length ? `/teams/${t}/d/${changed[0].id}` : `/teams/${t}`} onClick={onClose}>{changed.length ? "바뀐 결정 확인하기" : "결정 장부 보기"}</Link>
+    {check > 0 && <Link className="btn ghost" href={`/teams/${t}/check`}>확인 필요 {check}개 보기</Link>}
+  </>
 
   return (
     <main className="body">
-      <h1 className="mt" id="stop" tabIndex={-1}>정리가 끝났어요</h1>
-      <p className="sub">{team?.name ? `${team.name}, ` : ""}메시지 {job.total.toLocaleString()}개</p>
-      {ds === null ? <div className="skel mt" style={{ height: 180 }} /> : <>
+      {job.first ? <>
+        <h1 className="mt" id="stop" tabIndex={-1}>정리가 끝났어요</h1>
+        <p className="sub">{team?.name ? `${team.name}, ` : ""}메시지 {job.total.toLocaleString()}개</p>
+      </> : <>
+        <h1 className="mt" id="stop" tabIndex={-1}>지난번 이후 달라진 것</h1>
+        <p className="sub">새 메시지 {job.total.toLocaleString()}개{job.firstAt && job.lastAt ? `, ${hm(job.firstAt)} ~ ${hm(job.lastAt)}` : ""}</p>
+      </>}
+      {bad && !ds ? <div className="list mt"><div className="row">결과를 불러오지 못했어요 <button className="btn sm" onClick={() => retry(k => k + 1)}>다시 불러오기</button></div></div>
+        : ds === null ? <div className="skel mt" style={{ height: 180 }} /> : job.first ? <>
         {changed.length > 0 && <>
           <h2>중간에 바뀐 결정</h2>
           {changed.map(d => <Link key={d.id} href={`/teams/${t}/d/${d.id}`} className="list row mt" style={{ display: "block" }}>
             <div className="topic">{d.topic}</div>
             <div className="now">{d.value}</div>
-            <div className="was"><span className="tag prev">이전</span>{d.history.at(-2)}</div>
+            {prev(d)}
             {why[d.id] && <div className="sub" style={{ margin: "6px 0 0" }}>{why[d.id]}</div>}
           </Link>)}
         </>}
         <div className="list mt">
           <div className="stat"><span>찾은 결정</span><b>{ds.length}개</b></div>
-          {todos !== null && <div className="stat"><span>사람별 할 일</span><b>{todos}개</b></div>}
+          {todos !== null && <div className="stat"><span>사람별 할 일</span><b>{todos.length}개</b></div>}
           <div className="stat"><span>확인이 필요한 것</span><b>{check}개</b></div>
         </div>
         {check > 0 && <p className="sub mt">AI가 확신하지 못한 {check}개는 &quot;확인 필요&quot;에 따로 모았어요</p>}
+      </> : <>
+        <div className="list mt">
+          {changed.length === 0 && fresh.length === 0 && clash.length === 0 && <div className="row">바뀐 결정과 새 할 일이 없어요</div>}
+          {changed.map(d => {
+            const n = todos?.filter(x => x.decisionId === d.id && x.recheck).length ?? 0
+            return <div key={d.id} className="row">
+              <div className="topic"><span>바뀐 결정</span>{d.status === "NEEDS_CHECK" && <span className="tag">확인 필요</span>}</div>
+              <div className="now">{d.topic}: {d.value}</div>
+              {prev(d)}
+              {n > 0 && <p className="sub" style={{ margin: "6px 0 0" }}>걸린 할 일 {n}개에 &quot;다시 확인&quot;을 붙였어요</p>}
+            </div>
+          })}
+          {fresh.length > 0 && <div className="row">
+            <div className="topic">새 할 일 {fresh.length}개</div>
+            <div className="now">{by.map(([k, n]) => `${k} ${n}개`).join(", ")}</div>
+          </div>}
+          {clash.length > 0 && <div className="row">
+            <div className="topic">결정과 어긋난 말 {clash.length}개</div>
+            <div className="now">&ldquo;{clash[0].proposed}&rdquo;</div>
+            <p className="sub" style={{ margin: "6px 0 0" }}>확인된 결정: {clash[0].value}</p>
+          </div>}
+        </div>
+        {link && <p className="sub mt">팀원은 같은 링크에서 새 내용을 봐요</p>}
       </>}
       {view}
-      <div className="foot col">
-        {link
-          ? <button className="btn primary" onClick={() => navigator.clipboard.writeText(link).then(() => toast("팀 링크를 복사했어요"), () => toast("복사하지 못했어요"))}><Icon n="copy" />팀 링크 복사</button>
-          : <Link className="btn primary" href={`/teams/${t}`} onClick={onClose}>결정 장부 보기</Link>}
-        {check > 0
-          ? <Link className="btn ghost" href={`/teams/${t}/check`}>확인 필요 {check}개 먼저 보기</Link>
-          : link && <Link className="btn ghost" href={`/teams/${t}`} onClick={onClose}>결정 장부 보기</Link>}
-      </div>
+      <div className="foot col">{foot}</div>
     </main>
   )
 }

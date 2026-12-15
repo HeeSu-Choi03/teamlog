@@ -17,8 +17,8 @@ class SummarizeJobs(private val db: JdbcClient, private val ledger: LedgerServic
         ledger.requireSummarizable(teamId, userId)
         db.sql("update summarize_job set status = 'FAILED', finished_at = now() where team_id = ? and status = 'RUNNING' and beat < now() - interval '10 minutes'")
             .param(teamId).update()
-        val id = db.sql("insert into summarize_job(team_id) values (?) on conflict (team_id) where status = 'RUNNING' do nothing returning id")
-            .param(teamId).query(Long::class.java).optional().orElse(null)
+        val id = db.sql("insert into summarize_job(team_id, todo_from) values (?, (select coalesce(max(id), 0) from todo where team_id = ?)) on conflict (team_id) where status = 'RUNNING' do nothing returning id")
+            .params(teamId, teamId).query(Long::class.java).optional().orElse(null)
             ?: return latest(teamId, userId)!! // 이미 돌고 있으면 그 작업을 보여 준다
         try {
             executor.execute { run(id, teamId, userId) }
@@ -63,13 +63,15 @@ class SummarizeJobs(private val db: JdbcClient, private val ledger: LedgerServic
             .param(teamId).update()
         return db.sql(
             """select id, status,
-                      step, total, done, authors, first_at, last_at, started_at
-               from summarize_job where team_id = ? order by id desc limit 1""",
+                      step, total, done, authors, first_at, last_at, started_at, todo_from,
+                      exists(select 1 from summarize_job p where p.team_id = j.team_id and p.id < j.id and p.status = 'DONE' and p.total > 0)
+               from summarize_job j where team_id = ? order by id desc limit 1""",
         ).param(teamId).query { rs, _ ->
             mapOf(
                 "id" to rs.getLong(1), "status" to rs.getString(2), "step" to rs.getInt(3), "total" to rs.getInt(4), "done" to rs.getInt(5),
                 "authors" to rs.getInt(6), "firstAt" to rs.getTimestamp(7)?.toLocalDateTime()?.toString()?.take(16),
                 "lastAt" to rs.getTimestamp(8)?.toLocalDateTime()?.toString()?.take(16), "startedAt" to rs.getTimestamp(9).toInstant().toString(),
+                "todoFrom" to rs.getLong(10), "first" to !rs.getBoolean(11),
             )
         }.list().firstOrNull()
     }

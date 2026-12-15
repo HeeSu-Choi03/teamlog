@@ -223,7 +223,7 @@ class LedgerService(
             if (exists) {
                 // 먼저 생긴 할 일이 나중에 생긴 결정에 걸리도록, 아직 연결이 없는 같은 이름 할 일을 모두 잇는다
                 t.decision?.let { topic ->
-                    db.sql("update todo set decision_id = (select id from decision where team_id = ? and topic_norm = ?) where team_id = ? and task = ? and decision_id is null")
+                    db.sql("update todo set decision_id = (select id from decision where team_id = ? and topic_norm = ? and status <> 'DISMISSED') where team_id = ? and task = ? and decision_id is null")
                         .params(teamId, normTopic(topic), teamId, t.task).update()
                 }
                 continue
@@ -233,7 +233,7 @@ class LedgerService(
             }
             // 결정에 걸어 두어야 그 결정이 바뀔 때 "다시 확인"이 켜진다
             val decisionId = t.decision?.let {
-                db.sql("select id from decision where team_id = ? and topic_norm = ?").params(teamId, normTopic(it)).query(Long::class.java).optional().orElse(null)
+                db.sql("select id from decision where team_id = ? and topic_norm = ? and status <> 'DISMISSED'").params(teamId, normTopic(it)).query(Long::class.java).optional().orElse(null)
             }
             val due = t.due?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
             db.sql("insert into todo(team_id, task, owner_id, decision_id, due) values (?, ?, ?, ?, ?)")
@@ -292,6 +292,8 @@ class LedgerService(
             db.lockTeam(teamId)
             db.requireOpen(teamId)
             current(teamId, decisionId)
+            // 사람이 확인한 값은 한 번에 빼지 않는다: 먼저 확인을 풀어야(누구나 지우는 일을 막고 기록을 남기게)
+            check(db.sql("select status <> 'CONFIRMED' from decision where id = ?").param(decisionId).query { rs, _ -> rs.getBoolean(1) }.single()) { "확인된 결정은 먼저 확인을 풀어 주세요" }
             db.sql("update decision set status = 'DISMISSED', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ?").params(decisionId, teamId).update()
             db.sql("update todo set decision_id = null where decision_id = ? and team_id = ?").params(decisionId, teamId).update()
         }
@@ -299,7 +301,7 @@ class LedgerService(
 
     /** 이 팀의 결정이면 지금 값, 아니면 다른 팀 결정과 없는 결정을 같은 오류로 */
     private fun current(teamId: Long, decisionId: Long): String =
-        db.sql("select value from decision where id = ? and team_id = ?").params(decisionId, teamId)
+        db.sql("select value from decision where id = ? and team_id = ? and status <> 'DISMISSED'").params(decisionId, teamId)
             .query { rs, _ -> rs.getString(1) }.optional().orElseThrow { AccessDenied("결정을 찾을 수 없어요") }
 
     /** 결정의 근거 대화(최근 3개). 빼기했거나 보관 기간이 지나 본문이 지워진 메시지, 나갔거나 내보내진 팀원의 말은 안 보인다 */

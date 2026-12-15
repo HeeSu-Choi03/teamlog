@@ -14,7 +14,7 @@ class ReportService(private val db: JdbcClient, private val members: MembershipS
         require(kind == "WRONG" || kind == "PRIVACY") { "신고 종류를 골라 주세요" }
         require(note.length <= 500) { "메모는 500자까지 적어 주세요" }
         val me = members.requireApproved(teamId, userId)
-        val found = db.sql("select count(*) from decision where id = ? and team_id = ?").params(decisionId, teamId).query(Long::class.java).single()
+        val found = db.sql("select count(*) from decision where id = ? and team_id = ? and status <> 'DISMISSED'").params(decisionId, teamId).query(Long::class.java).single()
         require(found == 1L) { "없는 결정이에요" }
         val open = db.sql("select count(*) from decision_report where team_id = ? and member_id = ? and resolved_at is null").params(teamId, me.id).query(Long::class.java).single()
         check(open < 30) { "처리 안 된 신고가 많아요. 정리 담당이 확인한 뒤 다시 보내 주세요" }

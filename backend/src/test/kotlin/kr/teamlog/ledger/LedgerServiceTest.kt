@@ -74,8 +74,11 @@ class LedgerServiceTest {
     @Test
     fun `결정 아님은 장부에서 빠지고 같은 값은 다시 안 나오며 다른 값이면 돌아온다`() {
         ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
-        ledger.dismiss(team, minjae, ledger.decisions(team, minjae).single().id)
+        val id = ledger.decisions(team, minjae).single().id
+        ledger.dismiss(team, minjae, id)
         assertEquals(emptyList(), ledger.decisions(team, minjae))
+        // 빠진 결정은 확정·근거 조회로 되살리지 못한다
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.confirm(team, minjae, id, "18일(금)") }
         ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
         assertEquals(emptyList(), ledger.decisions(team, minjae))
         ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대"))))
