@@ -177,6 +177,24 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `결정이 바뀌면 할 일 담당에게만 다시 확인 알림, 마감 하루 전 알림은 한 번`() {
+        val other = db.sql("insert into app_user(email, display_name) values (?, '수진') returning id").param("s${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        val owner = db.sql("insert into team_member(team_id, user_id, status, written_name, decided_at) values (?, ?, 'APPROVED', '수진', now() - interval '1 day') returning id")
+            .params(team, other).query(Long::class.java).single()
+        val k = ingest.note(team, minjae, "", "발표는 18일", java.time.LocalDateTime.now().minusDays(1))
+        ledger.apply(team, Extraction(listOf(Decision("최종 발표일", "18일", evidence = listOf(k)))), listOf(k))
+        val d = ledger.decisions(team, minjae).first()
+        db.sql("insert into todo(team_id, decision_id, task, owner_id, due) values (?, ?, '자료 준비', ?, ?)").params(team, d.id, owner, kr.teamlog.team.RetentionService.today().plusDays(1)).update()
+        ledger.confirm(team, minjae, d.id, d.value + " 바꿈")
+        assertEquals(listOf("RECHECK"), notices.list(other).filter { it.kind == "RECHECK" }.map { it.kind })
+        assertEquals(emptyList(), notices.list(minjae).filter { it.kind == "RECHECK" })
+        ledger.confirm(team, minjae, d.id, d.value + " 또 바꿈") // 이미 다시 확인 중이면 또 보내지 않는다
+        assertEquals(1, notices.list(other).count { it.kind == "RECHECK" })
+        notices.dueSoon(); notices.dueSoon()
+        assertEquals(listOf("자료 준비"), notices.list(other).filter { it.kind == "DUE_SOON" }.map { it.value })
+    }
+
+    @Test
     fun `웹 푸시 암호화는 받는 쪽이 풀 수 있고 VAPID 서명이 맞다`() {
         val (uaPub, uaPriv) = kr.teamlog.notice.WebPush.newKeyPair()
         val uaRaw = kr.teamlog.notice.WebPush.raw(uaPub)

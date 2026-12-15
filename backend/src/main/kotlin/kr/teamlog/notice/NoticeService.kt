@@ -12,6 +12,16 @@ fun JdbcClient.notice(
         .params(listOf<Any?>(teamId, kind, memberId, actorId, decisionId, value, decisions, todos)).update()
 }
 
+/** 결정이 바뀌면 걸린 할 일을 '다시 확인'으로, 새로 그렇게 된 할 일은 담당에게 알림 */
+fun JdbcClient.recheckTodos(teamId: Long, decisionId: Long) {
+    sql("update todo set recheck = true where decision_id = ? and not done and not recheck returning owner_id, task")
+        .param(decisionId).query { rs, _ -> (rs.getObject(1) as Long?) to rs.getString(2) }.list()
+        .forEach { (owner, task) -> if (owner != null) notice(teamId, "RECHECK", memberId = owner, decisionId = decisionId, value = task) }
+}
+
+/** 담당 한 사람에게만 가는 알림 */
+const val TO_OWNER = "('RECHECK', 'DUE_SOON')"
+
 data class Notice(
     val id: Long, val teamId: Long, val team: String, val kind: String,
     val who: String?, val memberId: Long?, val pending: Boolean,
@@ -35,8 +45,8 @@ class NoticeService(private val db: JdbcClient) {
            where n.created_at > now() - interval '30 days'
              and n.created_at >= coalesce(me.decided_at, me.requested_at)
              and (n.kind <> 'JOIN_REQUEST' or me.role = 'ORGANIZER')
-             and n.actor_id is distinct from me.id
-             and n.member_id is distinct from me.id"""
+             and (case when n.kind in $TO_OWNER then n.member_id = me.id
+                       else n.actor_id is distinct from me.id and n.member_id is distinct from me.id end)"""
 
     fun list(userId: Long): List<Notice> = db.sql(
         """select n.id, n.team_id, t.name, n.kind,
@@ -56,6 +66,20 @@ class NoticeService(private val db: JdbcClient) {
     /** 화면에 보여 준 가장 새 알림까지 읽음(그 뒤에 생긴 것은 그대로 새 알림) */
     fun seen(userId: Long, upTo: Long) {
         db.sql("update app_user set notice_seen_id = greatest(notice_seen_id, least(?, (select coalesce(max(id), 0) from notice))) where id = ?").params(upTo, userId).update()
+    }
+
+    /** 마감 하루 전 아침 9시: 내일 마감인 안 끝난 할 일을 담당에게(진행 중인 팀만) */
+    @org.springframework.scheduling.annotation.Scheduled(cron = "0 0 9 * * *", zone = "Asia/Seoul")
+    fun dueSoon() {
+        val tomorrow = kr.teamlog.team.RetentionService.today().plusDays(1)
+        db.sql(
+            """insert into notice(team_id, kind, member_id, value)
+               select td.team_id, 'DUE_SOON', td.owner_id, td.task from todo td
+               join team t on t.id = td.team_id and t.deletion_scheduled_at is null and t.ends_on >= ?
+               join team_member m on m.id = td.owner_id and m.status = 'APPROVED'
+               where td.due = ? and not td.done
+                 and not exists (select 1 from notice n where n.kind = 'DUE_SOON' and n.member_id = td.owner_id and n.value = td.task and n.created_at > now() - interval '20 hours')""",
+        ).params(kr.teamlog.team.RetentionService.today(), tomorrow).update()
     }
 
     @org.springframework.scheduling.annotation.Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")
