@@ -62,8 +62,13 @@ export default function Start() {
         <div className="field"><label htmlFor="n">팀 이름</label><input id="n" className="input" required maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder="도시재생 캡스톤 3조" /></div>
         <div className="field"><label htmlFor="m">단톡방에서 내 이름</label><input id="m" className="input" required maxLength={30} value={me} onChange={e => setMe(e.target.value)} />
           <p className="help">단톡방에 보이는 이름 그대로 적어 주세요. 내 말을 찾는 데 써요</p></div>
-        <div className="field"><label htmlFor="e">팀이 끝나는 날</label><input id="e" className="input" type="date" required value={ends} onChange={e => setEnds(e.target.value)} />
-          <p className="help">끝나는 날 다음 날부터 30일 뒤 대화 원문을 지워요</p></div>
+        <div className="field"><label htmlFor="e">팀이 끝나는 날</label><input id="e" className="input" type="date" required value={ends} onChange={e => setEnds(e.target.value)} /></div>
+        {/* A5: 서버(RetentionService)와 같은 규칙. 날짜는 만든 뒤 팀 데이터 화면에서 서버가 계산해 보여 준다 */}
+        <h2>지우는 때</h2>
+        <dl className="list kv">
+          <div className="row"><dt>원문·인용문</dt><dd>끝난 다음 날부터 30일 뒤</dd></div>
+          <div className="row"><dt>결정·할 일·팀</dt><dd>끝난 날부터 1년 뒤</dd></div>
+        </dl>
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn primary block mt2" disabled={busy}>만들기</button>
       </form>}
