@@ -167,7 +167,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
             val (memberId, role, status) = db.sql("select id, role, status from team_member where team_id = ? and user_id = ?").params(teamId, user)
                 .query { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getString(3)) }.single()
             // 끝났거나 삭제 예약된 팀은 어차피 지워지니 막지 않는다
-            val (name, closing) = db.sql("select name, ends_on < current_date or deletion_scheduled_at is not null from team where id = ?").param(teamId)
+            val (name, closing) = db.sql("select name, ends_on < ? or deletion_scheduled_at is not null from team where id = ?").params(kr.teamlog.team.RetentionService.today(), teamId)
                 .query { rs, _ -> rs.getString(1) to rs.getBoolean(2) }.single()
             if (status == "APPROVED" && role == "ORGANIZER" && !closing) {
                 val others = db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and id <> ?").params(teamId, memberId).query(Long::class.java).single()

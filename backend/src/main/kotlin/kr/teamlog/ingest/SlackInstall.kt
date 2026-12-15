@@ -123,8 +123,8 @@ class SlackInstallService(
 
     /** 정리 담당이 누르는 '슬랙 연결': 슬랙 설치 화면 주소 */
     fun installUrl(teamId: Long, userId: Long): String {
-        db.requireOpen(teamId)
         members.requireOrganizer(teamId, userId)
+        db.requireOpen(teamId)
         if (clientId.isBlank() || clientSecret.isBlank()) throw NotReady("슬랙 연결은 준비 중이에요")
         box()
         val state = newState(teamId, userId, "slack")
@@ -169,8 +169,8 @@ class SlackInstallService(
 
     /** 정리 담당이 누르는 '디스코드 연결': 서비스 봇을 팀 서버에 초대하는 주소(읽기 권한만) */
     fun discordInstallUrl(teamId: Long, userId: Long): String {
-        db.requireOpen(teamId)
         members.requireOrganizer(teamId, userId)
+        db.requireOpen(teamId)
         if (discordClientId.isBlank() || discordToken.isBlank()) throw NotReady("디스코드 연결은 준비 중이에요")
         val state = newState(teamId, userId, "discord")
         // 권한: 채널 보기(1<<10) + 메시지 기록 읽기(1<<16)
