@@ -83,7 +83,7 @@ export default function Join() {
       <h1>{team}<br />팀로그에 들어가기</h1>
       {pre.organizer && <p className="sub">{pre.organizer}님이 단톡 대화로 결정과 할 일을 정리해 두었어요</p>}
       <h2>들어가는 순서</h2>
-      <ol className="steps"><li>로그인</li><li>단톡에서 쓰는 내 이름 적기</li><li>정리 담당이 승인하면 열려요</li></ol>
+      <ol className="steps"><li>카카오로 로그인</li><li>단톡에서 쓰는 내 이름 적기</li><li>정리 담당이 승인하면 열려요</li></ol>
       <h2>알아 둘 것</h2>
       <dl className="list kv">
         <div className="stat"><dt>볼 수 있는 사람</dt><dd>승인된 팀원만</dd></div>
@@ -106,7 +106,7 @@ export default function Join() {
   if (m.status === "PENDING") return (
     <main className="body plain" style={{ paddingTop: 56 }}>
       <h1>승인 요청을 보냈어요</h1>
-      <p className="sub">정리 담당이 승인하면 알림으로 알려 드려요</p>
+      <p className="sub">{pre.state === "ENDED" ? "이 팀은 끝났거나 곧 지워져요. 승인돼도 읽기만 할 수 있어요" : "정리 담당이 승인하면 알림으로 알려 드려요"}</p>
       <dl className="list kv mt">
         <div className="stat"><dt>팀</dt><dd>{team}</dd></div>
         <div className="stat"><dt>적은 이름</dt><dd>{m.writtenName}</dd></div>
@@ -137,13 +137,14 @@ export default function Join() {
   // A9 내 이름 적기(처음, 나갔다 다시, 다시 요청)
   return (
     <main className="body plain" style={{ paddingTop: 56 }}>
-      <h1>{team}에 들어가기</h1>
+      <h1>단톡에서 쓰는 내 이름을 적어 주세요</h1>
+      <p className="sub">단톡방에 보이는 이름 그대로 적어요</p>
       <form onSubmit={send}>
-        <div className="field"><label htmlFor="w">단톡방에서 쓰는 내 이름</label>
+        <div className="field"><label htmlFor="w">단톡 속 내 이름</label>
           <input id="w" className="input" required maxLength={30} value={name} onChange={e => setName(e.target.value)} autoComplete="nickname" />
-          <p className="help">정리 담당이 이 이름으로 누구인지 확인해요</p></div>
+          <p className="help">다른 팀원 이름은 승인 뒤에 보여요</p></div>
         {err && <p className="err" role="alert">{err}</p>}
-        <button className="btn primary block mt2" disabled={busy || !name.trim()}>{busy ? "보내는 중" : "승인 요청"}</button>
+        <button className="btn primary block mt2" disabled={busy || !name.trim()}>{busy ? "보내는 중" : "승인 요청 보내기"}</button>
       </form>
     </main>
   )
