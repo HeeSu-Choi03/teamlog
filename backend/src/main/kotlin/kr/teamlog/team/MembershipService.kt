@@ -96,13 +96,23 @@ class MembershipService(private val db: JdbcClient) {
         require(writtenName.trim().length <= 30) { "이름은 30자까지 적어 주세요" }
         val existing = find(teamId, userId)
         if (existing != null && existing.status in setOf("APPROVED", "PENDING")) return
+        // 다시 요청 도배 막기(정리 담당에게 알림이 쏟아지지 않게): 거절·내보내진 뒤 하루, 요청을 취소한 뒤 한 시간
+        if (existing != null) {
+            val wait = db.sql(
+                """select case when status in ('REJECTED', 'REMOVED') and decided_at > now() - interval '1 day' then '거절되거나 내보내진 뒤 하루가 지나야 다시 요청할 수 있어요'
+                               when status = 'LEFT' and decided_at is null and requested_at > now() - interval '1 hour' then '요청을 취소한 뒤 한 시간이 지나야 다시 요청할 수 있어요' end
+                   from team_member where team_id = ? and user_id = ?""",
+            ).params(teamId, userId).query(String::class.java).list().firstOrNull()
+            check(wait == null) { wait!! }
+        }
         if (existing == null && db.sql("select count(*) from team where id = ?").param(teamId).query(Long::class.java).single() == 0L) {
             throw AccessDenied("들어갈 수 없는 팀이에요")
         }
-        // 나갔거나(LEFT) 거절·내보내진 사람은 같은 행을 되살린다. 역할·대화 속 이름은 초기화해서 다시 승인받게 한다
+        // 나갔거나(LEFT) 거절·내보내진 사람은 같은 행을 되살린다. 역할은 초기화해 다시 승인받게 하고,
+        // 대화 속 이름은 남긴다(승인 때 새로 정하고, 그 전에도 '내 메시지 빼기'·삭제 요청이 되게)
         db.sql(
             """insert into team_member(team_id, user_id, written_name) values (?, ?, ?)
-               on conflict (team_id, user_id) do update set status = 'PENDING', role = 'MEMBER', chat_name = null,
+               on conflict (team_id, user_id) do update set status = 'PENDING', role = 'MEMBER',
                    written_name = excluded.written_name, requested_at = now(), decided_by = null, decided_at = null
                where team_member.status in ('LEFT', 'REJECTED', 'REMOVED') returning id""",
         ).params(teamId, userId, writtenName.trim()).query(Long::class.java).optional().ifPresent {
@@ -251,7 +261,7 @@ class MembershipService(private val db: JdbcClient) {
             ?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED") && it.chatName != null } ?: throw IllegalArgumentException("없는 팀원이에요")
 
     fun requireFormerOrCurrent(teamId: Long, userId: Long): Member =
-        find(teamId, userId)?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED") && it.chatName != null }
+        find(teamId, userId)?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED", "PENDING") && it.chatName != null }
             ?: throw AccessDenied("이 팀의 대화 속 이름이 연결된 적이 없어요")
 
     /** 예약 시각이 지난 팀을 지운다(원문·장부·할 일은 외래 키 cascade). 지운 팀 수 */
