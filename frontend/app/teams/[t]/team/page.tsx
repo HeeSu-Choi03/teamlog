@@ -28,7 +28,7 @@ export default function TeamTab() {
   const [names, setNames] = useState<Record<number, string>>({})
   const [channels, setChannels] = useState<Channel[]>([])
   const [slack, setSlack] = useState<string | null>(null)
-  const [kakaoUntil, setKakaoUntil] = useState<string | null>(null)
+  const [kakaoUntil, setKakaoUntil] = useState<string | null>(null) // null 불러오는 중, "" 없음, "?" 실패
   const [accounts, setAccounts] = useState<{ account: string; name: string }[]>([])
   const [deletionAt, setDeletionAt] = useState<string | null>(null)
   const [reports, setReports] = useState<{ id: number; decisionId: number; topic: string; kind: string; note: string }[]>([])
@@ -40,7 +40,7 @@ export default function TeamTab() {
     api<Channel[]>(`/teams/${t}/channels`).then(setChannels).catch(() => {})
     api<{ workspace: string | null }>(`/teams/${t}/slack`).then(r => setSlack(r.workspace)).catch(() => {})
     // D11: 카톡은 마지막으로 올린 대화가 어디까지인지
-    api<{ kind: string; coveredUntil: string | null }[]>(`/teams/${t}/sources`).then(xs => setKakaoUntil(xs.filter(x => x.kind === "KAKAO_FILE" || x.kind === "PASTE").map(x => x.coveredUntil ?? "").sort().at(-1) || null)).catch(() => {})
+    api<{ until: string | null }>(`/teams/${t}/sources/kakao`).then(x => setKakaoUntil(x.until ?? "")).catch(() => setKakaoUntil("?"))
     api<{ account: string; name: string }[]>(`/teams/${t}/accounts/unlinked`).then(setAccounts).catch(() => {})
     api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(() => {})
     if (org) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(() => {})
@@ -162,15 +162,15 @@ export default function TeamTab() {
       {sec === "import" && <>
       <p className="sub" style={{ marginTop: 0 }}>장부는 하나, 출처로 구분해요</p>
       <div className="list">
-        <div className="stat"><span>카카오톡<span className="sub" style={{ display: "block", margin: 0 }}>{kakaoUntil ? `${day(kakaoUntil)} ${kakaoUntil.slice(11, 16)}까지 올림` : "아직 올리지 않았어요"}</span></span>
+        <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>카카오톡<span className="sub" style={{ display: "block", margin: 0 }}>{kakaoUntil === null ? " " : kakaoUntil === "?" ? "불러오지 못했어요" : kakaoUntil ? `${day(kakaoUntil)} ${kakaoUntil.slice(11, 16)}까지 올림` : "아직 올리지 않았어요"}</span></span>
           <Link className="btn sm" href={`/teams/${t}/records`}>올리기</Link></div>
-        <div className="stat"><span>슬랙<span className="sub" style={{ display: "block", margin: 0 }}>{slack ? `${slack} 워크스페이스` : "채널에 봇을 넣으면 새 메시지를 가져와요"}</span></span>
-          <span style={{ display: "flex", gap: 4, alignItems: "center" }}>
+        <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>슬랙<span className="sub" style={{ display: "block", margin: 0 }}>{slack ? `${slack} 워크스페이스` : "채널에 봇을 넣으면 새 메시지를 가져와요"}</span></span>
+          <span style={{ display: "flex", gap: 4, alignItems: "center", flex: "none" }}>
             {slack && <span className="tag ok"><Icon n="check" />연결됨</span>}
-            {org && (slack ? <button className="btn ghost sm" onClick={() => confirm("슬랙 연결을 끊을까요? 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/slack`, { method: "DELETE" }), "슬랙 연결을 끊었어요")}>끊기</button>
+            {org && (slack ? <button className="btn ghost sm" onClick={() => confirm("슬랙 연결을 끊을까요? 연결한 슬랙 채널 목록도 지워지고, 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/slack`, { method: "DELETE" }), "슬랙 연결을 끊었어요")}>끊기</button>
               : <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/slack/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>)}
           </span></div>
-        <div className="stat"><span>디스코드<span className="sub" style={{ display: "block", margin: 0 }}>서버 관리자만 연결할 수 있어요</span></span>
+        <div className="stat"><span>디스코드<span className="sub" style={{ display: "block", margin: 0 }}>{org ? "디스코드 서버 관리자 권한이 있어야 해요" : "정리 담당이 연결해요"}</span></span>
           {org && <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/discord/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>}</div>
       </div>
       {channels.length > 0 && <><h2>가져오는 채널</h2>
