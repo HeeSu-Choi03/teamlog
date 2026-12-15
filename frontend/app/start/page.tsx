@@ -18,7 +18,7 @@ export default function Start() {
   const [notice, setNotice] = useState<string | null>(null)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
-    if (q.get("new")) Promise.resolve().then(() => setMode("new")) // B11 '새 팀 만들기'에서 바로
+    if (q.get("new") || q.get("link")) Promise.resolve().then(() => setMode(q.get("new") ? "new" : "link")) // B11 시트에서 바로
     const r = q.get("slack") ?? q.get("discord")
     if (r === "fail" || r === "cancel") Promise.resolve().then(() => setNotice(r === "fail" ? "연결하지 못했어요. 팀 탭에서 다시 해 주세요" : "연결을 취소했어요"))
     api<Team[]>("/teams").then(setTeams).catch(e => { if (!(e instanceof ApiError && e.status === 401)) setErr(e.message) })
