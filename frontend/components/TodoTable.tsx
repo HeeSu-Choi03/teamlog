@@ -14,6 +14,8 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
   const [sort, setSort] = useState<{ k: "owner" | "due"; up: boolean }>({ k: "due", up: true })
   const [sel, setSel] = useState<Set<number>>(new Set())
   const [due, setDue] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [bulkErr, setBulkErr] = useState<string | null>(null)
   const today = kstToday()
 
   const live = (x: Todo) => !x.done
@@ -31,11 +33,18 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
   const picked = rows.filter(x => sel.has(x.id))
   const toggle = (id: number) => setSel(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const all = picked.length === rows.length && rows.length > 0
+  const pickable = org && !ro && f !== "done" // 끝난 일은 담당을 바꾸면 다시 열려서 묶음 대상에서 뺀다
 
   async function bulk(path: (x: Todo) => string, body: object) {
     // ponytail: 하나씩 보낸다. 묶음 API는 한 번에 수십 개를 바꾸게 되면
-    for (const x of picked) if (!(await act(() => api(path(x), { method: "PUT", body })))) return
-    setSel(new Set())
+    if (busy) return false
+    setBusy(true); setBulkErr(null)
+    let done = 0, why = ""
+    for (const x of picked) { try { await api(path(x), { method: "PUT", body }); done++ } catch (e) { why = (e as Error).message; break } }
+    await act(() => Promise.resolve()) // 다시 불러오기는 끝에 한 번
+    setBusy(false)
+    if (why) { setBulkErr(`${picked.length}개 중 ${done}개만 바꿨어요. ${why}`); return false }
+    setSel(new Set()); return true
   }
   const head = (k: "owner" | "due", label: string) => (
     <th aria-sort={sort.k === k ? (sort.up ? "ascending" : "descending") : "none"}>
@@ -48,24 +57,25 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
 
   return <>
     <div className="chips mt">{chip("open", "진행 중")}{chip("recheck", "다시 확인")}{chip("none", "담당자 없음")}{chip("done", "끝난 것")}</div>
-    {org && !ro && picked.length > 0 && (
-      <div className="bulk mt" role="toolbar" aria-label={`${picked.length}개 고름`}>
+    {pickable && picked.length > 0 && (
+      <div className="bulk mt" role="toolbar" aria-label={`${picked.length}개 고름`} aria-busy={busy}>
         <span>{picked.length}개 고름</span>
-        <select className="input" aria-label="고른 일의 담당자 바꾸기" value="" onChange={e => e.target.value && bulk(x => `/teams/${t}/todos/${x.id}/owner`, { memberId: e.target.value === "none" ? null : Number(e.target.value) })}>
+        <select className="input" aria-label="고른 일의 담당자 바꾸기" value="" disabled={busy} onChange={e => e.target.value && bulk(x => `/teams/${t}/todos/${x.id}/owner`, { memberId: e.target.value === "none" ? null : Number(e.target.value) })}>
           <option value="">담당자 바꾸기</option>
           <option value="none">담당자 없음</option>
           {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
         </select>
         <input type="date" className="input" aria-label="고른 일의 새 마감일" value={due} min={addDays(today, -365)} max={addDays(today, 365 * 5)} onChange={e => setDue(e.target.value)} />
-        <button className="btn sm" disabled={!due} onClick={() => bulk(x => `/teams/${t}/todos/${x.id}/due`, { due }).then(() => setDue(""))}>마감 바꾸기</button>
-        <button className="btn ghost sm" onClick={() => setSel(new Set())}>고르기 풀기</button>
+        <button className="btn sm" disabled={!due || busy} onClick={() => bulk(x => `/teams/${t}/todos/${x.id}/due`, { due }).then(ok => { if (ok) setDue("") })}>마감 바꾸기</button>
+        <button className="btn ghost sm" onClick={() => { setSel(new Set()); setBulkErr(null) }}>고르기 풀기</button>
+        {bulkErr && <p role="alert" style={{ flexBasis: "100%", margin: 0 }}>{bulkErr}</p>}
       </div>
     )}
-    {rows.length === 0 ? <div className="empty"><p>해당하는 할 일이 없어요</p></div> : (
-      <div className="list mt" style={{ overflowX: "auto" }}>
+    {rows.length === 0 ? (items.length > 0 && <div className="empty"><p>해당하는 할 일이 없어요</p></div>) : (
+      <div className="list mt" style={{ overflowX: "auto" }} tabIndex={0} role="region" aria-label="할 일 표">
         <table className="tbl">
           <thead><tr>
-            {org && !ro && <th style={{ width: 52 }}><input type="checkbox" aria-label="모두 고르기" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map(x => x.id)))} /></th>}
+            {pickable && <th style={{ width: 52 }}><input type="checkbox" aria-label="모두 고르기" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map(x => x.id)))} /></th>}
             <th>할 일</th>{head("owner", "담당")}{head("due", "마감")}<th>걸린 결정</th><th>상태</th>
           </tr></thead>
           <tbody>{rows.map(x => {
@@ -74,7 +84,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
             const d = ds.find(y => y.id === x.decisionId)
             return (
               <tr key={x.id} className={sel.has(x.id) ? "on" : undefined}>
-                {org && !ro && <td><input type="checkbox" aria-label={`${x.task} 고르기`} checked={sel.has(x.id)} onChange={() => toggle(x.id)} /></td>}
+                {pickable && <td><input type="checkbox" aria-label={`${x.task} 고르기`} checked={sel.has(x.id)} onChange={() => toggle(x.id)} /></td>}
                 <td className={x.done ? "done-t" : undefined} style={{ overflowWrap: "anywhere" }}>{x.task}</td>
                 <td className={name(x) ? undefined : "sub"}>{name(x) || "담당자 없음"}</td>
                 <td>{x.due ? day(x.due) : <span className="sub">날짜 없음</span>}</td>
@@ -82,8 +92,8 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
                 <td>
                   {late > 0 && <span style={{ color: "var(--bad)" }}>{late}일 지남</span>}
                   {x.recheck && !x.done && <span className="tag warn">다시 확인</span>}
-                  {own && !ro && <button className="btn ghost sm" aria-pressed={x.done} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }))}>{x.done ? "끝냄 풀기" : "끝냄"}</button>}
-                  {!own && x.done && <span className="sub">끝남</span>}
+                  {own && !ro && <button className="btn ghost sm" aria-label={`${x.task} ${x.done ? "끝냄 풀기" : "끝냄"}`} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }))}>{x.done ? "끝냄 풀기" : "끝냄"}</button>}
+                  {(!own || ro) && x.done && <span className="sub">끝남</span>}
                 </td>
               </tr>
             )
