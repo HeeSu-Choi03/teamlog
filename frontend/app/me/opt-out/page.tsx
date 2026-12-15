@@ -6,7 +6,7 @@ import { api } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 
 type ChatTeam = { id: number; name: string; chatName: string; left: boolean }
-type Preview = { chatName: string; messages: number; quotes: number; done: boolean }
+type Preview = { team: number; chatName: string; messages: number; quotes: number; done: boolean }
 
 /** P5 내 메시지 빼기: 나간 팀도 고를 수 있다. 빼면 되돌릴 수 없다 */
 export default function Page() { return <Suspense><OptOut /></Suspense> }
@@ -22,19 +22,21 @@ function OptOut() {
   const [ok, setOk] = useState(false)
 
   useEffect(() => {
-    api<ChatTeam[]>("/auth/chat-teams").then(ts => { setTeams(ts); setPick(ts.find(x => x.id === want)?.id ?? ts[0]?.id ?? null) }).catch(e => setErr(e.message))
+    // 팀 화면에서 왔는데 그 팀이 목록에 없으면 다른 팀을 대신 고르지 않는다(되돌릴 수 없는 일이라)
+    api<ChatTeam[]>("/auth/chat-teams").then(ts => { setTeams(ts); setPick(want ? ts.find(x => x.id === want)?.id ?? null : ts[0]?.id ?? null) }).catch(e => setErr(e.message))
   }, [want])
   useEffect(() => {
     if (pick == null) return
     let live = true
-    api<Preview>(`/teams/${pick}/opt-out`).then(x => { if (live) setP(x) }).catch(e => { if (live) setErr(e.message) })
+    api<Preview>(`/teams/${pick}/opt-out`).then(x => { if (live) setP({ ...x, team: pick }) }).catch(e => { if (live) setErr(e.message) })
     return () => { live = false }
   }, [pick])
 
   async function run() {
     if (busy || pick == null) return
     setBusy(true); setErr(null)
-    try { await api(`/teams/${pick}/opt-out`, { method: "POST" }); setP(await api<Preview>(`/teams/${pick}/opt-out`)); setOk(true) }
+    const id = pick
+    try { await api(`/teams/${id}/opt-out`, { method: "POST" }); setOk(true); setP({ ...await api<Preview>(`/teams/${id}/opt-out`), team: id }) }
     catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
 
@@ -46,11 +48,13 @@ function OptOut() {
       {teams?.length === 0 && <div className="empty"><p>대화 속 이름이 연결된 팀이 없어요</p></div>}
       {teams && teams.length > 0 && <>
         <div className="field"><label htmlFor="team">팀</label>
-          <select id="team" className="input" value={pick ?? ""} onChange={e => { setP(null); setOk(false); setErr(null); setPick(Number(e.target.value)) }}>
+          <select id="team" className="input" value={pick ?? ""} disabled={busy} onChange={e => { setP(null); setOk(false); setErr(null); setPick(Number(e.target.value)) }}>
+            {pick == null && <option value="">팀을 골라 주세요</option>}
             {teams.map(x => <option key={x.id} value={x.id}>{x.name} (단톡 이름: {x.chatName}){x.left ? " · 나간 팀" : ""}</option>)}
           </select>
         </div>
-        {!p ? (!err && <div className="skel" />) : <>
+        {pick == null ? <p className="info mt">이 팀에는 연결된 대화 속 이름이 없어요. 다른 팀을 골라 주세요</p>
+          : !p || p.team !== pick ? (!err && <div className="skel" />) : <>
           {ok && <p className="info mt" role="status">뺐어요. 앞으로 올리는 대화에서도 &lsquo;{p.chatName}&rsquo;의 말은 넣지 않아요</p>}
           {!ok && p.done && <p className="info mt">이 팀에서는 이미 뺐어요{p.messages > 0 ? `. 그 뒤 연결된 말 ${p.messages}개가 남아 있어요` : ""}</p>}
           <h2>빠지는 것 (되돌릴 수 없음)</h2>
@@ -69,7 +73,7 @@ function OptOut() {
         {err && <p className="err" role="alert">{err}</p>}
         <div className="acts mt2">
           <button className="btn" style={{ flex: 1 }} onClick={() => router.back()}>취소</button>
-          <button className="btn danger-fill" style={{ flex: 1 }} disabled={busy || !p || (p.done && p.messages === 0)} onClick={run}>{busy ? "빼는 중" : "내 메시지 빼기"}</button>
+          <button className="btn danger-fill" style={{ flex: 1 }} disabled={busy || !p || p.team !== pick || (p.done && p.messages === 0)} onClick={run}>{busy ? "빼는 중" : "내 메시지 빼기"}</button>
         </div>
       </>}
     </main>

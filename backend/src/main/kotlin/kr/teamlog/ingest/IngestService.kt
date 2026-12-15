@@ -506,11 +506,12 @@ class IngestService(
             .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target }
         val aliases = db.sql("select distinct unnest(author_aliases) from message where team_id = ? and not excluded").param(teamId)
             .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target } + accounts(teamId, me.id)
-        val ids = db.sql("select id from message where team_id = ? and not excluded and (author_name = any(?::text[]) or author_aliases && ?::text[])")
-            .params(teamId, authors.toTypedArray(), aliases.toTypedArray()).query(Long::class.java).list()
-        val quotes = if (ids.isEmpty()) 0L else db.sql("select count(*) from decision_evidence where message_id in (:ids)").param("ids", ids).query(Long::class.java).single()
+        // 수만 개여도 바인딩이 늘지 않게 한 쿼리로 센다
+        val (messages, quotes) = db.sql("""select count(*), coalesce(sum((select count(*) from decision_evidence e where e.message_id = m.id)), 0)
+               from message m where m.team_id = ? and not m.excluded and (m.author_name = any(?::text[]) or m.author_aliases && ?::text[])""")
+            .params(teamId, authors.toTypedArray(), aliases.toTypedArray()).query { rs, _ -> rs.getLong(1) to rs.getLong(2) }.single()
         val done = db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, me.chatName).query(Long::class.java).single() > 0
-        return mapOf("chatName" to me.chatName, "messages" to ids.size, "quotes" to quotes, "done" to done)
+        return mapOf("chatName" to me.chatName, "messages" to messages, "quotes" to quotes, "done" to done)
     }
 
     @Transactional
