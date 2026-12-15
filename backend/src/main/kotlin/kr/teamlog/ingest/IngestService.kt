@@ -174,8 +174,8 @@ class IngestService(
      * ponytail: 봇이 들어간 채널이면 어느 팀 담당이든 연결할 수 있다. 팀마다 슬랙 앱을 설치(OAuth)하게 되면 그 설치의 채널만 받기
      */
     fun connectChannel(teamId: Long, organizerUserId: Long, kind: String, channel: String) {
+        members.requireOrganizer(teamId, organizerUserId) // 팀원이 아니면 끝난 팀인지도 알 수 없게 먼저
         db.requireOpen(teamId)
-        members.requireOrganizer(teamId, organizerUserId)
         val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("모르는 채널 종류") }
         // 같은 채널이 다른 글자로 두 번 연결되지 않게 형식을 좁힌다(디스코드: 앞 0 없는 숫자, 슬랙: 대문자 C·G·D로 시작)
         val ok = if (kind == "DISCORD") channel.matches(Regex("""[1-9]\d{16,19}""")) else channel.matches(Regex("""[CGD][A-Z0-9]{8,}"""))
@@ -390,6 +390,7 @@ class IngestService(
     @Transactional
     fun note(teamId: Long, userId: Long, author: String, text: String, at: LocalDateTime? = null): String {
         val me = members.requireApproved(teamId, userId)
+        db.lockTeam(teamId) // 하루 20개 세기와 넣기 사이에 같은 사람이 동시에 넣지 못하게
         val a = author.trim().ifEmpty { me.chatName ?: me.writtenName }
         // 말한 사람은 지금 승인된 팀원 이름 중에서만(다른 사람 말처럼 꾸미지 못하게)
         val names = db.sql("select coalesce(chat_name, written_name) from team_member where team_id = ? and status = 'APPROVED'").param(teamId).query(String::class.java).list().filterNotNull()

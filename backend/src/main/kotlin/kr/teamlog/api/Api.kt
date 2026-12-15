@@ -163,7 +163,9 @@ class LedgerApi(private val ledger: LedgerService, private val board: BoardServi
             val key = ingest.note(t, me.userId, b.author, b.text, b.at)
             ledger.apply(t, kr.teamlog.extract.Extraction(listOf(kr.teamlog.extract.Decision(topic, value, evidence = listOf(key)))), listOf(key), me.userId)
         }
-        return mapOf("id" to ledger.decisions(t, me.userId).firstOrNull { kr.teamlog.ledger.normTopic(it.topic) == kr.teamlog.ledger.normTopic(topic) }?.id)
+        val d = ledger.decisions(t, me.userId).firstOrNull { kr.teamlog.ledger.normTopic(it.topic) == kr.teamlog.ledger.normTopic(topic) }
+        // 더 늦게 말한 값이 이미 있으면 값은 그대로이고 근거로만 붙는다: 화면이 성공처럼 보이지 않게 알려 준다
+        return mapOf("id" to d?.id, "applied" to (d != null && (d.value == value || d.proposed == value)))
     }
 
     @PostMapping("/decisions/{d}/reports") fun report(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: NewReport) = reports.report(t, me.userId, d, b.kind, b.note)

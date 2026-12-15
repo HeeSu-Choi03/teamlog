@@ -1,5 +1,6 @@
 "use client"
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { api, type Decision, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
@@ -17,7 +18,9 @@ export default function Record() {
   const [author, setAuthor] = useState("")
   const [names, setNames] = useState<string[]>([])
   // 메시지 시각(기기 시간 기준 지금, 분까지). 실제로 말한 때를 적어야 이후 대화가 값을 바로잡을 수 있다
-  const [at, setAt] = useState(() => { const d = new Date(); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) })
+  // 서버는 한국 시각으로 읽으니 기기 시간대와 상관없이 KST 지금
+  const [at, setAt] = useState(() => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 16))
+  const [onlyEvidence, setOnlyEvidence] = useState<number | null>(null)
   const [pick, setPick] = useState(NEW)
   const [topic, setTopic] = useState("")
   const [value, setValue] = useState("")
@@ -40,11 +43,19 @@ export default function Record() {
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
     try {
-      const r = await api<{ id: number | null }>(`/teams/${t}/notes`, { body: { text, author, topic: name, value, at } })
+      const r = await api<{ id: number | null; applied: boolean }>(`/teams/${t}/notes`, { body: { text, author, topic: name, value, at } })
+      if (!r.applied && r.id) { setOnlyEvidence(r.id); setBusy(false); return }
       router.push(r.id ? `/teams/${t}/d/${r.id}` : `/teams/${t}`)
     } catch (x) { setErr((x as Error).message); setBusy(false) }
   }
 
+  if (onlyEvidence) return (
+    <main className="body plain">
+      <h1 className="mt">근거로만 붙였어요</h1>
+      <p className="sub">그 뒤에 말한 값이 이미 있어서 결정 값은 그대로예요</p>
+      <Link className="btn primary block mt" href={`/teams/${t}/d/${onlyEvidence}`}>결정 보기</Link>
+    </main>
+  )
   if (team?.ended) return <main className="body"><p className="sub mt">끝난 팀이라 기록할 수 없어요</p></main>
   return (
     <main className="body plain">
