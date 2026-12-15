@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { addDays, api, ApiError, arrowKeys, day, isEnded, kstToday, useOnline, type Decision, type Member } from "@/lib/api"
+import { addDays, api, ApiError, arrowKeys, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
@@ -44,9 +44,9 @@ export default function Ledger() {
   // 끊겼을 때 보여 줄 마지막 장부(탭을 닫으면 지워지게 sessionStorage)
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const online = useOnline()
-  const load = useCallback(() => api<Decision[]>(`/teams/${t}/decisions`).then(x => {
+  const load = useCallback(() => { const since = ledgerEpoch(); return api<Decision[]>(`/teams/${t}/decisions`).then(x => {
     setDs(x); setSavedAt(null); setErr(null)
-    sessionStorage.setItem(`ledger:${t}`, JSON.stringify({ at: Date.now(), ds: x }))
+    saveLedger(`ledger:${t}`, { at: Date.now(), ds: x }, since)
   }).catch(e => {
     // 서버가 답했으면(권한 없음 등) 저장본은 버리고, 닿지 못했을 때만 저장본을 보여 준다
     if (e instanceof ApiError) { sessionStorage.removeItem(`ledger:${t}`); setErr(e.message); return }
@@ -55,7 +55,7 @@ export default function Ledger() {
       if (v) { setDs(v.ds); setSavedAt(v.at); return }
     } catch {}
     setErr("인터넷 연결을 확인해 주세요")
-  }), [t])
+  }) }, [t])
   useEffect(() => { load() }, [load, online]) // 끊기면 저장본으로, 다시 이어지면 새로
   useEffect(() => { if (team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/pending`).then(p => setPending(p.length)).catch(() => {}) }, [t, team])
 

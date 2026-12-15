@@ -5,9 +5,18 @@ export class ApiError extends Error {
 }
 
 /** 끊겼을 때 쓰는 장부 저장본(sessionStorage "ledger:팀"): 로그아웃·탈퇴·로그인 풀림·권한 없음이면 지운다 */
+let epoch = 0
 export function forgetLedger() {
+  epoch++ // 지우기 전에 시작한 요청이 끝나서 다시 저장하지 못하게
   if (typeof sessionStorage === "undefined") return
   Object.keys(sessionStorage).filter(k => k.startsWith("ledger:")).forEach(k => sessionStorage.removeItem(k))
+}
+
+/** 장부 저장본 쓰기: 요청을 시작한 뒤 로그아웃·401로 지워졌으면 쓰지 않고, 저장 실패(용량 등)는 무시한다 */
+export const ledgerEpoch = () => epoch
+export function saveLedger(key: string, value: unknown, since: number) {
+  if (since !== epoch) return
+  try { sessionStorage.setItem(key, JSON.stringify(value)) } catch {}
 }
 
 export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; text?: string } = {}): Promise<T> {
