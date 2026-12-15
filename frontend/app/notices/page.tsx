@@ -23,6 +23,7 @@ function line(n: Notice): React.ReactNode {
     }
     case "PROPOSED": return <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} <b>바뀌었을 수 있어요</b>(확인 필요)</>
     case "RECHECK": return <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} 바뀌어서 내 할 일 &ldquo;{n.value}&rdquo;{jo(n.value ?? "", "을", "를")} <b>다시 확인</b>해야 해요</>
+    case "DELETION": return <>{who} 팀 삭제를 예약했어요. {n.value ? day(n.value) : "7일 뒤"}에 모든 기록을 지워요</>
     case "DUE_SOON": return <>내 할 일 &ldquo;{n.value}&rdquo; <b>내일 마감</b>이에요</>
     case "CONFIRMED": { const q = `${n.topic}: ${n.value}`; return <>{who} &ldquo;{q}&rdquo;{jo(n.value ?? "", "을", "를")} 맞다고 확인했어요</> }
     default: return null
@@ -34,6 +35,7 @@ function href(n: Notice) {
   if (n.kind === "RECHECK" || n.kind === "DUE_SOON") return `${b}/todos`
   if (n.decisionId) return `${b}/d/${n.decisionId}`
   if (n.kind === "JOIN_REQUEST" || n.kind === "JOINED") return `${b}/team?s=members`
+  if (n.kind === "DELETION") return `${b}/team`
   return b
 }
 

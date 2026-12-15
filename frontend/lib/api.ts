@@ -108,3 +108,12 @@ export const jo = (w: string, a: string, b: string) => {
 /** P4 연결 끊김: 브라우저가 아는 온라인 여부 */
 const onlineSub = (f: () => void) => { addEventListener("online", f); addEventListener("offline", f); return () => { removeEventListener("online", f); removeEventListener("offline", f) } }
 export const useOnline = () => useSyncExternalStore(onlineSub, () => navigator.onLine, () => true)
+
+/** 결정 장부를 마크다운 파일로 받는다. 실패하면 오류 JSON이 파일로 받아지지 않게 먼저 받아 본다 */
+export async function downloadLedger(t: string | number, name?: string) {
+  const r = await fetch(`/api/teams/${t}/export`)
+  if (!r.ok) throw new Error("내보내지 못했어요. 잠시 뒤 다시 해 주세요")
+  const url = URL.createObjectURL(await r.blob())
+  const a = Object.assign(document.createElement("a"), { href: url, download: `${(name ?? "팀로그").replace(/[\\/:*?"<>|]/g, "_")} 결정 장부.md` })
+  a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) // 바로 지우면 사파리·파이어폭스에서 못 받는다
+}
