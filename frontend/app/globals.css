@@ -40,6 +40,8 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .tag{font-size:13px;font-weight:500;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink-2);white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
 .tag.ok{border-color:transparent;background:var(--accent-weak);color:var(--accent)}
 .tag.guess{border-style:dashed;border-color:var(--ink-3)}
+.tag.warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn-ink)}
+.topic .tag{max-width:60%;overflow:hidden;text-overflow:ellipsis}
 .tag svg.i{width:14px;height:14px}
 .warn{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:var(--r-lg);padding:var(--s4)}
 .warn .topic{color:var(--warn-ink)}

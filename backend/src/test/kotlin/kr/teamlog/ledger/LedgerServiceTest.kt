@@ -72,6 +72,16 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `보던 값이 그사이 바뀌었으면 확인하지 않는다`() {
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        val d = ledger.decisions(team, minjae).single()
+        ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대"))))
+        kotlin.test.assertFailsWith<IllegalStateException> { ledger.confirm(team, minjae, d.id, d.value, expected = d.value) }
+        ledger.confirm(team, minjae, d.id, "17일(목) 15시", expected = "17일(목) 15시")
+        assertEquals("CONFIRMED", ledger.decisions(team, minjae).single().status)
+    }
+
+    @Test
     fun `결정 아님은 장부에서 빠지고 같은 값은 다시 안 나오며 다른 값이면 돌아온다`() {
         ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
         val id = ledger.decisions(team, minjae).single().id

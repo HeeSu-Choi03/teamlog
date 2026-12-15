@@ -243,7 +243,7 @@ class LedgerService(
      * 팀원이 값을 확정한다. value는 지금 값(후보 버리기), 후보 값(후보 받기), 직접 고친 값 중 하나.
      * 확정하면 후보는 지워지고, 값이 바뀌었으면 바뀐 과정과 "다시 확인"을 남긴다.
      */
-    fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String) {
+    fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String, expected: String? = null) {
         val me = members.requireApproved(teamId, userId)
         val v = value.trim()
         val ok = v.codePointCount(0, v.length) in 1..200 &&
@@ -256,6 +256,8 @@ class LedgerService(
             db.lockTeam(teamId)
             db.requireOpen(teamId)
             val cur = current(teamId, decisionId)
+            // 화면이 보던 값과 지금 값이 다르면(그사이 정리·고침) 모르는 새 값을 덮지 않는다
+            check(expected == null || expected == cur) { "그사이 값이 바뀌었어요. 다시 확인해 주세요" }
             // 이미 같은 값으로 확정돼 있으면 처음 확정한 사람을 그대로 두고 후보만 버린다
             val confirmed = db.sql("select status = 'CONFIRMED' from decision where id = ?").param(decisionId).query { rs, _ -> rs.getBoolean(1) }.single()
             if (confirmed && cur == v) {
