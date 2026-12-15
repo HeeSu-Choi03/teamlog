@@ -498,6 +498,21 @@ class IngestService(
         ).param(teamId).query { rs, _ -> SourceRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getLong(6)) }.list()
     }
 
+    /** P5 미리 보기: 빠질 내 말 수와 그중 결정 근거로 쓰인 인용 수(이름·별칭·연결한 계정 ID 기준, optOut과 같은 대상) */
+    fun optOutPreview(teamId: Long, userId: Long): Map<String, Any?> {
+        val me = members.requireFormerOrCurrent(teamId, userId)
+        val target = normName(me.chatName!!)
+        val authors = db.sql("select distinct author_name from message where team_id = ? and not excluded").param(teamId)
+            .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target }
+        val aliases = db.sql("select distinct unnest(author_aliases) from message where team_id = ? and not excluded").param(teamId)
+            .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target } + accounts(teamId, me.id)
+        val ids = db.sql("select id from message where team_id = ? and not excluded and (author_name = any(?::text[]) or author_aliases && ?::text[])")
+            .params(teamId, authors.toTypedArray(), aliases.toTypedArray()).query(Long::class.java).list()
+        val quotes = if (ids.isEmpty()) 0L else db.sql("select count(*) from decision_evidence where message_id in (:ids)").param("ids", ids).query(Long::class.java).single()
+        val done = db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, me.chatName).query(Long::class.java).single() > 0
+        return mapOf("chatName" to me.chatName, "messages" to ids.size, "quotes" to quotes, "done" to done)
+    }
+
     @Transactional
     fun optOut(teamId: Long, userId: Long) {
         db.lockTeam(teamId)

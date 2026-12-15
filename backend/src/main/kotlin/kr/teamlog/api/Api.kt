@@ -148,6 +148,7 @@ class IngestApi(private val ingest: IngestService) {
     @PostMapping("/uploads/meeting") fun meeting(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody b: MeetingUpload) =
         ingest.consented(t, me.userId, consent, chat = false) { ingest.uploadMeeting(t, me.userId, b.text, b.startedAt, b.attendees, b.externals) }
     @PostMapping("/opt-out") fun optOut(me: Me, @PathVariable t: Long) = ingest.optOut(t, me.userId)
+    @GetMapping("/opt-out") fun optOutPreview(me: Me, @PathVariable t: Long) = ingest.optOutPreview(t, me.userId)
     @GetMapping("/sources") fun sources(me: Me, @PathVariable t: Long) = ingest.sources(t, me.userId)
     @GetMapping("/accounts/unlinked") fun unlinked(me: Me, @PathVariable t: Long) = ingest.unlinkedAccounts(t, me.userId).map { mapOf("account" to it.first, "name" to it.second) }
     @PostMapping("/accounts/{account}/link") fun link(me: Me, @PathVariable t: Long, @PathVariable account: String, @RequestParam(required = false) member: Long?) =
@@ -237,6 +238,7 @@ data class EmailVerify(val email: String, val code: String)
 @RequestMapping("/api/auth")
 class AuthApi(
     private val auth: kr.teamlog.auth.AuthService,
+    private val members: kr.teamlog.team.MembershipService,
     @Value("\${KAKAO_REST_KEY:}") private val kakaoKey: String,
     @Value("\${teamlog.base-url:http://localhost:8080}") private val baseUrl: String,
     @Value("\${teamlog.web-url:/}") private val webUrl: String,
@@ -253,6 +255,8 @@ class AuthApi(
     @GetMapping("/me") fun me(me: Me) = auth.account(me.userId).let { mapOf("id" to me.userId, "name" to it.name, "email" to it.email, "kakao" to it.kakao, "marketing" to it.marketing, "agreed" to it.agreed) }
     @PostMapping("/consent") fun consent(me: Me, @RequestBody b: Consent) = auth.consent(me.userId, b.age14, b.terms, b.privacy, b.overseas, b.marketing)
     @PutMapping("/marketing") fun marketing(me: Me, @RequestBody b: Marketing) = auth.setMarketing(me.userId, b.on)
+    @GetMapping("/withdraw") fun withdrawBlockers(me: Me) = mapOf("blockers" to members.withdrawBlockers(me.userId))
+    @GetMapping("/chat-teams") fun chatTeams(me: Me) = members.chatTeams(me.userId)
     @PostMapping("/withdraw") fun withdraw(me: Me): org.springframework.http.ResponseEntity<Void> {
         auth.withdraw(me.userId)
         return org.springframework.http.ResponseEntity.noContent().header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, "", java.time.Duration.ZERO)).build()
