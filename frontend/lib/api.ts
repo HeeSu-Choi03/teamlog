@@ -117,3 +117,8 @@ export async function downloadLedger(t: string | number, name?: string) {
   const a = Object.assign(document.createElement("a"), { href: url, download: `${(name ?? "팀로그").replace(/[\\/:*?"<>|]/g, "_")} 결정 장부.md` })
   a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) // 바로 지우면 사파리·파이어폭스에서 못 받는다
 }
+
+/** 화면 너비 조건(미디어 쿼리). 서버 렌더에서는 false */
+export const useMedia = (q: string) => useSyncExternalStore(
+  f => { const m = matchMedia(q); m.addEventListener("change", f); return () => m.removeEventListener("change", f) },
+  () => matchMedia(q).matches, () => false)

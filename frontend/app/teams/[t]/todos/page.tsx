@@ -1,7 +1,8 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
-import { addDays, api, arrowKeys, day, kstToday, type Decision, type Member, type Todo } from "@/lib/api"
+import { addDays, api, arrowKeys, day, kstToday, useMedia, type Decision, type Member, type Todo } from "@/lib/api"
+import { TodoTable } from "@/components/TodoTable"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
@@ -32,6 +33,7 @@ export default function Todos() {
 
   async function act(fn: () => Promise<unknown>) { setErr(null); try { await fn(); await load(); return true } catch (x) { setErr((x as Error).message); return false } }
   const me = team?.memberId
+  const wide = useMedia("(min-width:1024px)")
   const myName = members.find(m => m.id === me)
   const all = items ?? []
   const view = mine ? all.filter(x => x.ownerId != null && x.ownerId === me && !x.ownerLeft) : all
@@ -120,7 +122,7 @@ export default function Todos() {
       {items && view.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p></div>}
       {mine ? mineGroups.filter(([, xs]) => xs.length > 0).map(([name, xs, reason]) => (
         <section key={name}><h2>{name}</h2><div className="list">{xs.map(x => row(x, reason))}</div></section>
-      )) : teamGroups().map(([k, name, xs]) => (
+      )) : wide ? items && <TodoTable t={t} items={all} members={members} ds={ds} me={me} org={org} ro={ro} act={act} /> : teamGroups().map(([k, name, xs]) => (
         <section key={k}><h2>{name}</h2><div className="list">{xs.map(x => row(x))}</div></section>
       ))}
 
