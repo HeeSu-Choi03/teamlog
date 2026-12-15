@@ -4,11 +4,16 @@ export type PushPrefs = { ready: boolean; publicKey: string | null; off: string[
 
 const key = (b64: string) => Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))
 
-/** 이 기기에서 푸시를 받고 있는지(서비스 워커가 없으면 false) */
+/** 이 기기에서 푸시를 받고 있는지: 브라우저 구독이 이 계정으로 서버에도 있어야 켜짐.
+ *  브라우저 구독만 남았으면(등록 실패, 탈퇴 뒤 다시 가입 등) 다시 등록해 보고, 안 되면 꺼짐 */
 export async function pushOn(): Promise<boolean> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false
   const reg = await navigator.serviceWorker.getRegistration()
-  return !!(await reg?.pushManager.getSubscription())
+  const sub = await reg?.pushManager.getSubscription()
+  if (!sub) return false
+  const { registered } = await api<{ registered: boolean }>("/notices/push/status", { body: { endpoint: sub.endpoint } })
+  if (registered) return true
+  return api("/notices/push/subscribe", { body: sub.toJSON() }).then(() => true, () => false)
 }
 
 /** P6 알림 켜기: 권한을 묻고 구독해 서버에 알린다. 실패하면 이유를 문장으로 */
@@ -22,11 +27,15 @@ export async function enablePush(publicKey: string): Promise<void> {
   await api("/notices/push/subscribe", { body: sub.toJSON() })
 }
 
+/** 이 기기 알림 끄기. 로그아웃 앞에서도 부르므로 막히지 않게: 서버 해지는 3초까지만 기다리고
+ *  실패해도(동의 전 428·연결 끊김) 넘어간 뒤 브라우저 구독을 푼다. api()는 428에서 동의 화면으로 가 버려 쓰지 않는다 */
 export async function disablePush(): Promise<void> {
   if (!("serviceWorker" in navigator)) return
   const reg = await navigator.serviceWorker.getRegistration()
   const sub = await reg?.pushManager.getSubscription()
   if (!sub) return
-  await api("/notices/push/unsubscribe", { body: { endpoint: sub.endpoint } }).catch(() => {})
-  await sub.unsubscribe()
+  await fetch("/api/notices/push/unsubscribe", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }), signal: AbortSignal.timeout(3000),
+  }).catch(() => {})
+  await sub.unsubscribe().catch(() => false)
 }

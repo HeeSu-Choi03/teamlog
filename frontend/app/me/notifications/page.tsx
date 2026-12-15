@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { api } from "@/lib/api"
 import { disablePush, enablePush, pushOn, type PushPrefs } from "@/lib/push"
@@ -25,15 +25,21 @@ export default function Notifications() {
     pushOn().then(setOn).catch(() => setOn(false))
   }, [])
 
-  // 실패하면 서버 값으로 다시 맞춘다(연달아 누른 것이 섞이지 않게 되돌리기 대신)
-  const resync = (e: Error) => { setErr(e.message); api<PushPrefs>("/notices/push").then(setP).catch(() => {}) }
-  const save = (next: PushPrefs) => {
-    setP(next); setErr(null)
-    api("/notices/push", { method: "PUT", body: { off: next.off, quiet: next.quiet } }).catch(resync)
+  // 저장은 한 줄로 차례대로 보낸다(늦게 끝난 앞 요청이 뒤 조작을 덮지 않게). gen은 조작 차례:
+  // 실패하면 서버 값으로 다시 맞추되, 그 응답이 오기 전에 새로 누른 것이 있으면 버린다
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const gen = useRef(0)
+  const send = (path: string, body: unknown) => {
+    const g = ++gen.current
+    queue.current = queue.current.then(() => api(path, { method: "PUT", body })).catch((e: Error) => {
+      setErr(e.message)
+      return api<PushPrefs>("/notices/push").then(x => { if (gen.current === g) setP(x) }).catch(() => {})
+    })
   }
+  const save = (next: PushPrefs) => { setP(next); setErr(null); send("/notices/push", { off: next.off, quiet: next.quiet }) }
   const mute = (id: number, muted: boolean) => {
     setP(cur => cur && { ...cur, teams: cur.teams.map(t => t.id === id ? { ...t, muted } : t) }); setErr(null)
-    api(`/notices/push/teams/${id}`, { method: "PUT", body: { muted } }).catch(resync)
+    send(`/notices/push/teams/${id}`, { muted })
   }
   async function device() {
     if (!p?.publicKey) return

@@ -318,6 +318,7 @@ class NoticeApi(private val notices: kr.teamlog.notice.NoticeService, private va
     @PutMapping("/push") @ResponseStatus(HttpStatus.NO_CONTENT) fun setPush(me: Me, @RequestBody b: PushPrefsIn) = push.setPrefs(me.userId, b.off, b.quiet)
     @PutMapping("/push/teams/{t}") @ResponseStatus(HttpStatus.NO_CONTENT) fun mute(me: Me, @PathVariable t: Long, @RequestBody b: Muted) = push.mute(t, me.userId, b.muted)
     @PostMapping("/push/subscribe") @ResponseStatus(HttpStatus.NO_CONTENT) fun subscribe(me: Me, @RequestBody b: PushSub) = push.subscribe(me.userId, b.endpoint, b.keys.p256dh, b.keys.auth)
+    @PostMapping("/push/status") fun pushStatus(me: Me, @RequestBody b: PushSub) = mapOf("registered" to push.registered(me.userId, b.endpoint))
     @PostMapping("/push/unsubscribe") @ResponseStatus(HttpStatus.NO_CONTENT) fun unsubscribe(me: Me, @RequestBody b: PushSub) = push.unsubscribe(me.userId, b.endpoint)
     @GetMapping fun list(me: Me) = notices.list(me.userId)
     @GetMapping("/unread") fun unread(me: Me) = mapOf("count" to notices.unread(me.userId))

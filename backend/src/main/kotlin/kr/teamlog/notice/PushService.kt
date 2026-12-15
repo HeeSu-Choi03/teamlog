@@ -32,6 +32,7 @@ class PushService(
     @Value("\${TEAMLOG_VAPID_PRIVATE:}") private val privateKey: String,
     @Value("\${TEAMLOG_VAPID_SUBJECT:mailto:push@teamlog.test}") private val subject: String,
 ) {
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
     private val json = tools.jackson.databind.json.JsonMapper()
     fun ready() = publicKey.isNotBlank() && privateKey.isNotBlank()
@@ -40,15 +41,21 @@ class PushService(
         if (!ready()) throw NotReady("푸시 알림은 준비 중이에요")
         val u = runCatching { URI(endpoint) }.getOrNull()
         require(u != null && u.scheme == "https" && u.port in listOf(-1, 443) && pushHostOk(u.host) && endpoint.length <= 1000) { "구독 주소가 맞지 않아요" }
-        require(runCatching { WebPush.publicKey(WebPush.unb64(p256dh)) }.isSuccess && runCatching { WebPush.unb64(auth).size == 16 }.getOrDefault(false)) { "구독 키가 맞지 않아요" }
+        require(runCatching { WebPush.publicKey(WebPush.unb64(p256dh)) }.isSuccess && runCatching { WebPush.unb64(auth).size == 16 }.getOrDefault(false) &&
+            // 곡선 밖 점처럼 키 형식만 맞는 값은 실제로 암호화해 봐야 걸러진다
+            runCatching { WebPush.encrypt(ByteArray(1), WebPush.unb64(p256dh), WebPush.unb64(auth)) }.isSuccess) { "구독 키가 맞지 않아요" }
         // 같은 기기(endpoint)를 다른 계정이 다시 구독하면 그 계정으로 옮긴다
         db.sql(
             """insert into push_subscription(user_id, endpoint, p256dh, auth) values (?, ?, ?, ?)
-               on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth""",
+               on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, created_at = now()""",
         ).params(userId, endpoint, p256dh, auth).update()
-        // 한 사람 기기는 10대까지(오래된 것부터 지움)
-        db.sql("delete from push_subscription where user_id = ? and id not in (select id from push_subscription where user_id = ? order by id desc limit 10)").params(userId, userId).update()
+        // 한 사람 기기는 10대까지(오래 전에 등록한 것부터 지움, 다시 등록하면 새로 등록한 것으로)
+        db.sql("delete from push_subscription where user_id = ? and id not in (select id from push_subscription where user_id = ? order by created_at desc, id desc limit 10)").params(userId, userId).update()
     }
+
+    /** 이 기기 구독이 이 계정으로 서버에 있는지(브라우저 구독만 남은 경우를 가린다) */
+    fun registered(userId: Long, endpoint: String): Boolean =
+        db.sql("select count(*) from push_subscription where user_id = ? and endpoint = ?").params(userId, endpoint).query(Long::class.java).single() > 0
 
     fun unsubscribe(userId: Long, endpoint: String) {
         db.sql("delete from push_subscription where user_id = ? and endpoint = ?").params(userId, endpoint).update()
@@ -90,7 +97,8 @@ class PushService(
                returning id, created_at > now() - interval '10 minutes'""",
         ).query { rs, _ -> rs.getLong(1) to rs.getBoolean(2) }.list().filter { it.second }.map { it.first }
         val quiet = LocalTime.now(ZoneId.of("Asia/Seoul")).let { it.hour >= 23 || it.hour < 8 }
-        for (id in ids) runCatching { send(id, quiet) }
+        // 한 번만 보내고 실패는 버린다(늦은 알림은 의미 없음). 이유는 남긴다
+        for (id in ids) runCatching { send(id, quiet) }.onFailure { log.warn("푸시 보내기 실패 notice={}: {}", id, it.javaClass.simpleName) }
     }
 
     data class Sub(val id: Long, val endpoint: String, val p256dh: String, val auth: String)
@@ -102,7 +110,8 @@ class PushService(
         val pubRaw = WebPush.unb64(publicKey)
         val priv = WebPush.privateKey(WebPush.unb64(privateKey))
         // 기기들에 한꺼번에 보내고 다 끝날 때까지만 기다린다(한 곳이 느려도 5초)
-        subs.filter { pushHostOk(runCatching { URI(it.endpoint).host }.getOrNull()) }.map { s ->
+        // 구독 하나가 실패해도(키·주소 이상) 다른 기기에는 보낸다
+        subs.filter { pushHostOk(runCatching { URI(it.endpoint).host }.getOrNull()) }.mapNotNull { s -> runCatching {
             val req = HttpRequest.newBuilder(URI(s.endpoint)).timeout(Duration.ofSeconds(5))
                 .header("Content-Type", "application/octet-stream").header("Content-Encoding", "aes128gcm")
                 .header("TTL", "600").header("Urgency", "normal") // 10분 안에 못 받으면 버린다(늦은 알림은 의미 없음)
@@ -110,8 +119,9 @@ class PushService(
                 .POST(HttpRequest.BodyPublishers.ofByteArray(WebPush.encrypt(payload, WebPush.unb64(s.p256dh), WebPush.unb64(s.auth))))
                 .build()
             http.sendAsync(req, HttpResponse.BodyHandlers.discarding()).thenApply { s.id to it.statusCode() }.exceptionally { s.id to 0 }
-        }.forEach { f ->
+        }.onFailure { log.warn("푸시 구독 하나 건너뜀 sub={}: {}", s.id, it.javaClass.simpleName) }.getOrNull() }.forEach { f ->
             val (id, code) = f.join()
+            if (code !in 200..299 && code != 404 && code != 410) log.warn("푸시 서버 응답 sub={} status={}", id, code)
             if (code == 404 || code == 410) db.sql("delete from push_subscription where id = ?").param(id).update() // 기기가 구독을 끊었다
         }
     }
@@ -151,6 +161,6 @@ class PushService(
             "CONFIRMED" -> "확인된 결정: $topic $value" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
             else -> return@query null
         }
-        mapOf("title" to rs.getString(2), "body" to body.take(200), "url" to url)
+        mapOf("title" to rs.getString(2).take(60), "body" to body.take(200), "url" to url) // 암호화 한도(3800바이트) 안에
     }.list().firstOrNull()
 }
