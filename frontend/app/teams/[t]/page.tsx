@@ -61,15 +61,33 @@ export default function Ledger() {
   }) }, [t])
   useEffect(() => { load() }, [load, online]) // 끊기면 저장본으로, 다시 이어지면 새로
   useEffect(() => { if (online) api<{ from: string; to: string }[]>(`/teams/${t}/gaps`).then(setGaps).catch(() => {}) }, [t, online]) // 받지 못하면 전에 받은 것을 그대로
+  // B6m 팀원: 확인 필요는 목록에서 빼고 '이거 맞아요?' 카드 한 장으로(모르겠어요는 이 탭에서만 넘김)
+  const member = !!team && team.role !== "ORGANIZER"
+  const [until, setUntil] = useState<string | null>(null)
+  const [mine, setMine] = useState(0)
+  const [skip, setSkip] = useState<number[]>([])
+  useEffect(() => { try { setSkip(JSON.parse(sessionStorage.getItem(`skip:${t}`) ?? "[]")) } catch {} }, [t]) // eslint-disable-line react-hooks/set-state-in-effect
+  useEffect(() => {
+    api<{ coveredUntil: string | null }[]>(`/teams/${t}/sources`).then(x => setUntil(x.map(s => s.coveredUntil ?? "").sort().at(-1) || null)).catch(() => {})
+    api<{ done: boolean }[]>(`/teams/${t}/board?mine=true`).then(x => setMine(x.filter(i => !i.done).length)).catch(() => {})
+  }, [t])
+  const unsure = (ds ?? []).filter(d => d.status === "NEEDS_CHECK")
+  const q1 = member && !isEnded(team) ? unsure.find(d => !skip.includes(d.id)) : undefined
+  const [qBusy, setQBusy] = useState(false)
+  async function sure(d: Decision) {
+    setQBusy(true)
+    try { await api(`/teams/${t}/decisions/${d.id}/confirm`, { body: { value: d.value } }); await load() } catch (x) { setErr((x as Error).message) } finally { setQBusy(false) }
+  }
+  function later(id: number) { const n = [...skip, id]; setSkip(n); sessionStorage.setItem(`skip:${t}`, JSON.stringify(n)) }
   useEffect(() => { if (team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/pending`).then(p => setPending(p.length)).catch(() => {}) }, [t, team])
 
-  const shown = useMemo(() => (ds ?? []).filter(d =>
+  const shown = useMemo(() => (ds ?? []).filter(d => !(member && d.status === "NEEDS_CHECK") &&
     (f === "all" || (f === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (f === "changed" && d.history.length > 1)) &&
-    (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, f, q])
+    (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, f, q, member])
   const cur = wide ? ((ds ?? []).find(x => x.id === sel) ?? shown[0]) : undefined // 고른 결정은 필터에서 빠져도 그대로 둔다
   const clashes = (ds ?? []).filter(d => d.status === "CONFIRMED" && d.proposed) // B6: 확인된 결정과 다른 말이 새로 나옴
   const clash = clashes[0]
-  const count = (k: typeof f) => (ds ?? []).filter(d => k === "all" || (k === "check" ? d.status === "NEEDS_CHECK" || d.proposed : d.history.length > 1)).length
+  const count = (k: typeof f) => (ds ?? []).filter(d => !(member && d.status === "NEEDS_CHECK")).filter(d => k === "all" || (k === "check" ? d.status === "NEEDS_CHECK" || d.proposed : d.history.length > 1)).length
 
   async function ask(e: React.FormEvent) {
     e.preventDefault(); if (!q.trim()) return
@@ -85,6 +103,16 @@ export default function Ledger() {
         <button className="btn primary block mt" onClick={download} disabled={exporting}>{exporting ? "내보내는 중" : "결정 장부 내보내기"}</button>
         {exportErr && <p className="err" role="alert">{exportErr}</p>}
       </>}
+      {until && <p className="sub mt">{day(until)} {until.slice(11, 16)} 대화까지</p>}
+      {q1 && <section className="info" style={{ display: "block" }} aria-labelledby="q1">
+        <h2 id="q1" style={{ margin: 0, fontSize: 16 }}>이거 맞아요?</h2>
+        <p style={{ margin: "4px 0 0", overflowWrap: "anywhere" }}>{q1.topic}: {q1.value} <span style={{ color: "var(--ink-2)", fontSize: 14 }}>(AI 추정)</span></p>
+        <div className="acts">
+          <button className="btn primary sm" disabled={qBusy} onClick={() => sure(q1)}>맞아요</button>
+          <Link className="btn sm" href={`/teams/${t}/d/${q1.id}`}>아니에요</Link>
+          <button className="btn ghost sm" onClick={() => later(q1.id)}>모르겠어요</button>
+        </div>
+      </section>}
       <form onSubmit={ask} className="search mt" role="search">
         <Icon n="search" />
         <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null) }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
@@ -93,7 +121,7 @@ export default function Ledger() {
       {answer && <div className="answer" aria-live="polite">{answer.text}</div>}
 
       <div className="chips" role="tablist" onKeyDown={arrowKeys}>
-        {([["all", "전체"], ["check", "확인 필요"], ["changed", "바뀐 것"]] as const).map(([k, l]) =>
+        {([["all", "전체"], ["check", member ? "바뀌었을 수 있어요" : "확인 필요"], ["changed", "바뀐 것"]] as const).filter(([k]) => !member || k !== "check" || clashes.length > 0).map(([k, l]) =>
           <button key={k} role="tab" aria-selected={f === k} tabIndex={f === k ? 0 : -1} className={`chip${f === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
       </div>
 
@@ -130,7 +158,7 @@ export default function Ledger() {
                 if (e.detail === 0) requestAnimationFrame(() => document.getElementById("detail")?.focus()) // 키보드로 고르면 상세로
               }}>
               <div className="topic"><span>{d.topic}</span>
-                <span className={`tag${d.status === "CONFIRMED" ? " ok" : d.status === "AI_CONFIDENT" ? " guess" : ""}`}>{d.status === "CONFIRMED" && <Icon n="check" />}{d.proposed ? "바뀐 값 확인" : LABEL[d.status]}</span></div>
+                <span className={`tag${d.status === "CONFIRMED" ? " ok" : d.status === "AI_CONFIDENT" ? " guess" : ""}`}>{d.status === "CONFIRMED" && <Icon n="check" />}{d.proposed ? (member ? "바뀌었을 수 있어요" : "바뀐 값 확인") : d.status === "CONFIRMED" && d.confirmedBy ? `${d.confirmedBy} 확인` : LABEL[d.status]}</span></div>
               <div className="now">{d.value}</div>
               {d.history.length > 1 && <div className="was">{d.history[d.history.length - 2]}</div>}
             </Link>
@@ -138,6 +166,8 @@ export default function Ledger() {
         </div>
         {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} /></aside>}
       </div>}
+      {member && unsure.length > 0 && <Link className="btn block mt" href={`/teams/${t}/check`}>AI가 확신하지 못한 결정 {unsure.length}개 보기</Link>}
+      {member && mine > 0 && <p className="sub mt">내 할 일 {mine}개는 <Link href={`/teams/${t}/todos`}>할 일 탭</Link>에 있어요</p>}
       {isEnded(team) && <Retention />}
     </main>
   )

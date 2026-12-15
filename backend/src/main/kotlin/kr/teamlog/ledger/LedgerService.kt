@@ -23,6 +23,7 @@ data class LedgerDecision(
     val history: List<String>, // 처음 값부터 지금 값까지
     val proposed: String? = null, // 확정 값과 다른 AI 후보
     val historyAt: List<String?> = emptyList(), // history와 같은 순서의 바뀐 시각(KST, 첫 이전 값은 모름 = null)
+    val confirmedBy: String? = null, // 확인한 팀원의 단톡 이름(나간 사람은 null)
 )
 
 private val log = org.slf4j.LoggerFactory.getLogger(LedgerService::class.java)
@@ -353,12 +354,13 @@ class LedgerService(
                             where c.decision_id = d.id and c.old_value is not null
                               and c.id = (select min(id) from decision_change where decision_id = d.id)
                           union all
-                          select to_char(c.changed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS'), c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}')
+                          select to_char(c.changed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS'), c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}'),
+                      (select coalesce(m.chat_name, m.written_name) from team_member m where m.id = d.confirmed_by and m.status = 'APPROVED')
                from decision d where d.team_id = ? and d.status <> 'DISMISSED' order by d.updated_at desc""",
         ).param(teamId).query { rs, _ ->
             @Suppress("UNCHECKED_CAST")
             LedgerDecision(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), (rs.getArray(6).array as Array<String>).toList(), rs.getString(5),
-                (rs.getArray(7).array as Array<String?>).toList())
+                (rs.getArray(7).array as Array<String?>).toList(), rs.getString(8))
         }.list()
     }
 }
