@@ -26,6 +26,9 @@ p{font-size:16px;line-height:1.6}
 .btn.sm{min-height:44px;font-size:14px;padding:0 var(--s3)}
 .btn.block{width:100%}
 .btn.danger{color:var(--bad)}
+.btn.danger-fill{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.danger-fill:disabled{opacity:.45}
+.link{background:none;border:0;padding:0;font:inherit;color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:24px}
 svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg)}
 .row{display:block;padding:var(--s4);border-top:1px solid var(--line)}

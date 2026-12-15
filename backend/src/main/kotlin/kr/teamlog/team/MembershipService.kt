@@ -232,9 +232,13 @@ class MembershipService(private val db: JdbcClient) {
     @Transactional
     fun scheduleDeletion(teamId: Long, organizerUserId: Long): java.time.OffsetDateTime {
         db.lockTeam(teamId)
-        requireOrganizer(teamId, organizerUserId)
-        return db.sql("update team set deletion_scheduled_at = coalesce(deletion_scheduled_at, now() + interval '7 days') where id = ? returning deletion_scheduled_at")
+        val me = requireOrganizer(teamId, organizerUserId)
+        val was = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query { rs, _ -> rs.getBoolean(1) }.single()
+        val at = db.sql("update team set deletion_scheduled_at = coalesce(deletion_scheduled_at, now() + interval '7 days') where id = ? returning deletion_scheduled_at")
             .param(teamId).query { rs, _ -> rs.getObject(1, java.time.OffsetDateTime::class.java) }.single()
+        // 한 사람이 몰래 지우지 못하게 팀원 모두에게 알린다(처음 예약할 때만)
+        if (!was) db.notice(teamId, "DELETION", actorId = me.id, memberId = me.id, value = at.atZoneSameInstant(java.time.ZoneId.of("Asia/Seoul")).toLocalDate().toString())
+        return at
     }
 
     /** 삭제 예약 취소(정리 담당 누구나). 예약 시각이 이미 지났으면 취소할 수 없다 */
@@ -244,6 +248,7 @@ class MembershipService(private val db: JdbcClient) {
         requireOrganizer(teamId, organizerUserId)
         val n = db.sql("update team set deletion_scheduled_at = null where id = ? and (deletion_scheduled_at is null or deletion_scheduled_at > now())").param(teamId).update()
         if (n == 0) throw IllegalStateException("삭제 시각이 지나 취소할 수 없어요")
+        db.sql("delete from notice where team_id = ? and kind = 'DELETION'").param(teamId).update() // 취소되면 예약 알림도 거둔다
     }
 
     /** 삭제 예약 시각(승인된 팀원 누구나 볼 수 있다: 정리 담당 한 명이 몰래 지우지 못하게). 없으면 null */
