@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
 import { addDays, api, arrowKeys, day, kstToday, type Decision, type Member, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
@@ -41,10 +41,18 @@ export default function Todos() {
   // 직접 추가: 내 할 일에서는 나에게, 팀 전체에서는 정리 담당이 담당을 고른다
   const [adding, setAdding] = useState(false)
   const [task, setTask] = useState(""); const [due, setDue] = useState(""); const [owner, setOwner] = useState("")
+  const [formErr, setFormErr] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  // 폼이 닫히면 '추가' 버튼으로 포커스를 돌린다(폼이 사라지며 포커스를 잃지 않게)
+  const close = () => { setAdding(false); setFormErr(null); requestAnimationFrame(() => opener.current?.focus()) }
   async function add(e: React.FormEvent) {
     e.preventDefault()
+    if (saving) return
+    setSaving(true); setFormErr(null)
     const memberId = mine ? me : owner ? Number(owner) : null
-    if (await act(() => api(`/teams/${t}/todos`, { body: { task, due: due || null, memberId } }))) { setTask(""); setDue(""); setAdding(false) }
+    try { await api(`/teams/${t}/todos`, { body: { task, due: due || null, memberId } }); setTask(""); setDue(""); await load(); close() }
+    catch (x) { setFormErr((x as Error).message) } finally { setSaving(false) }
   }
 
   const why = (x: Todo) => {
@@ -62,10 +70,10 @@ export default function Todos() {
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className={x.done ? "done-t" : undefined} style={{ fontSize: 16, lineHeight: 1.5, overflowWrap: "anywhere" }}>{x.task}</div>
-          {reason && x.recheck ? <div className="tag warn mt" style={{ whiteSpace: "normal", borderRadius: 8, padding: "4px 8px" }}>{why(x)}</div>
-            : <div className="due">{x.due ? `${day(x.due)}까지` : "날짜 없음"}
-              {late && <span className="tag warn" style={{ marginLeft: 6 }}>마감 지남</span>}
-              {x.recheck && !x.done && <span className="tag warn" style={{ marginLeft: 6 }}>다시 확인</span>}</div>}
+          <div className="due">{x.due ? `${day(x.due)}까지` : "날짜 없음"}
+            {late && <span className="tag warn" style={{ marginLeft: 6 }}>마감 지남</span>}
+            {x.recheck && !x.done && !reason && <span className="tag warn" style={{ marginLeft: 6 }}>다시 확인</span>}</div>
+          {reason && x.recheck && <div className="tag warn mt" style={{ whiteSpace: "normal", borderRadius: 8, padding: "4px 8px" }}>{why(x)}</div>}
           {org && !x.done && !mine && (
             <select className="input mt" style={{ minHeight: 44, width: "auto" }} aria-label={`${x.task} 담당 지정`} value={x.ownerId ?? ""}
               onChange={e => act(() => api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: e.target.value ? Number(e.target.value) : null } }))}>
@@ -92,8 +100,8 @@ export default function Todos() {
   const teamGroups = () => {
     const m = new Map<string, Todo[]>()
     for (const x of view) { const k = x.ownerLeft ? "left" : String(x.ownerId ?? "none"); m.set(k, [...(m.get(k) ?? []), x]) }
-    const rank = (k: string) => k === "none" ? 2 : k === "left" ? 1 : 0
-    return [...m.entries()].sort(([a], [b]) => rank(a) - rank(b))
+    const rank = (k: string) => k === "none" ? 3 : k === "left" ? 2 : k === String(me) ? 0 : 1
+    return [...m.entries()].sort(([a, x], [b, y]) => rank(a) - rank(b) || (x[0].ownerName ?? "").localeCompare(y[0].ownerName ?? "", "ko"))
       .map(([k, v]) => [k, v[0].ownerLeft ? "나간 팀원" : v[0].ownerName ?? "담당자 없음", [...v.filter(x => !x.done), ...v.filter(x => x.done)]] as const)
   }
 
@@ -121,17 +129,18 @@ export default function Todos() {
           <div className="field" style={{ marginTop: 0 }}><label htmlFor="task">{mine ? "빠진 내 일" : "할 일"}</label>
             <input id="task" className="input" value={task} onChange={e => setTask(e.target.value)} maxLength={200} required autoFocus /></div>
           <div className="field"><label htmlFor="due">마감일 (없으면 비워 두세요)</label>
-            <input id="due" type="date" className="input" value={due} onChange={e => setDue(e.target.value)} /></div>
+            <input id="due" type="date" className="input" value={due} onChange={e => setDue(e.target.value)} min={addDays(today, -365)} max={addDays(today, 365 * 5)} /></div>
           {!mine && <div className="field"><label htmlFor="owner">담당</label>
             <select id="owner" className="input" value={owner} onChange={e => setOwner(e.target.value)}>
               <option value="">담당자 없음</option>
               {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
             </select></div>}
-          <div className="acts"><button className="btn primary sm" disabled={!task.trim()}>더하기</button><button type="button" className="btn ghost sm" onClick={() => setAdding(false)}>취소</button></div>
+          {formErr && <p className="err" role="alert">{formErr}</p>}
+          <div className="acts"><button className="btn primary sm" disabled={!task.trim() || saving}>더하기</button><button type="button" className="btn ghost sm" onClick={close}>취소</button></div>
         </form>
       ) : (
         <div className="acts">
-          {(mine || org) && <button className="btn sm" onClick={() => setAdding(true)}>{mine ? "빠진 내 일 추가" : "할 일 추가"}</button>}
+          {(mine || org) && <button ref={opener} className="btn sm" onClick={() => setAdding(true)}>{mine ? "빠진 내 일 추가" : "할 일 추가"}</button>}
           {mine && unowned > 0 && <button className="btn sm" onClick={() => setMine(false)}>담당자 없는 일 {unowned}</button>}
         </div>
       ))}

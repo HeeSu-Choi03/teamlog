@@ -54,14 +54,18 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
         db.requireOpen(teamId)
         db.lockTeam(teamId)
         val me = members.requireApproved(teamId, userId)
-        val t = task.trim()
-        require(t.codePointCount(0, t.length) in 1..200 && t.none { Character.isISOControl(it) || Character.getType(it) == Character.FORMAT.toInt() } && t.any { !it.isWhitespace() }) { "할 일은 1~200자로 써 주세요" }
+        val t = kr.teamlog.ledger.sameTask(task)
+        require(kr.teamlog.ledger.cleanText(t)) { "할 일은 1~200자로 써 주세요" }
+        val today = kr.teamlog.team.RetentionService.today()
+        require(due == null || due in today.minusYears(1)..today.plusYears(5)) { "마감일은 1년 전부터 5년 뒤 사이로 정해 주세요" }
         if (me.role != "ORGANIZER") require(memberId == me.id) { "팀원은 자기 할 일만 더할 수 있어요" }
         if (memberId != null) {
             val ok = db.sql("select count(*) from team_member where id = ? and team_id = ? and status = 'APPROVED'").params(memberId, teamId).query(Long::class.java).single() == 1L
             require(ok) { "팀원을 찾지 못했어요" }
         }
-        check(db.sql("select count(*) from todo where team_id = ? and task = ?").params(teamId, t).query(Long::class.java).single() == 0L) { "같은 할 일이 이미 있어요" }
+        // 정리(AI)도 이름이 같으면 새로 만들지 않으니, 끝낸 일·남의 일과 겹쳐도 거절한다
+        val dup = db.sql("select task from todo where team_id = ?").param(teamId).query(String::class.java).list().any { it != null && kr.teamlog.ledger.sameTask(it) == t }
+        check(!dup) { "같은 이름의 할 일이 팀에 이미 있어요. 팀 전체에서 찾아보세요" }
         return db.sql("insert into todo(team_id, task, owner_id, due) values (?, ?, ?, ?) returning id")
             .params(listOf<Any?>(teamId, t, memberId, due)).query(Long::class.java).single()
     }
