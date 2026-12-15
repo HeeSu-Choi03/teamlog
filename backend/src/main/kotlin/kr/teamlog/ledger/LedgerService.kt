@@ -40,6 +40,15 @@ private val SEEN_TYPES = setOf(
 )
 private val BLANK_LOOKING = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
 
+/** 사람이 쓴 짧은 글(확정 값, 할 일): 1~200자, 제어·서식·줄 구분·짝 없는 서로게이트 거절, 보이는 글자 하나 이상 */
+fun cleanText(v: String) = v.codePointCount(0, v.length) in 1..200 &&
+    v.codePoints().noneMatch { (Character.getType(it).toByte() in BAD_TYPES && it != 0x200D) || it in 0xD800..0xDFFF } &&
+    // 한글 채움 문자·점자 빈칸처럼 글자로 분류되지만 안 보이는 것은 빼고
+    v.codePoints().anyMatch { Character.getType(it).toByte() in SEEN_TYPES && it !in BLANK_LOOKING }
+
+/** 같은 할 일인지 볼 때: 한글 조합 방식(NFC)·앞뒤·겹친 공백 차이는 같은 것으로 */
+fun sameTask(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC).trim().replace(Regex("\\s+"), " ")
+
 /** parts: 나눈 조각 수, failed: 읽지 못해 다음 정리로 미룬 조각 수 */
 data class SummarizeResult(val parts: Int, val failed: Int)
 
@@ -217,12 +226,14 @@ class LedgerService(
 
         for (t in ex.todos) {
             if (ids(t.evidence).isEmpty()) continue
-            val exists = db.sql("select count(*) from todo where team_id = ? and task = ?").params(teamId, t.task).query { rs, _ -> rs.getLong(1) }.single() > 0
+            val task = sameTask(t.task) // 직접 더한 할 일과 같은 기준으로 저장·비교
+            if (task.isEmpty()) continue
+            val exists = db.sql("select count(*) from todo where team_id = ? and task = ?").params(teamId, task).query { rs, _ -> rs.getLong(1) }.single() > 0
             if (exists) {
                 // 먼저 생긴 할 일이 나중에 생긴 결정에 걸리도록, 아직 연결이 없는 같은 이름 할 일을 모두 잇는다
                 t.decision?.let { topic ->
                     db.sql("update todo set decision_id = (select id from decision where team_id = ? and topic_norm = ? and status <> 'DISMISSED') where team_id = ? and task = ? and decision_id is null")
-                        .params(teamId, normTopic(topic), teamId, t.task).update()
+                        .params(teamId, normTopic(topic), teamId, task).update()
                 }
                 continue
             }
@@ -235,7 +246,7 @@ class LedgerService(
             }
             val due = t.due?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
             db.sql("insert into todo(team_id, task, owner_id, decision_id, due) values (?, ?, ?, ?, ?)")
-                .params(listOf<Any?>(teamId, t.task, owner, decisionId, due)).update()
+                .params(listOf<Any?>(teamId, task, owner, decisionId, due)).update()
         }
     }
 
@@ -246,12 +257,7 @@ class LedgerService(
     fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String, expected: String? = null) {
         val me = members.requireApproved(teamId, userId)
         val v = value.trim()
-        val ok = v.codePointCount(0, v.length) in 1..200 &&
-            // 제어·서식(양방향 제어, 제로폭 등)·줄 구분 문자, 짝 없는 서로게이트는 거절
-            v.codePoints().noneMatch { (Character.getType(it).toByte() in BAD_TYPES && it != 0x200D) || it in 0xD800..0xDFFF } &&
-            // 보이는 글자가 하나는 있어야: 한글 채움 문자·점자 빈칸처럼 글자로 분류되지만 안 보이는 것은 빼고
-            v.codePoints().anyMatch { Character.getType(it).toByte() in SEEN_TYPES && it !in BLANK_LOOKING }
-        require(ok) { "확정할 값은 1~200자로 써 주세요" }
+        require(cleanText(v)) { "확정할 값은 1~200자로 써 주세요" }
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             db.requireOpen(teamId)
