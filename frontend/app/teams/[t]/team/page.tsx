@@ -7,6 +7,7 @@ import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { disablePush } from "@/lib/push"
 import { useToast } from "@/components/useToast"
+import { Sheet } from "@/components/Sheet"
 
 type Channel = { kind: string; channel: string }
 const TITLE: Record<string, string> = { members: "멤버", reports: "들어온 신고", invite: "초대 링크", import: "대화 가져오기", data: "팀 데이터", me: "내 정보" }
@@ -63,6 +64,10 @@ export default function TeamTab() {
   const [out, setOut] = useState<Member | null>(null)
   const [del, setDel] = useState(false); const [typed, setTyped] = useState("")
   const y = (iso: string) => `${iso.slice(0, 4)}년 ${day(iso)}`
+  // 한글 조합 방식(NFC/NFD)·공백 차이로 같은 이름이 안 맞는 일이 없게
+  const norm = (x: string) => x.normalize("NFC").trim().replace(/\s+/g, " ")
+  const nameOk = !!team && norm(typed) === norm(team.name)
+  const others = members.length - 1 // 나를 뺀 승인된 팀원(정리 담당 포함)
   async function exportLedger() { await act(() => downloadLedger(t, team?.name)) }
 
   return (
@@ -211,7 +216,7 @@ export default function TeamTab() {
           <h2>끝내기</h2>
           <div className="list">
             {!isEnded(team) && <button className="row go" disabled={busy}
-              onClick={() => confirm("팀을 지금 끝낼까요? 읽기만 할 수 있게 되고, 지우는 날도 오늘 기준으로 당겨져요. 끝난 뒤 한 번 끝나는 날을 늘려 다시 열 수 있어요") &&
+              onClick={() => confirm(`팀을 지금 끝낼까요? 읽기만 할 수 있게 되고, 원문·인용문은 ${y(addDays(kstToday(), 30))}에 지워져요. ${team.extended ? "이미 끝나는 날을 한 번 늘린 팀이라 다시 열 수 없어요" : "끝난 뒤 한 번 끝나는 날을 늘려 다시 열 수 있어요"}`) &&
                 act(async () => { await api(`/teams/${t}/ends-on`, { method: "PUT", body: { endsOn: addDays(kstToday(), -1) } }); window.location.reload() })}>
               <span>팀 끝내기<span className="sub" style={{ display: "block", margin: 0 }}>읽기 전용으로 바꿔요</span></span><Icon n="chev" /></button>}
             <button className="row go" onClick={() => { setTyped(""); setDel(true) }}>
@@ -220,42 +225,42 @@ export default function TeamTab() {
         </>}
       </>}
 
-      {del && team && <div className="sheet-bg" onClick={() => setDel(false)}>
-        <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="del" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Escape") setDel(false) }}
-          onSubmit={async e => { e.preventDefault(); if (typed.trim() === team.name && await act(() => api(`/teams/${t}/deletion`, { method: "POST" }), "삭제를 예약했어요")) setDel(false) }}>
-          <h2 id="del" style={{ marginTop: 0 }}>팀 삭제를 예약할까요?</h2>
+      {del && team && <Sheet label="team-del-title" busy={busy} onClose={() => setDel(false)} fallback={() => head.current}>
+        <form onSubmit={async e => { e.preventDefault(); if (nameOk && await act(() => api(`/teams/${t}/deletion`, { method: "POST" }), "삭제를 예약했어요")) setDel(false) }}>
+          <h2 id="team-del-title" style={{ marginTop: 0 }}>팀 삭제를 예약할까요?</h2>
           <dl className="list kv">
             <div className="row"><dt>지우는 것</dt><dd>장부·할 일·올린 기록</dd></div>
             <div className="row"><dt>지우는 때</dt><dd>7일 뒤, 지운 뒤엔 되돌릴 수 없음</dd></div>
-            <div className="row"><dt>그동안</dt><dd>팀원 {Math.max(0, members.length - 1)}명에게 알림</dd></div>
+            {others > 0 && <div className="row"><dt>그동안</dt><dd>팀원 {others}명에게 알림</dd></div>}
             <div className="row"><dt>취소</dt><dd>정리 담당 누구나</dd></div>
           </dl>
           <p className="mt">먼저 <button type="button" className="link" onClick={exportLedger}>결정 장부 내보내기</button>로 남겨 두세요</p>
-          <div className="field"><label htmlFor="typed">확인하려면 팀 이름을 입력해 주세요</label>
-            <input id="typed" className="input" value={typed} onChange={e => setTyped(e.target.value)} placeholder={team.name} autoComplete="off" autoFocus /></div>
+          <div className="field"><label htmlFor="team-del-name">확인하려면 팀 이름을 입력해 주세요</label>
+            <input id="team-del-name" className="input" value={typed} onChange={e => setTyped(e.target.value)} placeholder={team.name} autoComplete="off" data-autofocus /></div>
+          {err && <p className="err" role="alert">{err}</p>}
           <div className="acts">
-            <button type="button" className="btn" style={{ flex: 1 }} onClick={() => setDel(false)}>취소</button>
-            <button className="btn danger-fill" style={{ flex: 1 }} disabled={busy || typed.trim() !== team.name}>삭제 예약</button>
+            <button type="button" className="btn" style={{ flex: 1 }} disabled={busy} onClick={() => setDel(false)}>취소</button>
+            <button className="btn danger-fill" style={{ flex: 1 }} disabled={busy || !nameOk}>삭제 예약</button>
           </div>
         </form>
-      </div>}
+      </Sheet>}
 
-      {out && <div className="sheet-bg" onClick={() => setOut(null)}>
-        <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="out" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Escape") setOut(null) }}>
-          <h2 id="out" style={{ marginTop: 0 }}>{out.chatName ?? out.writtenName}님을 팀에서 내보낼까요?</h2>
-          <dl className="list kv">
-            <div className="row"><dt>결정 장부</dt><dd>바로 볼 수 없음</dd></div>
-            <div className="row"><dt>말·결정·할 일</dt><dd>팀 기록에 남음</dd></div>
-            <div className="row"><dt>내 메시지 빼기</dt><dd>나간 뒤에도 가능</dd></div>
-            <div className="row"><dt>다시 들어오기</dt><dd>승인 필요</dd></div>
-          </dl>
-          <div className="acts">
-            <button className="btn" style={{ flex: 1 }} onClick={() => setOut(null)} autoFocus>취소</button>
-            <button className="btn danger-fill" style={{ flex: 1 }} disabled={busy}
-              onClick={async () => { if (await act(() => api(`/teams/${t}/members/${out.id}/remove`, { method: "POST" }), "내보냈어요")) setOut(null) }}>내보내기</button>
-          </div>
+      {out && <Sheet label="team-out-title" busy={busy} onClose={() => setOut(null)} fallback={() => head.current}>
+        <h2 id="team-out-title" style={{ marginTop: 0 }}>{out.chatName ?? out.writtenName}님을 팀에서 내보낼까요?</h2>
+        <dl className="list kv">
+          <div className="row"><dt>결정 장부</dt><dd>바로 볼 수 없음</dd></div>
+          <div className="row"><dt>말·결정</dt><dd>팀 기록에 남음</dd></div>
+          <div className="row"><dt>맡던 할 일</dt><dd>담당자 없음으로</dd></div>
+          <div className="row"><dt>그 사람 메시지 빼기</dt><dd>나간 뒤에도 본인이 가능</dd></div>
+          <div className="row"><dt>다시 들어오기</dt><dd>하루 뒤 요청, 승인 필요</dd></div>
+        </dl>
+        {err && <p className="err" role="alert">{err}</p>}
+        <div className="acts">
+          <button className="btn" style={{ flex: 1 }} disabled={busy} onClick={() => setOut(null)} data-autofocus>취소</button>
+          <button className="btn danger-fill" style={{ flex: 1 }} disabled={busy}
+            onClick={async () => { if (await act(() => api(`/teams/${t}/members/${out.id}/remove`, { method: "POST" }), "내보냈어요")) setOut(null) }}>내보내기</button>
         </div>
-      </div>}
+      </Sheet>}
       {view}
     </main>
   )
