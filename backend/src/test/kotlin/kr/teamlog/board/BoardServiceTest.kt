@@ -58,6 +58,17 @@ class BoardServiceTest {
     }
 
     @Test
+    fun `할 일 직접 추가는 팀원은 자기 일만, 정리 담당은 누구에게나, 같은 이름은 한 번`() {
+        board.add(team, harin, "발표 연습", null, memberId(harin))
+        kotlin.test.assertFailsWith<IllegalArgumentException> { board.add(team, harin, "남의 일", null, memberId(minjae)) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { board.add(team, harin, "  ", null, memberId(harin)) }
+        board.add(team, minjae, "장소 예약", java.time.LocalDate.of(2026, 12, 20), null)
+        kotlin.test.assertFailsWith<IllegalStateException> { board.add(team, minjae, "장소 예약", null, null) }
+        assertEquals(listOf("설문 정리", "발표 연습"), board.board(team, harin, mineOnly = true).map { it.task })
+        assertEquals(null, board.board(team, minjae).single { it.task == "장소 예약" }.ownerId)
+    }
+
+    @Test
     fun `완료 체크는 담당자 본인만`() {
         assertFailsWith<AccessDenied> { board.setDone(team, harin, mjTodo, true) }
         board.setDone(team, minjae, mjTodo, true)
