@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api, day, isEnded, type Decision } from "@/lib/api"
+import { api, ApiError, day, isEnded, type Decision } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 import { useTeam } from "@/components/team"
 
@@ -36,7 +36,11 @@ export default function Check() {
     if (!d) return
     setBusy(true); setErr(null)
     try { await api(`/teams/${t}/decisions/${d.id}/${path}`, body ? { body } : { method: "POST" }); setHandled(n => n + 1); next() }
-    catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    catch (x) {
+      // 다른 팀원이 먼저 뺐거나 지운 결정이면 다음 카드로
+      if (x instanceof ApiError && x.status === 403) next()
+      else setErr((x as Error).message)
+    } finally { setBusy(false) }
   }
 
   if (!list) return <main className="body">{err ? <p className="err" role="alert">{err}</p> : <div className="skel" style={{ height: 160 }} />}</main>
@@ -55,11 +59,11 @@ export default function Check() {
   const ro = isEnded(team)
   return (
     <main className="body">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <Link className="back" href={`/teams/${t}`}><Icon n="back" />확인 필요 {i + 1} / {list.length}</Link>
-        <button className="btn ghost sm" onClick={next}>건너뛰기</button>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <Link className="back" href={`/teams/${t}`} aria-label="결정 장부"><Icon n="back" /><span aria-hidden>확인 필요 {i + 1} / {list.length}</span></Link>
+        <button className="btn ghost sm" onClick={next} disabled={busy}>건너뛰기</button>
       </div>
-      <div id="card" tabIndex={-1} aria-live="polite">
+      <div id="card" tabIndex={-1} aria-label={`확인 필요 ${list.length}개 중 ${i + 1}번째`} role="group">
         <span className="tag guess mt">AI 추정</span>
         <div className="topic mt">{d.topic}</div>
         <h1 style={{ marginTop: 4, overflowWrap: "anywhere" }}>{d.value}</h1>
@@ -77,10 +81,11 @@ export default function Check() {
 
       {edit !== null && <form className="mt" onSubmit={e => { e.preventDefault(); act("confirm", { value: edit }) }}>
         <div className="field"><label htmlFor="fix">바른 값</label><input id="fix" className="input" value={edit} onChange={e => setEdit(e.target.value)} maxLength={200} autoFocus /></div>
-        <div className="acts"><button className="btn primary sm" disabled={busy || !edit.trim()}>이 값으로 확정</button><button type="button" className="btn ghost sm" onClick={() => setEdit(null)}>취소</button></div>
+        <div className="acts"><button className="btn primary sm" disabled={busy || !edit.trim()}>이 값으로 확정</button><button type="button" className="btn ghost sm" onClick={() => { setEdit(null); document.getElementById("card")?.focus() }}>취소</button></div>
       </form>}
       {err && <p className="err" role="alert">{err}</p>}
 
+      {ro && <p className="sub mt">끝난 팀이라 읽기만 할 수 있어요</p>}
       {!ro && edit === null && <div className="foot col">
         <button className="btn primary" disabled={busy} onClick={() => act("confirm", { value: d.value })}>맞아요</button>
         <div style={{ display: "flex", gap: "var(--s2)" }}>
