@@ -51,6 +51,13 @@ class ApiTest {
         mvc.perform(post("/api/teams/$t/members/$m/approve").header("X-Dev-User", mj).contentType(MediaType.APPLICATION_JSON).content("""{"chatName":"하린"}""")).andExpect(status().isOk)
         mvc.perform(post("/api/teams/$t/uploads/kakao").header("X-Dev-User", hr).contentType(MediaType.TEXT_PLAIN).content(File("../fixtures/kakao/android_ko.txt").readText()))
             .andExpect(status().isOk).andExpect(jsonPath("$.added").value(7))
+        // 메시지 하나 기록: 늦게 말한 값은 반영, 그보다 이른 다른 값은 근거로만(applied=false)
+        val note = { v: String, at: String -> """{"text":"발표 $v","author":"하린","topic":"최종 발표일","value":"$v","at":"$at"}""" }
+        val now = java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")).withSecond(0).withNano(0)
+        mvc.perform(post("/api/teams/$t/notes").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content(note("18일", now.minusHours(1).toString())))
+            .andExpect(status().isOk).andExpect(jsonPath("$.applied").value(true))
+        mvc.perform(post("/api/teams/$t/notes").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content(note("17일", now.minusHours(3).toString())))
+            .andExpect(status().isOk).andExpect(jsonPath("$.applied").value(false))
         mvc.perform(post("/api/teams/$t/uploads/kakao").header("X-Dev-User", hr).contentType(MediaType.TEXT_PLAIN).content("형식 아님")).andExpect(status().isBadRequest)
         mvc.perform(post("/api/teams/$t/leave").header("X-Dev-User", mj)).andExpect(status().isConflict) // 마지막 정리 담당
         mvc.perform(get("/api/teams/$t/members").header("X-Dev-User", hr)).andExpect(status().isOk).andExpect(jsonPath("$.length()").value(2))
