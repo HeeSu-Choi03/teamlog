@@ -105,7 +105,7 @@ class LedgerService(
         // ponytail: 같은 팀이 동시에 정리를 누르면 같은 조각을 두 번 보낼 수 있다(먼저 끝난 쪽만 반영). 비용이 문제되면 팀별 실행 중 표시로
         val parts = chunks(msgs, limit)
         var failed = 0
-        fun counts() = db.sql("select (select count(*) from decision where team_id = ?), (select count(*) from todo where team_id = ?)").params(teamId, teamId)
+        fun counts() = db.sql("select (select count(*) from decision where team_id = ? and status <> 'DISMISSED'), (select count(*) from todo where team_id = ?)").params(teamId, teamId)
             .query { rs, _ -> rs.getInt(1) to rs.getInt(2) }.single()
         val before = counts()
         for (planned in parts) {
@@ -115,7 +115,7 @@ class LedgerService(
             val keys = planned.map { it.key }
             val chunk = read(teamId, "msg_key in (:k)", mapOf("k" to keys))
             if (chunk.isEmpty()) { apply(teamId, Extraction(), keys); continue }
-            val known = db.sql("select topic, value, evidence_at from decision where team_id = ? order by updated_at desc").param(teamId)
+            val known = db.sql("select topic, value, evidence_at from decision where team_id = ? and status <> 'DISMISSED' order by updated_at desc").param(teamId)
                 // 값을 먼저 자르고 기준 시각을 붙인다(긴 값에 기준 시각이 잘려 사라지지 않게)
                 .query { rs, _ -> rs.getString(1) to (DecisionExtractor.clean(rs.getString(2), 200) + (rs.getTimestamp(3)?.let { " (기준 ${it.toLocalDateTime().toString().take(16)})" } ?: "")) }
                 .list().toMap()
@@ -196,8 +196,8 @@ class LedgerService(
                 val value = cur[1] as String
                 val older = (cur[4] as java.sql.Timestamp?)?.let { evAt.before(it) } ?: false
                 db.sql("update decision set evidence_at = greatest(evidence_at, ?) where id = ?").params(evAt, id).update()
-                if (older) {
-                    // 장부 값보다 이른 근거: 근거만 붙이고 값·후보는 그대로
+                if (older || (cur[2] == "DISMISSED" && value == d.value)) {
+                    // 장부 값보다 이른 근거, 또는 결정 아님으로 뺀 값이 그대로 다시 나옴: 근거만 붙이고 값·상태는 그대로
                 } else if (cur[2] == "CONFIRMED") {
                     // 사람이 확정한 값: 값·상태는 그대로, 다른 값이면 후보로만(같은 후보는 한 번)
                     val proposed = d.value.takeIf { it != value }
@@ -282,6 +282,18 @@ class LedgerService(
         }
     }
 
+    /** 결정 아님: 장부에서 뺀다. 걸린 할 일은 결정 연결만 풀린다 */
+    fun dismiss(teamId: Long, userId: Long, decisionId: Long) {
+        members.requireApproved(teamId, userId)
+        tx.executeWithoutResult {
+            db.lockTeam(teamId)
+            db.requireOpen(teamId)
+            current(teamId, decisionId)
+            db.sql("update decision set status = 'DISMISSED', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ?").params(decisionId, teamId).update()
+            db.sql("update todo set decision_id = null where decision_id = ? and team_id = ?").params(decisionId, teamId).update()
+        }
+    }
+
     /** 이 팀의 결정이면 지금 값, 아니면 다른 팀 결정과 없는 결정을 같은 오류로 */
     private fun current(teamId: Long, decisionId: Long): String =
         db.sql("select value from decision where id = ? and team_id = ?").params(decisionId, teamId)
@@ -331,7 +343,7 @@ class LedgerService(
                               and c.id = (select min(id) from decision_change where decision_id = d.id)
                           union all
                           select to_char(c.changed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI'), c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}')
-               from decision d where d.team_id = ? order by d.updated_at desc""",
+               from decision d where d.team_id = ? and d.status <> 'DISMISSED' order by d.updated_at desc""",
         ).param(teamId).query { rs, _ ->
             @Suppress("UNCHECKED_CAST")
             LedgerDecision(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), (rs.getArray(6).array as Array<String>).toList(), rs.getString(5),
