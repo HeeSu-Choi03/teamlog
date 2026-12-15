@@ -126,6 +126,8 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
     @GetMapping("/{t}/deletion") fun deletion(me: Me, @PathVariable t: Long) = mapOf("at" to members.deletionScheduledAt(t, me.userId))
     @PostMapping("/{t}/deletion") fun schedule(me: Me, @PathVariable t: Long) = mapOf("at" to members.scheduleDeletion(t, me.userId))
     @DeleteMapping("/{t}/deletion") fun cancel(me: Me, @PathVariable t: Long) = members.cancelDeletion(t, me.userId)
+    /** A6: 정리 담당이 단톡 고지 메시지를 복사했다. 처음 한 번만 기록(대화 올리기는 6시간 뒤부터) */
+    @PostMapping("/{t}/noticed") fun noticed(me: Me, @PathVariable t: Long) = members.noticed(t, me.userId)
     @PutMapping("/{t}/ends-on") fun endsOn(me: Me, @PathVariable t: Long, @RequestBody b: EndsOn) = retention.setEndsOn(t, me.userId, b.endsOn)
 }
 
@@ -133,10 +135,13 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
 @RequestMapping("/api/teams/{t}")
 class IngestApi(private val ingest: IngestService) {
     /** 카톡 내보내기 파일: 화면이 파일을 텍스트로 읽어 본문으로 보낸다 */
-    @PostMapping("/uploads/kakao", consumes = ["text/plain"]) fun kakao(me: Me, @PathVariable t: Long, @RequestBody text: String) = ingest.uploadKakao(t, me.userId, text)
-    @PostMapping("/uploads/paste") fun paste(me: Me, @PathVariable t: Long, @RequestBody b: Paste) = ingest.uploadPaste(t, me.userId, b.text, b.date)
-    @PostMapping("/uploads/meeting") fun meeting(me: Me, @PathVariable t: Long, @RequestBody b: MeetingUpload) =
-        ingest.uploadMeeting(t, me.userId, b.text, b.startedAt, b.attendees, b.externals)
+    // consent: 화면이 보여 준 동의 문구 버전(UPLOAD_CONSENT). 없거나 다르면 받지 않는다
+    @PostMapping("/uploads/kakao", consumes = ["text/plain"]) fun kakao(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody text: String) =
+        ingest.consented(t, me.userId, consent, chat = true) { ingest.uploadKakao(t, me.userId, text) }
+    @PostMapping("/uploads/paste") fun paste(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody b: Paste) =
+        ingest.consented(t, me.userId, consent, chat = true) { ingest.uploadPaste(t, me.userId, b.text, b.date) }
+    @PostMapping("/uploads/meeting") fun meeting(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody b: MeetingUpload) =
+        ingest.consented(t, me.userId, consent, chat = false) { ingest.uploadMeeting(t, me.userId, b.text, b.startedAt, b.attendees, b.externals) }
     @PostMapping("/opt-out") fun optOut(me: Me, @PathVariable t: Long) = ingest.optOut(t, me.userId)
     @GetMapping("/sources") fun sources(me: Me, @PathVariable t: Long) = ingest.sources(t, me.userId)
     @GetMapping("/accounts/unlinked") fun unlinked(me: Me, @PathVariable t: Long) = ingest.unlinkedAccounts(t, me.userId).map { mapOf("account" to it.first, "name" to it.second) }

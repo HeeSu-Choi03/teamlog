@@ -137,6 +137,7 @@ export default function TeamTab() {
       {sec === "invite" && org && <>
         <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
           <button className="btn sm" onClick={() => navigator.clipboard.writeText(link).then(() => toast("링크를 복사했어요"))}><Icon n="copy" />복사</button></div>
+        <Link className="row go list mt" href={`/teams/${t}/notice`}><span>단톡방에 알릴 메시지</span><Icon n="chev" /></Link>
       </>}
 
       {sec === "import" && <>

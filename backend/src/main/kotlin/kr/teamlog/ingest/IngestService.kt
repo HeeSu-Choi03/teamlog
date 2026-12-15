@@ -65,6 +65,9 @@ fun pasteAsExport(text: String, date: java.time.LocalDate): String {
     return out.joinToString("\n")
 }
 
+/** 올리기 화면이 보여 주는 두 가지 동의(단톡·참석자에게 알렸어요 / 해외 AI 처리) 문구 버전. 문구를 바꾸면 올린다 */
+const val UPLOAD_CONSENT = "upload-2026-12"
+
 data class IngestResult(val sourceId: Long, val added: Int, val duplicate: Int, val excluded: Int, val skippedLines: Int, val coveredUntil: LocalDateTime?)
 
 /**
@@ -81,6 +84,23 @@ class IngestService(
     private val retention: kr.teamlog.team.RetentionService,
     private val plans: kr.teamlog.team.PlanService,
 ) {
+
+    @Transactional
+    /**
+     * 업로드 동의(기획안 R11·R12): 업로드마다 두 가지 동의를 받고 문구 버전을 소스에 남긴다.
+     * 단톡 대화는 정리 담당이 단톡에 알린(A6) 지 6시간 뒤부터 받는다(이의 제기 시간). 회의 기록은 참석자에게 직접 알리므로 기다리지 않는다
+     */
+    fun consented(teamId: Long, userId: Long, consent: String?, chat: Boolean, upload: () -> IngestResult): IngestResult {
+        members.requireApproved(teamId, userId)
+        require(consent == UPLOAD_CONSENT) { "올리기 전에 두 가지 모두 확인해 주세요" }
+        if (chat) {
+            val (open, at) = db.sql("select noticed_at + interval '6 hours' <= now(), to_char((noticed_at + interval '6 hours') at time zone 'Asia/Seoul', 'FMMM\"월\" FMDD\"일\" HH24:MI') from team where id = ?")
+                .param(teamId).query { rs, _ -> (rs.getObject(1) as Boolean?) to rs.getString(2) }.single()
+            check(open != null) { "먼저 단톡방에 팀로그를 알려 주세요" }
+            check(open) { "단톡방에 알린 지 6시간 뒤($at)부터 올릴 수 있어요" }
+        }
+        return upload().also { db.sql("update source set consent = ? where id = ?").params(consent, it.sourceId).update() }
+    }
 
     @Transactional
     fun uploadKakao(teamId: Long, userId: Long, text: String): IngestResult {
