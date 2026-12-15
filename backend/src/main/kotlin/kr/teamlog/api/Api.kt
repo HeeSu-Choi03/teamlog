@@ -82,13 +82,32 @@ class Errors {
 
 class TooLarge : RuntimeException("올린 내용이 너무 커요(최대 10MB). 나눠서 올려 주세요")
 
-/** 본문 크기 제한: 카톡 파일도 10MB면 충분하다. ponytail: 길이를 안 밝힌(chunked) 요청은 못 막음, 앞단 프록시에서 막기 */
+/** 본문 크기 제한: 카톡 파일도 10MB면 충분하다. 길이를 밝히면 바로, 안 밝힌(chunked) 요청은 읽으면서 센다 */
 @Component
 class BodyLimit : org.springframework.web.filter.OncePerRequestFilter() {
+    private val max = 10L * 1024 * 1024
     override fun doFilterInternal(req: HttpServletRequest, res: jakarta.servlet.http.HttpServletResponse, chain: jakarta.servlet.FilterChain) {
         if (req.contentLengthLong > 10L * 1024 * 1024) { res.status = 413; res.contentType = "application/problem+json;charset=UTF-8"; res.writer.write("""{"status":413,"detail":"올린 내용이 너무 커요(최대 10MB). 나눠서 올려 주세요"}"""); return }
-        chain.doFilter(req, res)
+        chain.doFilter(if (req.contentLengthLong >= 0) req else Counted(req, max), res)
     }
+}
+
+/** 읽은 바이트를 세다 max를 넘으면 TooLarge(413) */
+private class Counted(req: HttpServletRequest, private val max: Long) : jakarta.servlet.http.HttpServletRequestWrapper(req) {
+    private val stream by lazy {
+        val inner = req.inputStream
+        object : jakarta.servlet.ServletInputStream() {
+            var n = 0L
+            private fun add(k: Int) { if (k > 0) { n += k; if (n > max) throw TooLarge() } }
+            override fun read(): Int = inner.read().also { if (it >= 0) add(1) }
+            override fun read(b: ByteArray, off: Int, len: Int): Int = inner.read(b, off, len).also { add(it) }
+            override fun isFinished() = inner.isFinished
+            override fun isReady() = inner.isReady
+            override fun setReadListener(l: jakarta.servlet.ReadListener) = inner.setReadListener(l)
+        }
+    }
+    override fun getInputStream(): jakarta.servlet.ServletInputStream = stream
+    override fun getReader() = java.io.BufferedReader(java.io.InputStreamReader(stream, characterEncoding ?: "UTF-8"))
 }
 
 /** 화면에 내보내는 팀원 모양(내부 사용자 id는 빼고): 승인 대기 목록에는 본인이 적은 이름, 팀원 목록에는 대화 속 이름 */
