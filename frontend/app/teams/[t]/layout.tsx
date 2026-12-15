@@ -31,7 +31,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
       try { const c = JSON.parse(sessionStorage.getItem("ledger:teams") ?? "null"); if (c) { pick(c); return } } catch {}
       router.replace("/start")
     })
-  }, [t, router])
+  }, [t, router, online]) // 다시 이어지면 팀 목록도 새로(끝나는 날 연장 등)
 
   const base = `/teams/${t}`
   const tabs = [
