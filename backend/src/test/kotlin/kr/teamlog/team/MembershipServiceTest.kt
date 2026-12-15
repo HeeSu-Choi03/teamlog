@@ -27,6 +27,7 @@ class MembershipServiceTest {
 
     @Autowired lateinit var svc: MembershipService
     @Autowired lateinit var db: JdbcClient
+    @Autowired lateinit var notices: kr.teamlog.notice.NoticeService
 
     private fun user(name: String) =
         db.sql("insert into app_user(email, display_name) values (?, ?) returning id").params("$name-${System.nanoTime()}@ex.test", name).query(Long::class.java).single()
@@ -171,7 +172,10 @@ class MembershipServiceTest {
         val at = svc.scheduleDeletion(team, minjae)
         assert(at.isAfter(java.time.OffsetDateTime.now().plusDays(6)))
         assertEquals(at, svc.scheduleDeletion(team, minjae)) // 다시 눌러도 미뤄지지 않는다
+        // 팀원에게는 삭제 예약 알림이 한 번 보인다(삭제 예약 팀의 다른 알림은 숨겨도)
+        assertEquals(listOf("DELETION"), notices.list(harin).filter { it.teamId == team }.map { it.kind })
         svc.cancelDeletion(team, minjae)
+        assertEquals(emptyList(), notices.list(harin).filter { it.teamId == team && it.kind == "DELETION" })
         svc.purgeDeletedTeams() // 다른 테스트의 팀이 지워질 수 있어 건수는 보지 않는다
         assertEquals(1L, db.sql("select count(*) from team where id = ?").param(team).query(Long::class.java).single())
         assertEquals(0L, db.sql("select count(*) from team where id = ? and deletion_scheduled_at is not null").param(team).query(Long::class.java).single())
