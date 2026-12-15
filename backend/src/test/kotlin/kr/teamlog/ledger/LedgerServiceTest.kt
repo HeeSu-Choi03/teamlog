@@ -177,6 +177,58 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `웹 푸시 암호화는 받는 쪽이 풀 수 있고 VAPID 서명이 맞다`() {
+        val (uaPub, uaPriv) = kr.teamlog.notice.WebPush.newKeyPair()
+        val uaRaw = kr.teamlog.notice.WebPush.raw(uaPub)
+        val auth = ByteArray(16) { it.toByte() }
+        val body = kr.teamlog.notice.WebPush.encrypt("안녕".toByteArray(), uaRaw, auth)
+        // 받는 쪽: salt | rs | idlen | 보낸 쪽 공개 키 | 암호문
+        val salt = body.copyOfRange(0, 16); val asRaw = body.copyOfRange(21, 86)
+        val shared = kr.teamlog.notice.WebPush.ecdh(uaPriv, kr.teamlog.notice.WebPush.publicKey(asRaw))
+        val (cek, nonce) = kr.teamlog.notice.WebPush.keys(shared, auth, uaRaw, asRaw, salt)
+        val plain = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(cek, "AES"), javax.crypto.spec.GCMParameterSpec(128, nonce))
+        }.doFinal(body.copyOfRange(86, body.size))
+        assertEquals("안녕", String(plain.copyOf(plain.size - 1))); assertEquals(2, plain.last().toInt())
+        val (vPub, vPriv) = kr.teamlog.notice.WebPush.newKeyPair()
+        val h = kr.teamlog.notice.WebPush.vapid("https://push.example.com/abc", kr.teamlog.notice.WebPush.raw(vPub), vPriv, "mailto:a@b.test")
+        val jwt = h.substringAfter("t=").substringBefore(",")
+        val (hd, bd, sig) = jwt.split(".")
+        assert(String(kr.teamlog.notice.WebPush.unb64(bd)).contains("\"aud\":\"https://push.example.com\""))
+        assert(java.security.Signature.getInstance("SHA256withECDSAinP1363Format").apply { initVerify(vPub); update("$hd.$bd".toByteArray()) }.verify(kr.teamlog.notice.WebPush.unb64(sig)))
+    }
+
+    @Test
+    fun `푸시는 받을 사람에게만, 끈 종류·팀·조용한 시간은 빼고`() {
+        val (vPub, vPriv) = kr.teamlog.notice.WebPush.newKeyPair()
+        val push = kr.teamlog.notice.PushService(db, members, kr.teamlog.notice.WebPush.b64(kr.teamlog.notice.WebPush.raw(vPub)),
+            kr.teamlog.notice.WebPush.b64(vPriv.s.toByteArray().takeLast(32).toByteArray()), "mailto:a@b.test")
+        val other = db.sql("insert into app_user(email, display_name) values (?, '수진') returning id").param("s${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        db.sql("insert into team_member(team_id, user_id, status, written_name, decided_at) values (?, ?, 'APPROVED', '수진', now() - interval '1 day')").params(team, other).update()
+        val ua = kr.teamlog.notice.WebPush.b64(kr.teamlog.notice.WebPush.raw(kr.teamlog.notice.WebPush.newKeyPair().first))
+        val au = kr.teamlog.notice.WebPush.b64(ByteArray(16))
+        push.subscribe(minjae, "https://fcm.googleapis.com/fcm/send/m", ua, au)
+        push.subscribe(other, "https://fcm.googleapis.com/fcm/send/s", ua, au)
+        kotlin.test.assertFailsWith<IllegalArgumentException> { push.subscribe(other, "http://fcm.googleapis.com/x", ua, au) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { push.subscribe(other, "https://169.254.169.254/latest", ua, au) } // 푸시 서버가 아닌 곳
+        kotlin.test.assertFailsWith<IllegalArgumentException> { push.subscribe(other, "https://evil.fcm.googleapis.com.attacker.test/x", ua, au) }
+        val me = db.sql("select id from team_member where team_id = ? and user_id = ?").params(team, minjae).query(Long::class.java).single()
+        fun notice(kind: String) = db.sql("insert into notice(team_id, kind, actor_id, value) values (?, ?, ?, 'v') returning id").params(team, kind, me).query(Long::class.java).single()
+        val n = notice("PROPOSED")
+        assertEquals(listOf("https://fcm.googleapis.com/fcm/send/s"), push.targets(n, false).map { it.endpoint }) // 한 사람(민재)은 빼고
+        assertEquals(emptyList(), push.targets(n, true).map { it.endpoint }) // 조용한 시간(기본 켜짐)
+        push.setPrefs(other, listOf("PROPOSED"), false)
+        assertEquals(emptyList(), push.targets(n, true).map { it.endpoint }) // 종류를 껐다
+        assertEquals(listOf("https://fcm.googleapis.com/fcm/send/s"), push.targets(notice("CONFIRMED"), true).map { it.endpoint }) // 조용한 시간 끔
+        push.mute(team, other, true)
+        assertEquals(emptyList(), push.targets(notice("CONFIRMED"), false).map { it.endpoint }) // 팀을 껐다
+        assertEquals("결정과 어긋난 말: 결정 → v", push.message(n)!!["body"])
+        push.mute(team, other, false)
+        assertEquals(listOf("https://fcm.googleapis.com/fcm/send/m"), push.targets(notice("SUMMARIZED"), false).map { it.endpoint }) // 정리 끝은 올린 사람에게만
+        kotlin.test.assertFailsWith<IllegalArgumentException> { push.setPrefs(other, listOf("NOPE"), true) }
+    }
+
+    @Test
     fun `메시지 하나로 기록하면 확인 필요, 확정된 결정이면 후보, 빼기한 사람 말은 거절`() {
         kotlin.test.assertFailsWith<IllegalArgumentException> { ingest.note(team, minjae, "교수님", "아무 말") } // 팀원 이름만
         kotlin.test.assertFailsWith<IllegalArgumentException> { ingest.note(team, minjae, "", "내일 말", java.time.LocalDateTime.now().plusDays(2)) }

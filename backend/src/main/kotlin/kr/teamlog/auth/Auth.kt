@@ -163,6 +163,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         val teamIds = db.sql("select team_id from team_member where user_id = ? and status in ('APPROVED', 'PENDING') order by team_id").param(user)
             .query(Long::class.java).list().filterNotNull()
         teamIds.forEach { db.lockTeam(it) }
+        db.sql("delete from push_subscription where user_id = ?").param(user).update() // 어느 기기로도 더 보내지 않는다
         for (teamId in teamIds) {
             val (memberId, role, status) = db.sql("select id, role, status from team_member where team_id = ? and user_id = ?").params(teamId, user)
                 .query { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getString(3)) }.single()

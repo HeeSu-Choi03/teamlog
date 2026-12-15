@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { api, day, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
+import { disablePush } from "@/lib/push"
 import { useToast } from "@/components/useToast"
 
 type Channel = { kind: string; channel: string }
@@ -180,7 +181,7 @@ export default function TeamTab() {
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => confirm("지금까지 올린 대화에서 내 메시지를 지우고, 앞으로도 넣지 않을까요? 되돌릴 수 없어요") && act(() => api(`/teams/${t}/opt-out`, { method: "POST" }), "내 메시지를 뺐어요")}>내 메시지 빼기</button>
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => confirm("팀에서 나갈까요?") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); router.replace("/start") })}>팀 나가기</button>
         {org && !deletionAt && <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => confirm("7일 뒤 팀의 모든 기록을 지울까요? 그 전에는 취소할 수 있어요") && act(() => api(`/teams/${t}/deletion`, { method: "POST" }), "삭제를 예약했어요")}>팀 삭제 예약</button>}
-        <button className="opt" style={{ padding: "0 16px" }} onClick={() => api("/auth/logout", { method: "POST" }).finally(() => router.replace("/login"))}><Icon n="out" />로그아웃</button>
+        <button className="opt" style={{ padding: "0 16px" }} onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).finally(() => router.replace("/login"))}><Icon n="out" />로그아웃</button>
       </div>
       </>}
       {view}

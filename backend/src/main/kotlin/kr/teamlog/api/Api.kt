@@ -304,11 +304,22 @@ data class Consent(val age14: Boolean = false, val terms: Boolean = false, val p
 data class Marketing(val on: Boolean = false)
 
 data class Seen(val upTo: Long = 0)
+data class PushPrefsIn(val off: List<String> = emptyList(), val quiet: Boolean = true)
+data class Muted(val muted: Boolean = false)
+data class PushKeys(val p256dh: String = "", val auth: String = "")
+data class PushSub(val endpoint: String = "", val keys: PushKeys = PushKeys())
 data class NewNote(val text: String = "", val author: String = "", val topic: String = "", val value: String = "", val at: java.time.LocalDateTime? = null)
 
 @RestController
 @RequestMapping("/api/notices")
-class NoticeApi(private val notices: kr.teamlog.notice.NoticeService) {
+class NoticeApi(private val notices: kr.teamlog.notice.NoticeService, private val push: kr.teamlog.notice.PushService) {
+    // P2·P6 푸시: 설정(끈 종류·조용한 시간·팀별), 기기 구독
+    @GetMapping("/push") fun pushPrefs(me: Me) = push.prefs(me.userId)
+    @PutMapping("/push") @ResponseStatus(HttpStatus.NO_CONTENT) fun setPush(me: Me, @RequestBody b: PushPrefsIn) = push.setPrefs(me.userId, b.off, b.quiet)
+    @PutMapping("/push/teams/{t}") @ResponseStatus(HttpStatus.NO_CONTENT) fun mute(me: Me, @PathVariable t: Long, @RequestBody b: Muted) = push.mute(t, me.userId, b.muted)
+    @PostMapping("/push/subscribe") @ResponseStatus(HttpStatus.NO_CONTENT) fun subscribe(me: Me, @RequestBody b: PushSub) = push.subscribe(me.userId, b.endpoint, b.keys.p256dh, b.keys.auth)
+    @PostMapping("/push/status") fun pushStatus(me: Me, @RequestBody b: PushSub) = mapOf("registered" to push.registered(me.userId, b.endpoint))
+    @PostMapping("/push/unsubscribe") @ResponseStatus(HttpStatus.NO_CONTENT) fun unsubscribe(me: Me, @RequestBody b: PushSub) = push.unsubscribe(me.userId, b.endpoint)
     @GetMapping fun list(me: Me) = notices.list(me.userId)
     @GetMapping("/unread") fun unread(me: Me) = mapOf("count" to notices.unread(me.userId))
     @PostMapping("/seen") @ResponseStatus(HttpStatus.NO_CONTENT) fun seen(me: Me, @RequestBody b: Seen) = notices.seen(me.userId, b.upTo)

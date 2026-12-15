@@ -57,6 +57,7 @@ export default function Notices() {
     <main className="body plain">
       <button className="back" onClick={() => history.length > 1 ? router.back() : router.push("/")}><Icon n="back" />닫기</button>
       <h1>알림</h1>
+      <Link className="row go list mt" href="/me/notifications"><span>휴대폰으로도 받기</span><Icon n="chev" /></Link>
       {err ? <p className="err" role="alert">알림을 못 불러왔어요</p>
         : list === null ? <><div className="skel" /><div className="skel" /></>
         : list.length === 0 ? <p className="sub">아직 알림이 없어요</p>

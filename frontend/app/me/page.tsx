@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { api } from "@/lib/api"
 import { Icon } from "@/components/Icon"
+import { disablePush } from "@/lib/push"
 
 type Me = { id: number; name: string; email: string | null; kakao: boolean; marketing: boolean }
 
@@ -35,13 +36,16 @@ export default function MyAccount() {
           <Link className="row go" href="/request"><span>내 정보 열람·삭제 요청<span className="sub" style={{ display: "block", margin: 0 }}>팀로그가 가진 내 정보를 메일로 받아요(10일 안)</span></span><Icon n="chev" /></Link>
         </div>
         <div className="list mt">
+          <Link className="row go" href="/me/notifications"><span>알림</span><Icon n="chev" /></Link>
+        </div>
+        <div className="list mt">
           <button className="check" role="switch" aria-checked={me.marketing} onClick={() => api("/auth/marketing", { method: "PUT", body: { on: !me.marketing } }).then(() => setMe({ ...me, marketing: !me.marketing })).catch(e => setErr(e.message))}>
             <span>새 기능 소식 받기</span><span className="meta" style={{ marginLeft: "auto", color: "var(--ink-3)" }}>{me.marketing ? "받음" : "안 받음"}</span>
           </button>
         </div>
         <div className="list mt">
           <button className="row go" style={{ width: "100%", background: "none", border: 0, textAlign: "left", font: "inherit" }}
-            onClick={() => api("/auth/logout", { method: "POST" }).finally(() => router.replace("/login"))}><span>로그아웃</span><Icon n="out" /></button>
+            onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).finally(() => router.replace("/login"))}><span>로그아웃</span><Icon n="out" /></button>
         </div>
         {err && <p className="err" role="alert">{err}</p>}
         {!sure ? <button className="btn ghost block mt2" style={{ color: "var(--bad)" }} onClick={() => setSure(true)}>탈퇴하기</button> : (
