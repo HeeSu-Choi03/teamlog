@@ -89,7 +89,7 @@ export default function Check() {
 
       {ro && <p className="sub mt">끝난 팀이라 읽기만 할 수 있어요</p>}
       {!ro && edit === null && <div className="foot col">
-        <button className="btn primary" disabled={busy} onClick={() => act("confirm", { value: d.value })}>맞아요</button>
+        <button className="btn primary" disabled={busy} onClick={() => act("confirm", { value: d.value, expected: d.value })}>맞아요</button>
         <div style={{ display: "flex", gap: "var(--s2)" }}>
           <button className="btn" disabled={busy} onClick={() => act("dismiss")}>결정 아님</button>
           <button className="btn" disabled={busy} onClick={() => setEdit(d.value)}>고치기</button>
