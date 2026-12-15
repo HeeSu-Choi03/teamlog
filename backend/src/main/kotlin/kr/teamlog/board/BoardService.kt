@@ -70,6 +70,19 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
             .params(listOf<Any?>(teamId, t, memberId, due)).query(Long::class.java).single()
     }
 
+    /** 마감 바꾸기(W4): 정리 담당은 어떤 일이든, 팀원은 자기 일만. null이면 날짜 없음 */
+    @Transactional
+    fun setDue(teamId: Long, userId: Long, todoId: Long, due: LocalDate?) {
+        db.requireOpen(teamId)
+        db.lockTeam(teamId)
+        val me = members.requireApproved(teamId, userId)
+        val today = kr.teamlog.team.RetentionService.today()
+        require(due == null || due in today.minusYears(1)..today.plusYears(5)) { "마감일은 1년 전부터 5년 뒤 사이로 정해 주세요" }
+        val n = db.sql("update todo set due = ? where id = ? and team_id = ? and (? or owner_id = ?)")
+            .params(listOf<Any?>(due, todoId, teamId, me.role == "ORGANIZER", me.id)).update()
+        if (n != 1) throw AccessDenied("내가 맡은 일만 마감을 바꿀 수 있어요")
+    }
+
     @Transactional
     fun claim(teamId: Long, userId: Long, todoId: Long) {
         db.requireOpen(teamId)
