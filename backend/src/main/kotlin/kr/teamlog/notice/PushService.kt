@@ -1,0 +1,146 @@
+package kr.teamlog.notice
+
+import kr.teamlog.auth.NotReady
+import kr.teamlog.team.MembershipService
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.stereotype.Service
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+import java.time.LocalTime
+import java.time.ZoneId
+
+/** 푸시로 끌 수 있는 알림 종류(화면 설정과 같은 이름) */
+val PUSH_KINDS = setOf("JOIN_REQUEST", "JOINED", "SUMMARIZED", "PROPOSED", "CONFIRMED")
+
+data class PushPrefs(val ready: Boolean, val publicKey: String?, val off: List<String>, val quiet: Boolean, val teams: List<PushTeam>)
+data class PushTeam(val id: Long, val name: String, val muted: Boolean)
+
+@Service
+class PushService(
+    private val db: JdbcClient,
+    private val members: MembershipService,
+    @Value("\${TEAMLOG_VAPID_PUBLIC:}") private val publicKey: String,
+    @Value("\${TEAMLOG_VAPID_PRIVATE:}") private val privateKey: String,
+    @Value("\${TEAMLOG_VAPID_SUBJECT:mailto:push@teamlog.test}") private val subject: String,
+) {
+    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    private val json = tools.jackson.databind.json.JsonMapper()
+    fun ready() = publicKey.isNotBlank() && privateKey.isNotBlank()
+
+    fun subscribe(userId: Long, endpoint: String, p256dh: String, auth: String) {
+        if (!ready()) throw NotReady("푸시 알림은 준비 중이에요")
+        val u = runCatching { URI(endpoint) }.getOrNull()
+        require(u != null && u.scheme == "https" && endpoint.length <= 1000) { "구독 주소가 맞지 않아요" }
+        require(runCatching { WebPush.publicKey(WebPush.unb64(p256dh)) }.isSuccess && runCatching { WebPush.unb64(auth).size == 16 }.getOrDefault(false)) { "구독 키가 맞지 않아요" }
+        // 같은 기기(endpoint)를 다른 계정이 다시 구독하면 그 계정으로 옮긴다
+        db.sql(
+            """insert into push_subscription(user_id, endpoint, p256dh, auth) values (?, ?, ?, ?)
+               on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth""",
+        ).params(userId, endpoint, p256dh, auth).update()
+    }
+
+    fun unsubscribe(userId: Long, endpoint: String) {
+        db.sql("delete from push_subscription where user_id = ? and endpoint = ?").params(userId, endpoint).update()
+    }
+
+    fun prefs(userId: Long): PushPrefs {
+        val (off, quiet) = db.sql("select push_off, push_quiet from app_user where id = ?").param(userId).query { rs, _ ->
+            @Suppress("UNCHECKED_CAST")
+            (rs.getArray(1).array as Array<String>).toList() to rs.getBoolean(2)
+        }.single()
+        val teams = db.sql(
+            """select t.id, t.name, m.push_muted from team_member m join team t on t.id = m.team_id
+               where m.user_id = ? and m.status = 'APPROVED' order by t.id""",
+        ).param(userId).query { rs, _ -> PushTeam(rs.getLong(1), rs.getString(2), rs.getBoolean(3)) }.list()
+        return PushPrefs(ready(), publicKey.ifBlank { null }, off, quiet, teams)
+    }
+
+    fun setPrefs(userId: Long, off: List<String>, quiet: Boolean) {
+        require(off.all { it in PUSH_KINDS }) { "모르는 알림 종류예요" }
+        db.sql("update app_user set push_off = ?, push_quiet = ? where id = ?").params(off.distinct().toTypedArray(), quiet, userId).update()
+    }
+
+    fun mute(teamId: Long, userId: Long, muted: Boolean) {
+        val me = members.requireApproved(teamId, userId)
+        db.sql("update team_member set push_muted = ? where id = ?").params(muted, me.id).update()
+    }
+
+    /**
+     * 새 알림을 받는 사람의 기기로 보낸다(알림을 만든 트랜잭션 밖에서, 몇 초 늦게).
+     * 받는 사람은 알림 목록과 같은 규칙 + 종류·팀 끄기 + 조용한 시간(23~8시, 미루지 않고 건너뜀).
+     * ponytail: 한 서버 기준. 서버가 여럿이면 for update skip locked가 나눠 갖는다
+     */
+    @Scheduled(fixedDelay = 20_000)
+    fun flush() {
+        if (!ready()) return
+        val ids = db.sql(
+            """update notice set pushed = true where id in (
+                 select id from notice where not pushed order by id limit 100 for update skip locked)
+               returning id, created_at > now() - interval '10 minutes'""",
+        ).query { rs, _ -> rs.getLong(1) to rs.getBoolean(2) }.list().filter { it.second }.map { it.first }
+        val quiet = LocalTime.now(ZoneId.of("Asia/Seoul")).let { it.hour >= 23 || it.hour < 8 }
+        for (id in ids) runCatching { send(id, quiet) }
+    }
+
+    data class Sub(val id: Long, val endpoint: String, val p256dh: String, val auth: String)
+
+    private fun send(noticeId: Long, quiet: Boolean) {
+        val msg = message(noticeId) ?: return
+        val subs = targets(noticeId, quiet)
+        val payload = json.writeValueAsString(msg).toByteArray()
+        val pubRaw = WebPush.unb64(publicKey)
+        val priv = WebPush.privateKey(WebPush.unb64(privateKey))
+        for (s in subs) {
+            val req = HttpRequest.newBuilder(URI(s.endpoint)).timeout(Duration.ofSeconds(10))
+                .header("Content-Encoding", "aes128gcm").header("TTL", "86400").header("Urgency", "normal")
+                .header("Authorization", WebPush.vapid(s.endpoint, pubRaw, priv, subject))
+                .POST(HttpRequest.BodyPublishers.ofByteArray(WebPush.encrypt(payload, WebPush.unb64(s.p256dh), WebPush.unb64(s.auth))))
+                .build()
+            val code = runCatching { http.send(req, HttpResponse.BodyHandlers.discarding()).statusCode() }.getOrDefault(0)
+            if (code == 404 || code == 410) db.sql("delete from push_subscription where id = ?").param(s.id).update() // 기기가 구독을 끊었다
+        }
+    }
+
+    /** 이 알림을 푸시로 받을 기기들 */
+    fun targets(noticeId: Long, quiet: Boolean): List<Sub> = db.sql(
+            """select s.id, s.endpoint, s.p256dh, s.auth
+               from notice n
+               join team t on t.id = n.team_id and t.deletion_scheduled_at is null
+               join team_member m on m.team_id = n.team_id and m.status = 'APPROVED' and not m.push_muted
+               join app_user u on u.id = m.user_id and u.deleted_at is null
+               join push_subscription s on s.user_id = u.id
+               where n.id = ?
+                 and n.created_at >= coalesce(m.decided_at, m.requested_at)
+                 and (n.kind <> 'JOIN_REQUEST' or m.role = 'ORGANIZER')
+                 and n.actor_id is distinct from m.id
+                 and n.member_id is distinct from m.id
+                 and not (n.kind = any(u.push_off))
+                 and not (? and u.push_quiet)""",
+        ).params(noticeId, quiet).query { rs, _ -> Sub(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)) }.list()
+
+    /** 푸시 제목·내용·누르면 갈 곳. 이름은 지금 승인됐거나 기다리는 사람만(알림 목록과 같게) */
+    fun message(noticeId: Long): Map<String, String>? = db.sql(
+        """select n.team_id, t.name, n.kind, case when w.status in ('APPROVED', 'PENDING') then coalesce(w.chat_name, w.written_name) end,
+                  n.decision_id, d.topic, n.value, n.decisions, n.todos
+           from notice n join team t on t.id = n.team_id
+           left join team_member w on w.id = n.member_id left join decision d on d.id = n.decision_id
+           where n.id = ?""",
+    ).param(noticeId).query { rs, _ ->
+        val t = rs.getLong(1); val who = rs.getString(4) ?: "팀원"; val did = rs.getObject(5) as Long?
+        val topic = rs.getString(6) ?: "결정"; val value = rs.getString(7) ?: ""
+        val (body, url) = when (rs.getString(3)) {
+            "JOIN_REQUEST" -> "참여 요청: $who" to "/teams/$t/team?s=members"
+            "JOINED" -> "새 팀원: $who" to "/teams/$t/team?s=members"
+            "SUMMARIZED" -> "정리 끝: 결정 ${rs.getInt(8)}개, 할 일 ${rs.getInt(9)}개" to "/teams/$t"
+            "PROPOSED" -> "결정과 어긋난 말: $topic → $value" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
+            "CONFIRMED" -> "확인된 결정: $topic $value" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
+            else -> return@query null
+        }
+        mapOf("title" to rs.getString(2), "body" to body.take(200), "url" to url)
+    }.list().firstOrNull()
+}
