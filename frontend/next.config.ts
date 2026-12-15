@@ -4,6 +4,18 @@ import type { NextConfig } from "next"
 const backend = process.env.BACKEND_URL ?? "http://localhost:8080"
 
 const nextConfig: NextConfig = {
+  // 다른 사이트 틀 안에 넣지 못하게, 파일 형식 추측·주소 새기·쓰지 않는 기기 권한 막기(마이크는 앱 안 녹음 C5 때문에 이 사이트만)
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
+      ],
+    }]
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }]
   },
