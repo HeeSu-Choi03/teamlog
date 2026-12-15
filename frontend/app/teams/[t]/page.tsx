@@ -29,7 +29,7 @@ export default function Ledger() {
   }
   const [f, setF] = useState<"all" | "check" | "changed">("all")
   const [q, setQ] = useState("")
-  const [answer, setAnswer] = useState<{ text: string; decisionIds: number[] } | null>(null)
+  const [answer, setAnswer] = useState<{ text: string; decisionIds: number[]; error?: boolean } | null>(null)
   const [asking, setAsking] = useState(false)
   const [pending, setPending] = useState(0)
   // W3: 넓은 화면(1280px~)은 목록 오른쪽에 상세
@@ -99,7 +99,7 @@ export default function Ledger() {
   async function ask(e: React.FormEvent) {
     e.preventDefault(); if (!q.trim()) return
     setAsking(true); setAnswer(null)
-    try { setAnswer(await api(`/teams/${t}/ask`, { body: { question: q } })) } catch (x) { setAnswer({ text: (x as Error).message, decisionIds: [] }) } finally { setAsking(false) }
+    try { setAnswer(await api(`/teams/${t}/ask`, { body: { question: q } })) } catch (x) { setAnswer({ text: (x as Error).message, decisionIds: [], error: true }) } finally { setAsking(false) }
   }
 
   return (
@@ -125,7 +125,7 @@ export default function Ledger() {
         <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null) }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
         {q.trim() && <button className="btn ghost sm" disabled={asking}>{asking ? "찾는 중" : "물어보기"}</button>}
       </form>
-      {answer && <AnswerCard t={t} answer={answer} ds={ds ?? []} />}
+      <div aria-live="polite">{answer && <AnswerCard t={t} answer={answer} ds={ds ?? []} hide={hide} />}</div>
 
       <div className="chips" role="tablist" onKeyDown={arrowKeys}>
         {([["all", "전체"], ["check", hide ? "바뀌었을 수 있어요" : "확인 필요"], ["changed", "바뀐 것"]] as const).filter(([k]) => !hide || k !== "check" || clashes.length > 0).map(([k, l]) =>
