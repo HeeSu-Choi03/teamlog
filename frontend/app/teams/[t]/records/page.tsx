@@ -100,13 +100,17 @@ export default function Records() {
   // 정리는 서버에서 계속 돈다: 시작하고 진행을 2초마다 물어본다. watch면 진행 화면(B2)·실패 화면(B3b)을 크게 보인다
   const [job, setJob] = useState<Job | null>(null)
   const [watch, setWatch] = useState(false)
-  useEffect(() => { api<Job | Record<string, never>>(`/teams/${t}/summarize`).then(j => { if ("id" in j && j.status === "RUNNING") setJob(j as Job) }).catch(() => {}) }, [t])
+  // 팀이 바뀌면 그 팀의 작업만(다른 팀 진행이 남지 않게)
+  useEffect(() => { api<Job | Record<string, never>>(`/teams/${t}/summarize`).then(j => { setWatch(false); setJob("id" in j && j.status === "RUNNING" ? j as Job : null) }).catch(() => {}) }, [t])
   useEffect(() => {
     if (job?.status !== "RUNNING") return
     const id = setInterval(() => api<Job>(`/teams/${t}/summarize`).then(j => {
       setJob(j)
       if (j.status === "DONE") { setWatch(false); setResult(j.total ? "정리를 마쳤어요. 결정 탭에서 확인해 주세요" : "새로 정리할 대화가 없어요") }
-    }).catch(() => {}), 2000)
+    }).catch(x => {
+      // 권한이 없어졌거나(내보내짐 등) 요청이 잘못되면 더 묻지 않는다. 서버·연결 오류는 다음 차례에 다시
+      if (x instanceof ApiError && x.status < 500) { setJob(null); setWatch(false); setErr(x.message) }
+    }), 2000)
     return () => clearInterval(id)
   }, [t, job?.status])
   useEffect(() => { if (stop || watch) document.getElementById("stop")?.focus() }, [stop, watch, job?.status])
@@ -135,7 +139,8 @@ export default function Records() {
       <main className="body">
         <h1 className="mt" id="stop" tabIndex={-1}>대화를 정리하고 있어요</h1>
         <p className="sub">{job.total ? `메시지 ${job.total.toLocaleString()}개, ` : ""}화면을 떠나도 계속 정리해요</p>
-        <ol className="prog" aria-live="polite">
+        <p className="sr-only" aria-live="polite">{["메시지 읽는 중", "참여자 찾는 중", "결정과 할 일 찾는 중", "바뀐 결정 이어 붙이는 중"][job.step - 1] ?? ""}</p>
+        <ol className="prog">
           {steps.map((s, i) => {
             const st = i + 1 < job.step ? "done" : i + 1 === job.step ? "now" : ""
             return <li key={i} className={st}>{st === "done" ? <Icon n="check" /> : <span className="dot" aria-hidden />}<span>{s}{st === "done" && <span className="sr-only"> 끝남</span>}</span></li>

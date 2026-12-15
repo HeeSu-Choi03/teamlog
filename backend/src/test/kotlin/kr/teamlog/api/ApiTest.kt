@@ -68,6 +68,12 @@ class ApiTest {
             job = mvc.perform(get("/api/teams/$t/summarize").header("X-Dev-User", hr)).andReturn().response.contentAsString }
         assert(!job.contains("\"status\":\"RUNNING\"")) { job }
         assert(job.contains("\"total\":7")) { job }
+        // 진행이 10분 넘게 멈춘 작업은 실패로 보이고, 새로 시작할 수 있다
+        db.sql("insert into summarize_job(team_id, beat) values (?, now() - interval '11 minutes')").param(t.toLong()).update()
+        mvc.perform(get("/api/teams/$t/summarize").header("X-Dev-User", hr)).andExpect(jsonPath("$.status").value("FAILED"))
+        val stuck = db.sql("select max(id) from summarize_job where team_id = ?").param(t.toLong()).query(Long::class.java).single()
+        mvc.perform(post("/api/teams/$t/summarize").header("X-Dev-User", hr)).andExpect(status().isOk)
+        assert(db.sql("select max(id) from summarize_job where team_id = ?").param(t.toLong()).query(Long::class.java).single() > stuck)
         mvc.perform(post("/api/teams/$t/notes").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"text":"발표는 18일로 해요","author":"하린","topic":"최종 발표일","value":"18일"}""")).andExpect(status().isBadRequest) // 메시지 하나 기록도 동의 필요
         // 메시지 하나 기록: 늦게 말한 값은 반영, 그보다 이른 다른 값은 근거로만(applied=false)
         val note = { v: String, at: String -> """{"text":"발표 $v","author":"하린","topic":"최종 발표일","value":"$v","at":"$at"}""" }
