@@ -4,7 +4,6 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { api, UPLOAD_CONSENT, type Decision, type Member } from "@/lib/api"
 import { Check } from "@/components/Check"
-import Link from "next/link"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
