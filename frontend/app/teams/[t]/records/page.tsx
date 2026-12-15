@@ -39,6 +39,8 @@ export default function Records() {
   const [stop, setStop] = useState<Stop | null>(null)
   const [okd, setOkd] = useState("") // 이미 확인한 것(&gap=true, &other=true): 다음 멈춤에서도 유지
   const [howto, setHowto] = useState(false)
+  // 멈춤 화면이 뜨면 제목으로 포커스를 옮겨 화면 읽기 프로그램이 바뀐 것을 읽게 한다
+  useEffect(() => { if (stop) document.getElementById("stop")?.focus() }, [stop])
   const [result, setResult] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
@@ -70,6 +72,7 @@ export default function Records() {
     setFileName(f.name); setErr(null); setOkd("")
     if (!/\.txt$/i.test(f.name)) { setStop({ code: "NOT_KAKAO" }); return }
     if (f.size > 10 * 1024 * 1024) { setStop({ code: "TOO_LARGE" }); return }
+    if (f.size === 0) { setStop({ code: "EMPTY" }); return }
     setText(await f.text())
   }
   const split = (s: string) => s.split(/[,\n]/).map(x => x.trim()).filter(Boolean)
@@ -104,7 +107,7 @@ export default function Records() {
     return (
       <main className="body">
         {title ? <>
-          <h1 className="mt">{title}</h1>
+          <h1 className="mt" id="stop" tabIndex={-1}>{title}</h1>
           {fileName && <p className="sub">올린 파일: {fileName}</p>}
           <div className="list mt"><div className="row">{why}</div></div>
           {howto && <ol className="steps mt">
@@ -119,7 +122,7 @@ export default function Records() {
             </div>
           </div>
         </> : stop.code === "GAP" ? <>
-          <h1 className="mt">지난번 대화와 이어지지 않아요</h1>
+          <h1 className="mt" id="stop" tabIndex={-1}>지난번 대화와 이어지지 않아요</h1>
           <p className="sub">{at(stop.from!)} ~ {at(stop.to!)} 사이 대화가 없어요</p>
           <p className="mt">그 사이에 바뀐 결정은 장부에서 빠질 수 있어요</p>
           {err && <p className="err" role="alert">{err}</p>}
@@ -128,7 +131,7 @@ export default function Records() {
             <button className="btn primary" onClick={reset}>다시 내보내기</button>
           </div>
         </> : stop.code === "OTHER_ROOM" ? <>
-          <h1 className="mt">다른 단톡방 대화 같아요</h1>
+          <h1 className="mt" id="stop" tabIndex={-1}>다른 단톡방 대화 같아요</h1>
           <p className="sub">참여자 {stop.authors}명 중 &quot;{stop.team}&quot;와 겹치는 사람은 {stop.overlap}명이에요</p>
           <p className="mt">이 파일은 정리하지 않고 지워요. 무료 횟수는 차감 없어요</p>
           {err && <p className="err" role="alert">{err}</p>}
@@ -137,8 +140,8 @@ export default function Records() {
             <button className="btn primary" onClick={reset}>다른 파일 고르기</button>
           </div>
         </> : <>
-          <h1 className="mt">새 메시지가 없어요</h1>
-          <p className="sub">{mode === "file" && stop.until ? `이번 파일도 지난번 정리와 같은 ${at(stop.until)}에서 끝나요` : "올린 내용이 모두 이미 들어 있어요"}</p>
+          <h1 className="mt" id="stop" tabIndex={-1}>새 메시지가 없어요</h1>
+          <p className="sub">올린 메시지는 모두 이미 들어 있어요{stop.until && ` (지난번 대화는 ${at(stop.until)}까지)`}</p>
           <p className="mt">무료 횟수는 차감 없어요</p>
           <div className="foot"><button className="btn primary" onClick={reset}>확인</button></div>
         </>}

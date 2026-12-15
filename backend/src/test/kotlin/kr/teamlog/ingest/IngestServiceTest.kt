@@ -97,6 +97,15 @@ class IngestServiceTest {
         assertEquals("GAP", g.code); assertEquals("2026-12-09T21:44", g.extra["from"]); assertEquals("2026-12-11T08:12", g.extra["to"])
         svc.uploadKakao(team, minjae, later, gapOk = true)
         assertEquals(listOf(mapOf<String, Any>("from" to "2026-12-09T21:44", "to" to "2026-12-11T08:12")), svc.gaps(team, minjae))
+        svc.uploadKakao(team, minjae, "2026년 12월 10일 오전 9:00, 민재 : 빠졌던 말\n2026년 12월 11일 오전 8:12, 민재 : 다시\n")
+        assertEquals(emptyList(), svc.gaps(team, minjae)) // 그 사이 대화가 들어오면 줄이 사라진다
+        // 몇 명만 붙여넣은 뒤 전체를 올려도 다른 방으로 보지 않는다
+        val many = (1..6).joinToString("") { "2026년 12월 11일 오전 8:12, 사람$it : 안녕\n" } + "2026년 12월 11일 오전 8:13, 민재 : 네\n2026년 12월 11일 오전 8:13, 하린 : 네\n2026년 12월 11일 오전 8:13, 가 : 네\n"
+        svc.uploadKakao(team, minjae, many)
+        // 긴 한 줄은 영어 판정이 바로 끝난다(되돌아가며 찾지 않는다)
+        val t0 = System.nanoTime()
+        assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, "PM, " + "a, ".repeat(3000)) }
+        assert(System.nanoTime() - t0 < 2_000_000_000)
     }
 
     @Test
@@ -112,10 +121,9 @@ class IngestServiceTest {
         svc.optOut(team, harin)
         assertNull(bodies().single { it.first == "하린" }.second)
         val more = full + "2026년 12월 10일 오전 1:00, 하린 : 새 메시지\n"
-        val r = svc.uploadKakao(team, minjae, more)
-        assertEquals(1, r.added)
-        assertEquals(1, r.excluded)
-        assertEquals(listOf<String?>(null, null), bodies().filter { it.first == "하린" }.map { it.second })
+        // 빼기한 사람 말만 새로 있으면 새 메시지가 없는 것(저장하지 않는다)
+        assertEquals("NO_NEW", assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, more) }.code)
+        assertEquals(listOf<String?>(null), bodies().filter { it.first == "하린" }.map { it.second })
     }
 
     @Test
@@ -131,7 +139,7 @@ class IngestServiceTest {
         val many = (0 until 3000).joinToString("") { "2026년 1월 2일 오전 10:00, 하린 : m$it\n" }
         val t = Thread { svc.uploadKakao(team, minjae, many) }
         t.start(); Thread.sleep(200); svc.optOut(team, harin); t.join()
-        svc.uploadKakao(team, minjae, "2026년 1월 1일 오전 10:00, 하 린 : x\n")
+        assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, "2026년 1월 1일 오전 10:00, 하 린 : x\n") } // 빼기한 사람 말뿐이면 새 메시지 없음
         assertEquals(0L, db.sql("select count(*) from message where team_id = ? and body is not null and author_name like '하%'").param(team).query(Long::class.java).single())
     }
 
