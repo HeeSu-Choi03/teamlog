@@ -195,7 +195,7 @@ export default function TeamTab() {
 
       {sec === "me" && <>
       <div className="list">
-        <button className="opt" style={{ padding: "0 16px" }} onClick={() => confirm("지금까지 올린 대화에서 내 메시지를 지우고, 앞으로도 넣지 않을까요? 되돌릴 수 없어요") && act(() => api(`/teams/${t}/opt-out`, { method: "POST" }), "내 메시지를 뺐어요")}>내 메시지 빼기</button>
+        <Link className="opt" style={{ padding: "0 16px" }} href={`/me/opt-out?t=${t}`}>내 메시지 빼기</Link>
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => confirm("팀에서 나갈까요?") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); router.replace("/start") })}>팀 나가기</button>
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).finally(() => router.replace("/login"))}><Icon n="out" />로그아웃</button>
       </div>
