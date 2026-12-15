@@ -24,6 +24,10 @@ const at = (s: string) => {
   return `${m}월 ${d}일(${"일월화수목금토"[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}) ${s.slice(11, 16)}`
 }
 
+// B2 정리 작업(서버 SummarizeJobs): step 1 읽기 · 2 참여자 · 3 결정과 할 일 · 4 이어 붙이기
+type Job = { id: number; status: "RUNNING" | "DONE" | "FAILED"; step: number; total: number; done: number; authors: number; firstAt: string | null; lastAt: string | null }
+const md = (s: string) => `${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일`
+
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 const hourAgo = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16) // KST 기준 한 시간 전
 
@@ -40,7 +44,6 @@ export default function Records() {
   const [okd, setOkd] = useState("") // 이미 확인한 것(&gap=true, &other=true): 다음 멈춤에서도 유지
   const [howto, setHowto] = useState(false)
   // 멈춤 화면이 뜨면 제목으로 포커스를 옮겨 화면 읽기 프로그램이 바뀐 것을 읽게 한다
-  useEffect(() => { if (stop) document.getElementById("stop")?.focus() }, [stop])
   const [result, setResult] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
@@ -94,12 +97,53 @@ export default function Records() {
       else { setStop(null); setErr((x as Error).message) }
     } finally { setBusy(false) }
   }
+  // 정리는 서버에서 계속 돈다: 시작하고 진행을 2초마다 물어본다. watch면 진행 화면(B2)·실패 화면(B3b)을 크게 보인다
+  const [job, setJob] = useState<Job | null>(null)
+  const [watch, setWatch] = useState(false)
+  useEffect(() => { api<Job | Record<string, never>>(`/teams/${t}/summarize`).then(j => { if ("id" in j && j.status === "RUNNING") setJob(j as Job) }).catch(() => {}) }, [t])
+  useEffect(() => {
+    if (job?.status !== "RUNNING") return
+    const id = setInterval(() => api<Job>(`/teams/${t}/summarize`).then(j => {
+      setJob(j)
+      if (j.status === "DONE") { setWatch(false); setResult(j.total ? "정리를 마쳤어요. 결정 탭에서 확인해 주세요" : "새로 정리할 대화가 없어요") }
+    }).catch(() => {}), 2000)
+    return () => clearInterval(id)
+  }, [t, job?.status])
+  useEffect(() => { if (stop || watch) document.getElementById("stop")?.focus() }, [stop, watch, job?.status])
   async function summarize() {
-    setBusy(true); setErr(null)
-    try {
-      const r = await api<{ parts: number; failed: number }>(`/teams/${t}/summarize`, { method: "POST" })
-      setResult(r.failed ? `${r.parts - r.failed}조각을 정리했고 ${r.failed}조각은 다음에 다시 정리해요` : "정리를 마쳤어요. 결정 탭에서 확인해 주세요")
-    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    setBusy(true); setErr(null); setResult(null)
+    try { setJob(await api<Job>(`/teams/${t}/summarize`, { method: "POST" })); setWatch(true) }
+    catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+
+  if (job && watch && job.status !== "DONE") {
+    if (job.status === "FAILED") return (
+      <main className="body">
+        <h1 className="mt" id="stop" tabIndex={-1}>정리를 끝내지 못했어요</h1>
+        <p className="sub">메시지 {job.total.toLocaleString()}개 중 {job.done.toLocaleString()}개까지 읽었어요</p>
+        <p className="mt">다시 시도하면 읽은 곳 다음부터 이어서 해요</p>
+        {err && <p className="err" role="alert">{err}</p>}
+        <div className="foot">
+          <button className="btn" onClick={() => { setWatch(false); setJob(null) }}>나중에</button>
+          <button className="btn primary" onClick={summarize} disabled={busy}>읽은 곳부터 다시 시도</button>
+        </div>
+      </main>
+    )
+    const range = job.firstAt && job.lastAt ? ` (${md(job.firstAt)} ~ ${md(job.lastAt)})` : ""
+    const steps = [`메시지 읽기${range}`, `참여자 ${job.authors}명 찾기`, job.step === 3 && job.total ? `결정과 할 일 찾는 중 (${job.done.toLocaleString()}/${job.total.toLocaleString()})` : "결정과 할 일 찾기", "바뀐 결정 이어 붙이기"]
+    return (
+      <main className="body">
+        <h1 className="mt" id="stop" tabIndex={-1}>대화를 정리하고 있어요</h1>
+        <p className="sub">{job.total ? `메시지 ${job.total.toLocaleString()}개, ` : ""}화면을 떠나도 계속 정리해요</p>
+        <ol className="prog" aria-live="polite">
+          {steps.map((s, i) => {
+            const st = i + 1 < job.step ? "done" : i + 1 === job.step ? "now" : ""
+            return <li key={i} className={st}>{st === "done" ? <Icon n="check" /> : <span className="dot" aria-hidden />}<span>{s}{st === "done" && <span className="sr-only"> 끝남</span>}</span></li>
+          })}
+        </ol>
+        <div className="foot"><button className="btn" onClick={() => setWatch(false)}>닫고 기다리기</button></div>
+      </main>
+    )
   }
 
   if (stop) {
@@ -190,7 +234,11 @@ export default function Records() {
       {result && <div className="info" role="status"><span>{result}</span></div>}
       <h2>정리</h2>
       <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 몇십 초 걸릴 수 있어요</p>
-      <button className="btn block mt" onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "정리하는 중" : "지금 정리하기"}</button>
+      {job?.status === "RUNNING" && !watch
+        ? <div className="info mt" role="status"><span>정리하는 중{job.total ? ` (${job.done.toLocaleString()}/${job.total.toLocaleString()})` : ""}</span><button className="btn sm" onClick={() => setWatch(true)}>진행 보기</button></div>
+        : job?.status === "FAILED" && !watch
+        ? <div className="info mt" role="alert"><span>정리를 끝내지 못했어요</span><button className="btn sm" onClick={summarize} disabled={busy}>다시 시도</button></div>
+        : <button className="btn block mt" onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "시작하는 중" : "지금 정리하기"}</button>}
       </>}
       {!isEnded(team) && <Link className="row go list mt" href={`/teams/${t}/record`}><span>메시지 하나로 결정 기록</span><Icon n="chev" /></Link>}
       <h2>올린 기록</h2>
