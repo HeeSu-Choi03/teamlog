@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { addDays, api, ApiError, downloadLedger, arrowKeys, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member } from "@/lib/api"
+import { addDays, api, ApiError, downloadLedger, arrowKeys, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
+import { AnswerCard, Hi } from "@/components/AnswerCard"
 
 const md = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`
 const LABEL = { NEEDS_CHECK: "확인 필요", AI_CONFIDENT: "AI 정리", CONFIRMED: "확인됨" } as const
@@ -89,6 +90,12 @@ export default function Ledger() {
   const clash = clashes[0]
   const count = (k: typeof f) => (ds ?? []).filter(d => !(hide && d.status === "NEEDS_CHECK")).filter(d => k === "all" || (k === "check" ? d.status === "NEEDS_CHECK" || d.proposed : d.history.length > 1)).length
 
+  // B10: 검색어가 있으면 할 일도 함께 찾는다(처음 한 번만 받아 둔다)
+  const [todos, setTodos] = useState<Todo[] | null>(null)
+  const wantTodos = q.trim().length > 0 && todos === null
+  useEffect(() => { if (wantTodos) api<Todo[]>(`/teams/${t}/board`).then(setTodos).catch(() => {}) }, [wantTodos, t])
+  const todoHits = q.trim() ? (todos ?? []).filter(x => x.task.toLowerCase().includes(q.trim().toLowerCase())) : []
+
   async function ask(e: React.FormEvent) {
     e.preventDefault(); if (!q.trim()) return
     setAsking(true); setAnswer(null)
@@ -118,7 +125,7 @@ export default function Ledger() {
         <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null) }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
         {q.trim() && <button className="btn ghost sm" disabled={asking}>{asking ? "찾는 중" : "물어보기"}</button>}
       </form>
-      {answer && <div className="answer" aria-live="polite">{answer.text}</div>}
+      {answer && <AnswerCard t={t} answer={answer} ds={ds ?? []} />}
 
       <div className="chips" role="tablist" onKeyDown={arrowKeys}>
         {([["all", "전체"], ["check", hide ? "바뀌었을 수 있어요" : "확인 필요"], ["changed", "바뀐 것"]] as const).filter(([k]) => !hide || k !== "check" || clashes.length > 0).map(([k, l]) =>
@@ -147,7 +154,7 @@ export default function Ledger() {
           <Link className="btn primary mt" href={`/teams/${t}/records`}><Icon n="up" />대화 올리기</Link>
         </div>
       )}
-      {ds && ds.length > 0 && shown.length === 0 && <div className="empty"><p>{hide && !q.trim() && fe === "all" ? "아직 확인된 결정이 없어요" : "맞는 결정이 없어요"}</p></div>}
+      {ds && ds.length > 0 && shown.length === 0 && !answer && <div className="empty"><p>{hide && !q.trim() && fe === "all" ? "아직 확인된 결정이 없어요" : "맞는 결정이 없어요"}</p></div>}
       {hide && shown.length > 0 && <h2>지금 유효한 결정</h2>}
       {shown.length > 0 && <div className={cur ? "split mt" : undefined}>
         <div className={cur ? "list" : "list mt"}>
@@ -158,15 +165,19 @@ export default function Ledger() {
                 e.preventDefault(); setSel(d.id)
                 if (e.detail === 0) requestAnimationFrame(() => document.getElementById("detail")?.focus()) // 키보드로 고르면 상세로
               }}>
-              <div className="topic"><span>{d.topic}</span>
+              <div className="topic"><span><Hi text={d.topic} q={q} /></span>
                 <span className={`tag${d.proposed && hide ? " warn" : d.status === "CONFIRMED" ? " ok" : d.status === "AI_CONFIDENT" ? " guess" : ""}`}>{d.status === "CONFIRMED" && <Icon n="check" />}{d.proposed ? (hide ? "바뀌었을 수 있어요" : "바뀐 값 확인") : d.status === "CONFIRMED" && d.confirmedBy ? `${d.confirmedBy} 확인` : LABEL[d.status]}</span></div>
-              <div className="now">{d.value}</div>
+              <div className="now"><Hi text={d.value} q={q} /></div>
               {d.history.length > 1 && <div className="was">{d.history[d.history.length - 2]}</div>}
             </Link>
           ))}
         </div>
         {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} /></aside>}
       </div>}
+      {todoHits.length > 0 && <section><h2>할 일 {todoHits.length}</h2><div className="list">
+        {todoHits.map(x => <Link key={x.id} className="row" href={`/teams/${t}/todos`}><div style={{ overflowWrap: "anywhere" }}><Hi text={x.task} q={q} /></div>
+          <div className="sub" style={{ margin: 0 }}>{x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"}, {x.due ? `${day(x.due)}까지` : "날짜 없음"}{x.done ? ", 끝남" : ""}</div></Link>)}
+      </div></section>}
       {hide && unsure.length > 0 && <Link className="btn block mt" href={`/teams/${t}/check`}>AI가 확신하지 못한 결정 {unsure.length}개 보기</Link>}
       {member && mine > 0 && <p className="sub mt">내 할 일 {mine}개는 <Link href={`/teams/${t}/todos`}>할 일 탭</Link>에 있어요</p>}
       {isEnded(team) && <Retention />}
