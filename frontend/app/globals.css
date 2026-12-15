@@ -202,7 +202,7 @@ li+li>.row.note{border-top:1px solid var(--line)}
 @media (prefers-reduced-motion:no-preference){.prog li.now .dot{animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}}
 
 /* W4: 넓은 화면 할 일 표 */
-.app:has(.tbl)>.body,.app:has(.tbl)>.apphead{max-width:1120px}
+@media (min-width:1024px){.app:has(.wide-todos)>.body,.app:has(.wide-todos)>.apphead{max-width:1120px}}
 .tbl{width:100%;border-collapse:collapse;font-size:15px}
 .tbl th{text-align:left;font-weight:500;font-size:13px;color:var(--ink-2);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
 .tbl td{padding:12px;border-top:1px solid var(--line);vertical-align:middle}
@@ -215,3 +215,5 @@ li+li>.row.note{border-top:1px solid var(--line)}
 .bulk>span{margin-right:auto;font-weight:500}
 .bulk .input{width:auto;min-height:40px;margin:0}
 .bulk .btn.ghost{color:#fff}
+.bulk :focus-visible{outline-color:#fff}
+.tbl tr.on .sub{color:var(--ink-2)}

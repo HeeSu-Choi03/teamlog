@@ -110,7 +110,7 @@ export default function Todos() {
   }
 
   return (
-    <main className="body">
+    <main className={`body${wide && !mine ? " wide-todos" : ""}`}>
       {mine ? <>
         <h1 className="mt">{myName ? `${myName.chatName ?? myName.writtenName}님 할 일` : "내 할 일"}</h1>
         {until && <p className="sub">{day(until)} {until.slice(11, 16)} 대화까지</p>}
