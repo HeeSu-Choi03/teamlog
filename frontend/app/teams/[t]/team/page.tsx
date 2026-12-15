@@ -55,7 +55,10 @@ export default function TeamTab() {
     const q = new URLSearchParams(window.location.search)
     if (q.get("slack") === "ok" || q.get("discord") === "ok") toast("연결했어요")
   }, [toast])
-  const link = typeof window !== "undefined" ? `${window.location.origin}/join/${t}` : ""
+  // 링크를 새로 만들면 팀 정보를 다시 받기 전까지 새 토큰을 쓴다
+  const [invite, setInvite] = useState<string | null>(null)
+  const token = invite ?? team?.invite
+  const link = typeof window !== "undefined" && token ? `${window.location.origin}/join/${token}` : ""
 
   return (
     <main className="body">
@@ -138,6 +141,8 @@ export default function TeamTab() {
         <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
           <button className="btn sm" onClick={() => navigator.clipboard.writeText(link).then(() => toast("링크를 복사했어요"))}><Icon n="copy" />복사</button></div>
         <Link className="row go list mt" href={`/teams/${t}/notice`}><span>단톡방에 알릴 메시지</span><Icon n="chev" /></Link>
+        <button className="btn block mt" disabled={busy} onClick={() => confirm("링크를 새로 만들까요? 지금 링크로는 더 들어올 수 없어요") &&
+          act(async () => { const r = await api<{ invite: string }>(`/teams/${t}/invite/reset`, { method: "POST" }); setInvite(r.invite) }, "새 링크를 만들었어요. 단톡 공지도 바꿔 주세요")}>새 링크 만들기</button>
       </>}
 
       {sec === "import" && <>
