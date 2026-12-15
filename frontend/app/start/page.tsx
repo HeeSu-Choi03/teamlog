@@ -30,7 +30,7 @@ export default function Start() {
   }
   function go(e: React.FormEvent) {
     e.preventDefault()
-    const m = link.match(/join\/(\d+)/) ?? link.trim().match(/^(\d+)$/)
+    const m = link.match(/join\/([0-9a-f]{32})/)
     if (!m) { setErr("팀 링크를 그대로 붙여 넣어 주세요"); return }
     router.push(`/join/${m[1]}`)
   }

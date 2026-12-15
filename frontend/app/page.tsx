@@ -32,7 +32,7 @@ function Landing() {
     e.preventDefault()
     try {
       const u = new URL(link!.trim(), window.location.origin)
-      if (u.origin === window.location.origin && /^\/join\/\d+\/?$/.test(u.pathname)) { router.push(u.pathname + u.search); return }
+      if (u.origin === window.location.origin && /^\/join\/[0-9a-f]{32}\/?$/.test(u.pathname)) { router.push(u.pathname + u.search); return }
     } catch {}
     setBad(true)
   }

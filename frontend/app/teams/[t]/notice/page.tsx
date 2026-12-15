@@ -13,7 +13,7 @@ export default function Notice() {
   const [done, setDone] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [manual, setManual] = useState(false) // 클립보드가 막힌 기기: 길게 눌러 직접 복사한 뒤 알린 것으로 남긴다
-  const link = typeof window !== "undefined" ? `${window.location.origin}/join/${t}` : ""
+  const link = typeof window !== "undefined" && team?.invite ? `${window.location.origin}/join/${team.invite}` : ""
   const msg = `[팀로그] 이 대화를 해외 AI로 정리해요. 승인된 팀원만 보고, 빼기는 가입 없이 돼요. 원문은 팀이 끝난 다음 날부터 30일 뒤 삭제. 6시간 뒤 올려요. 참여·빼기는 아래 링크에서.\n${link}`
 
   const org = team?.role === "ORGANIZER"
