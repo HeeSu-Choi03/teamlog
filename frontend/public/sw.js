@@ -41,10 +41,11 @@ self.addEventListener("push", e => {
 })
 self.addEventListener("notificationclick", e => {
   e.notification.close()
-  const url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin)
-  if (url.origin !== self.location.origin) return
+  let url
+  try { url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin) } catch { url = new URL("/", self.location.origin) }
+  if (url.origin !== self.location.origin) url = new URL("/", self.location.origin)
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(ws => {
     const w = ws.find(x => new URL(x.url).origin === url.origin)
-    return w ? w.focus().then(f => f.navigate(url.href)) : self.clients.openWindow(url.href)
+    return w ? w.focus().then(f => f.navigate(url.href)).catch(() => self.clients.openWindow(url.href)) : self.clients.openWindow(url.href)
   }))
 })

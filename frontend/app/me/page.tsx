@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { api } from "@/lib/api"
 import { Icon } from "@/components/Icon"
+import { disablePush } from "@/lib/push"
 
 type Me = { id: number; name: string; email: string | null; kakao: boolean; marketing: boolean }
 
@@ -44,7 +45,7 @@ export default function MyAccount() {
         </div>
         <div className="list mt">
           <button className="row go" style={{ width: "100%", background: "none", border: 0, textAlign: "left", font: "inherit" }}
-            onClick={() => api("/auth/logout", { method: "POST" }).finally(() => router.replace("/login"))}><span>로그아웃</span><Icon n="out" /></button>
+            onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).finally(() => router.replace("/login"))}><span>로그아웃</span><Icon n="out" /></button>
         </div>
         {err && <p className="err" role="alert">{err}</p>}
         {!sure ? <button className="btn ghost block mt2" style={{ color: "var(--bad)" }} onClick={() => setSure(true)}>탈퇴하기</button> : (

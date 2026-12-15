@@ -207,20 +207,24 @@ class LedgerServiceTest {
         db.sql("insert into team_member(team_id, user_id, status, written_name, decided_at) values (?, ?, 'APPROVED', '수진', now() - interval '1 day')").params(team, other).update()
         val ua = kr.teamlog.notice.WebPush.b64(kr.teamlog.notice.WebPush.raw(kr.teamlog.notice.WebPush.newKeyPair().first))
         val au = kr.teamlog.notice.WebPush.b64(ByteArray(16))
-        push.subscribe(minjae, "https://push.example.com/m", ua, au)
-        push.subscribe(other, "https://push.example.com/s", ua, au)
-        kotlin.test.assertFailsWith<IllegalArgumentException> { push.subscribe(other, "http://push.example.com/x", ua, au) }
+        push.subscribe(minjae, "https://fcm.googleapis.com/fcm/send/m", ua, au)
+        push.subscribe(other, "https://fcm.googleapis.com/fcm/send/s", ua, au)
+        kotlin.test.assertFailsWith<IllegalArgumentException> { push.subscribe(other, "http://fcm.googleapis.com/x", ua, au) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { push.subscribe(other, "https://169.254.169.254/latest", ua, au) } // 푸시 서버가 아닌 곳
+        kotlin.test.assertFailsWith<IllegalArgumentException> { push.subscribe(other, "https://evil.fcm.googleapis.com.attacker.test/x", ua, au) }
         val me = db.sql("select id from team_member where team_id = ? and user_id = ?").params(team, minjae).query(Long::class.java).single()
         fun notice(kind: String) = db.sql("insert into notice(team_id, kind, actor_id, value) values (?, ?, ?, 'v') returning id").params(team, kind, me).query(Long::class.java).single()
         val n = notice("PROPOSED")
-        assertEquals(listOf("https://push.example.com/s"), push.targets(n, false).map { it.endpoint }) // 한 사람(민재)은 빼고
+        assertEquals(listOf("https://fcm.googleapis.com/fcm/send/s"), push.targets(n, false).map { it.endpoint }) // 한 사람(민재)은 빼고
         assertEquals(emptyList(), push.targets(n, true).map { it.endpoint }) // 조용한 시간(기본 켜짐)
         push.setPrefs(other, listOf("PROPOSED"), false)
         assertEquals(emptyList(), push.targets(n, true).map { it.endpoint }) // 종류를 껐다
-        assertEquals(listOf("https://push.example.com/s"), push.targets(notice("CONFIRMED"), true).map { it.endpoint }) // 조용한 시간 끔
+        assertEquals(listOf("https://fcm.googleapis.com/fcm/send/s"), push.targets(notice("CONFIRMED"), true).map { it.endpoint }) // 조용한 시간 끔
         push.mute(team, other, true)
         assertEquals(emptyList(), push.targets(notice("CONFIRMED"), false).map { it.endpoint }) // 팀을 껐다
         assertEquals("결정과 어긋난 말: 결정 → v", push.message(n)!!["body"])
+        push.mute(team, other, false)
+        assertEquals(listOf("https://fcm.googleapis.com/fcm/send/m"), push.targets(notice("SUMMARIZED"), false).map { it.endpoint }) // 정리 끝은 올린 사람에게만
         kotlin.test.assertFailsWith<IllegalArgumentException> { push.setPrefs(other, listOf("NOPE"), true) }
     }
 

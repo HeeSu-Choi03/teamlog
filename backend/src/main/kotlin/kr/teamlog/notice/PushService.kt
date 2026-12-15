@@ -14,6 +14,10 @@ import java.time.Duration
 import java.time.LocalTime
 import java.time.ZoneId
 
+/** 구독을 받는 푸시 서버(브라우저 회사들). 이 밖의 주소로는 서버가 요청을 보내지 않는다(SSRF 막기) */
+private val PUSH_HOSTS = listOf("fcm.googleapis.com", ".push.services.mozilla.com", ".notify.windows.com", "web.push.apple.com", ".push.apple.com")
+fun pushHostOk(host: String?) = host != null && PUSH_HOSTS.any { if (it.startsWith(".")) host.endsWith(it) else host == it }
+
 /** 푸시로 끌 수 있는 알림 종류(화면 설정과 같은 이름) */
 val PUSH_KINDS = setOf("JOIN_REQUEST", "JOINED", "SUMMARIZED", "PROPOSED", "CONFIRMED")
 
@@ -35,13 +39,15 @@ class PushService(
     fun subscribe(userId: Long, endpoint: String, p256dh: String, auth: String) {
         if (!ready()) throw NotReady("푸시 알림은 준비 중이에요")
         val u = runCatching { URI(endpoint) }.getOrNull()
-        require(u != null && u.scheme == "https" && endpoint.length <= 1000) { "구독 주소가 맞지 않아요" }
+        require(u != null && u.scheme == "https" && u.port in listOf(-1, 443) && pushHostOk(u.host) && endpoint.length <= 1000) { "구독 주소가 맞지 않아요" }
         require(runCatching { WebPush.publicKey(WebPush.unb64(p256dh)) }.isSuccess && runCatching { WebPush.unb64(auth).size == 16 }.getOrDefault(false)) { "구독 키가 맞지 않아요" }
         // 같은 기기(endpoint)를 다른 계정이 다시 구독하면 그 계정으로 옮긴다
         db.sql(
             """insert into push_subscription(user_id, endpoint, p256dh, auth) values (?, ?, ?, ?)
                on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth""",
         ).params(userId, endpoint, p256dh, auth).update()
+        // 한 사람 기기는 10대까지(오래된 것부터 지움)
+        db.sql("delete from push_subscription where user_id = ? and id not in (select id from push_subscription where user_id = ? order by id desc limit 10)").params(userId, userId).update()
     }
 
     fun unsubscribe(userId: Long, endpoint: String) {
@@ -95,14 +101,18 @@ class PushService(
         val payload = json.writeValueAsString(msg).toByteArray()
         val pubRaw = WebPush.unb64(publicKey)
         val priv = WebPush.privateKey(WebPush.unb64(privateKey))
-        for (s in subs) {
-            val req = HttpRequest.newBuilder(URI(s.endpoint)).timeout(Duration.ofSeconds(10))
-                .header("Content-Encoding", "aes128gcm").header("TTL", "86400").header("Urgency", "normal")
+        // 기기들에 한꺼번에 보내고 다 끝날 때까지만 기다린다(한 곳이 느려도 5초)
+        subs.filter { pushHostOk(runCatching { URI(it.endpoint).host }.getOrNull()) }.map { s ->
+            val req = HttpRequest.newBuilder(URI(s.endpoint)).timeout(Duration.ofSeconds(5))
+                .header("Content-Type", "application/octet-stream").header("Content-Encoding", "aes128gcm")
+                .header("TTL", "600").header("Urgency", "normal") // 10분 안에 못 받으면 버린다(늦은 알림은 의미 없음)
                 .header("Authorization", WebPush.vapid(s.endpoint, pubRaw, priv, subject))
                 .POST(HttpRequest.BodyPublishers.ofByteArray(WebPush.encrypt(payload, WebPush.unb64(s.p256dh), WebPush.unb64(s.auth))))
                 .build()
-            val code = runCatching { http.send(req, HttpResponse.BodyHandlers.discarding()).statusCode() }.getOrDefault(0)
-            if (code == 404 || code == 410) db.sql("delete from push_subscription where id = ?").param(s.id).update() // 기기가 구독을 끊었다
+            http.sendAsync(req, HttpResponse.BodyHandlers.discarding()).thenApply { s.id to it.statusCode() }.exceptionally { s.id to 0 }
+        }.forEach { f ->
+            val (id, code) = f.join()
+            if (code == 404 || code == 410) db.sql("delete from push_subscription where id = ?").param(id).update() // 기기가 구독을 끊었다
         }
     }
 
@@ -117,8 +127,8 @@ class PushService(
                where n.id = ?
                  and n.created_at >= coalesce(m.decided_at, m.requested_at)
                  and (n.kind <> 'JOIN_REQUEST' or m.role = 'ORGANIZER')
-                 and n.actor_id is distinct from m.id
-                 and n.member_id is distinct from m.id
+                 -- 정리 끝은 올린 사람에게만(시안 '내가 올린 것만'), 나머지는 한 사람·대상이 된 사람을 뺀다
+                 and (case when n.kind = 'SUMMARIZED' then n.actor_id = m.id else n.actor_id is distinct from m.id and n.member_id is distinct from m.id end)
                  and not (n.kind = any(u.push_off))
                  and not (? and u.push_quiet)""",
         ).params(noticeId, quiet).query { rs, _ -> Sub(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)) }.list()

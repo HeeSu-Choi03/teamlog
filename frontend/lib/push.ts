@@ -16,12 +16,14 @@ export async function enablePush(publicKey: string): Promise<void> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
     throw new Error("이 브라우저에서는 알림을 받을 수 없어요. 홈 화면에 추가한 뒤 그 앱에서 켜 주세요")
   if (await Notification.requestPermission() !== "granted") throw new Error("알림이 허용되지 않았어요. 브라우저 설정에서 허용해 주세요")
-  const reg = await navigator.serviceWorker.ready
+  // 워커가 아직 없으면(개발 서버 등) 영원히 기다리지 않게 5초
+  const reg = await Promise.race([navigator.serviceWorker.ready, new Promise<never>((_, no) => setTimeout(() => no(new Error("알림 준비 중이에요. 잠시 뒤 다시 해 주세요")), 5000))])
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(publicKey) })
   await api("/notices/push/subscribe", { body: sub.toJSON() })
 }
 
 export async function disablePush(): Promise<void> {
+  if (!("serviceWorker" in navigator)) return
   const reg = await navigator.serviceWorker.getRegistration()
   const sub = await reg?.pushManager.getSubscription()
   if (!sub) return

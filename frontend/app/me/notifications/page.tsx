@@ -10,7 +10,7 @@ const KINDS: [string, string, string?][] = [
   ["CONFIRMED", "결정이 확인됐을 때"],
   ["JOIN_REQUEST", "참여 요청", "정리 담당에게만 와요"],
   ["JOINED", "새 팀원이 들어왔을 때"],
-  ["SUMMARIZED", "정리가 끝났을 때"],
+  ["SUMMARIZED", "정리가 끝났을 때", "내가 올린 것만"],
 ]
 
 /** P2 알림 설정 + P6 이 기기에서 알림 켜기 */
@@ -25,13 +25,15 @@ export default function Notifications() {
     pushOn().then(setOn).catch(() => setOn(false))
   }, [])
 
+  // 실패하면 서버 값으로 다시 맞춘다(연달아 누른 것이 섞이지 않게 되돌리기 대신)
+  const resync = (e: Error) => { setErr(e.message); api<PushPrefs>("/notices/push").then(setP).catch(() => {}) }
   const save = (next: PushPrefs) => {
-    const prev = p; setP(next); setErr(null)
-    api("/notices/push", { method: "PUT", body: { off: next.off, quiet: next.quiet } }).catch(e => { setP(prev); setErr(e.message) })
+    setP(next); setErr(null)
+    api("/notices/push", { method: "PUT", body: { off: next.off, quiet: next.quiet } }).catch(resync)
   }
   const mute = (id: number, muted: boolean) => {
-    const prev = p; setP(p && { ...p, teams: p.teams.map(t => t.id === id ? { ...t, muted } : t) }); setErr(null)
-    api(`/notices/push/teams/${id}`, { method: "PUT", body: { muted } }).catch(e => { setP(prev); setErr(e.message) })
+    setP(cur => cur && { ...cur, teams: cur.teams.map(t => t.id === id ? { ...t, muted } : t) }); setErr(null)
+    api(`/notices/push/teams/${id}`, { method: "PUT", body: { muted } }).catch(resync)
   }
   async function device() {
     if (!p?.publicKey) return
