@@ -1,8 +1,8 @@
 "use client"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api } from "@/lib/api"
+import { api, type Team } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
@@ -13,7 +13,11 @@ export default function Notice() {
   const [done, setDone] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [manual, setManual] = useState(false) // 클립보드가 막힌 기기: 길게 눌러 직접 복사한 뒤 알린 것으로 남긴다
-  const link = typeof window !== "undefined" && team?.invite ? `${window.location.origin}/join/${team.invite}` : ""
+  // 링크를 새로 만들었을 수 있어 팀 정보를 다시 받는다(팀 머리의 저장본은 옛 링크일 수 있음)
+  const [invite, setInvite] = useState<string | null>(null)
+  useEffect(() => { api<Team[]>("/teams").then(ts => setInvite(ts.find(x => String(x.id) === t)?.invite ?? null)).catch(() => {}) }, [t])
+  const token = invite ?? team?.invite
+  const link = typeof window !== "undefined" && token ? `${window.location.origin}/join/${token}` : ""
   const msg = `[팀로그] 이 대화를 해외 AI로 정리해요. 승인된 팀원만 보고, 빼기는 가입 없이 돼요. 원문은 팀이 끝난 다음 날부터 30일 뒤 삭제. 6시간 뒤 올려요. 참여·빼기는 아래 링크에서.\n${link}`
 
   const org = team?.role === "ORGANIZER"

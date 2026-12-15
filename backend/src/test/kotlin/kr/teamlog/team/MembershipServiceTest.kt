@@ -74,6 +74,8 @@ class MembershipServiceTest {
     fun `거절된 사람은 다시 요청하면 다시 승인을 기다린다(A12)`() {
         svc.requestJoin(team, harin, "하린")
         svc.reject(team, minjae, svc.pending(team, minjae).single().id)
+        assertFailsWith<IllegalStateException> { svc.requestJoin(team, harin, "하린2") } // 하루 안에는 다시 못 한다
+        db.sql("update team_member set decided_at = now() - interval '25 hours' where user_id = ?").param(harin).update()
         svc.requestJoin(team, harin, "하린2")
         assertEquals("하린2", svc.pending(team, minjae).single().writtenName)
     }
@@ -90,6 +92,8 @@ class MembershipServiceTest {
         assertEquals(null, svc.myRequest(token, harin)["teamId"]) // 승인 전엔 팀 번호도 안 준다
         svc.cancelRequest(token, harin)
         assertEquals("LEFT", svc.myRequest(token, harin)["status"])
+        assertFailsWith<IllegalStateException> { svc.joinByInvite(token, harin, "하린") } // 취소하고 바로 다시는 못 한다
+        db.sql("update team_member set requested_at = now() - interval '2 hours' where user_id = ?").param(harin).update()
         assertEquals(0, svc.pending(team, minjae).size)
         assertFailsWith<AccessDenied> { svc.resetInvite(team, harin) } // 정리 담당만
         val fresh = svc.resetInvite(team, minjae)
@@ -102,7 +106,7 @@ class MembershipServiceTest {
     }
 
     @Test
-    fun `나갔다 다시 오면 역할과 대화 속 이름을 초기화하고 다시 승인받는다`() {
+    fun `나갔다 다시 오면 역할은 초기화해 다시 승인받고, 대화 속 이름은 남아 빼기를 할 수 있다`() {
         val dy = user("도윤")
         svc.requestJoin(team, dy, "도윤")
         svc.approve(team, minjae, svc.pending(team, minjae).single().id, "도윤")
@@ -110,8 +114,9 @@ class MembershipServiceTest {
         svc.requestJoin(team, dy, "도윤2")
         val again = svc.pending(team, minjae).single()
         assertEquals("MEMBER", again.role)
-        assertEquals(null, again.chatName)
+        assertEquals("도윤", again.chatName)
         assertFailsWith<AccessDenied> { svc.requireApproved(team, dy) }
+        svc.requireFormerOrCurrent(team, dy) // 승인 전에도 내 메시지 빼기
     }
 
     private fun joinHarin(): Long {
@@ -153,6 +158,7 @@ class MembershipServiceTest {
         assertFailsWith<AccessDenied> { svc.remove(team, harin, svc.requireApproved(team, minjae).id) }
         svc.remove(team, minjae, h)
         assertFailsWith<AccessDenied> { svc.requireApproved(team, harin) }
+        db.sql("update team_member set decided_at = now() - interval '25 hours' where user_id = ?").param(harin).update()
         svc.requestJoin(team, harin, "하린")
         assertFailsWith<AccessDenied> { svc.requireApproved(team, harin) } // 요청만으로는 못 들어온다
         assertEquals(1, svc.pending(team, minjae).size)
