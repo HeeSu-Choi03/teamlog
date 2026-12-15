@@ -42,6 +42,9 @@ private val BLANK_LOOKING = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
 /** parts: 나눈 조각 수, failed: 읽지 못해 다음 정리로 미룬 조각 수 */
 data class SummarizeResult(val parts: Int, val failed: Int)
 
+/** 정리 진행(B2): step 1 메시지 읽기 … 4 이어 붙이기, done은 정리를 마친 메시지 수 */
+data class SummarizeProgress(val step: Int, val total: Int, val done: Int, val authors: Int, val firstAt: String?, val lastAt: String?)
+
 /** 메시지를 순서대로 본문 글자 수 limit 안팎으로 나눈다(메시지 하나가 limit보다 길면 그 하나로 한 조각) */
 fun chunks(msgs: List<KakaoMessage>, limit: Int): List<List<KakaoMessage>> {
     val out = mutableListOf<MutableList<KakaoMessage>>()
@@ -82,13 +85,23 @@ class LedgerService(
      * 아직 정리하지 않은 메시지(빼기 제외)만 모아, 글자 수 limit 단위로 나눠 차례로 정리한다.
      * 조각마다 지금 장부를 같이 보내 주제 이름을 맞추고, 반영과 "정리함" 표시는 한 트랜잭션에서. AI 호출은 트랜잭션 밖에서.
      */
-    fun summarize(teamId: Long, userId: Long, limit: Int = CHUNK_CHARS): SummarizeResult {
+    /** 정리해도 되는 팀인지(백그라운드로 넘기기 전에 바로 알려 준다) */
+    fun requireSummarizable(teamId: Long, userId: Long): Long {
         val me = members.requireApproved(teamId, userId)
         db.requireOpen(teamId)
         val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
         check(!scheduled) { "삭제가 예약된 팀은 정리하지 않아요" } // 지울 대화를 AI로 보내지 않게
         check(!retention.rawExpired(teamId)) { "보관 기간이 지난 팀은 정리하지 않아요" }
+        return me.id
+    }
+
+    fun summarize(teamId: Long, userId: Long, limit: Int = CHUNK_CHARS, progress: (SummarizeProgress) -> Unit = {}): SummarizeResult {
+        val meId = requireSummarizable(teamId, userId)
         val msgs = read(teamId, "not summarized", emptyMap())
+        var p = SummarizeProgress(1, msgs.size, 0, 0, msgs.firstOrNull()?.at, msgs.lastOrNull()?.at)
+        progress(p)
+        p = p.copy(step = 2, authors = msgs.map { it.author }.toSet().size); progress(p)
+        p = p.copy(step = 3); progress(p)
         // ponytail: 같은 팀이 동시에 정리를 누르면 같은 조각을 두 번 보낼 수 있다(먼저 끝난 쪽만 반영). 비용이 문제되면 팀별 실행 중 표시로
         val parts = chunks(msgs, limit)
         var failed = 0
@@ -107,6 +120,7 @@ class LedgerService(
             // 한 조각이 계속 실패해도 뒤 조각은 간다(AI 응답·연결·저장 실패 모두). 실패 조각은 표시하지 않아 다음 정리에서 다시 보낸다
             try {
                 apply(teamId, extractor.extract(chunk, known), keys)
+                p = p.copy(done = p.done + planned.size); progress(p)
             } catch (e: ExtractionFailed) {
                 failed++
             } catch (e: org.springframework.web.client.RestClientException) {
@@ -116,11 +130,12 @@ class LedgerService(
                 failed++; log.error("정리 조각 실패(저장) team={}: {}", teamId, e.javaClass.simpleName)
             }
         }
+        progress(p.copy(step = 4))
         val after = counts()
         // 새로 생긴 결정·할 일이 있을 때만 알린다
         // ponytail: 같은 팀 정리가 동시에 돌면 개수가 섞인다(알림 문구만 틀림). 정확해야 하면 apply가 넣은 행 수를 모아서
         if (after.first > before.first || after.second > before.second)
-            db.notice(teamId, "SUMMARIZED", actorId = me.id, decisions = maxOf(0, after.first - before.first), todos = maxOf(0, after.second - before.second))
+            db.notice(teamId, "SUMMARIZED", actorId = meId, decisions = maxOf(0, after.first - before.first), todos = maxOf(0, after.second - before.second))
         return SummarizeResult(parts.size, failed)
     }
 

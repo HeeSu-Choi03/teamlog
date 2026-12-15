@@ -200,7 +200,7 @@ class IngestApi(private val ingest: IngestService) {
 
 @RestController
 @RequestMapping("/api/teams/{t}")
-class LedgerApi(private val ledger: LedgerService, private val board: BoardService, private val ask: AskService, private val reports: kr.teamlog.ledger.ReportService,
+class LedgerApi(private val ledger: LedgerService, private val jobs: kr.teamlog.ledger.SummarizeJobs, private val board: BoardService, private val ask: AskService, private val reports: kr.teamlog.ledger.ReportService,
                 private val ingest: IngestService, private val tx: org.springframework.transaction.support.TransactionTemplate) {
     /** B18 메시지 1개로 결정 기록: 메시지를 근거로 넣고 정리와 같은 길로 반영(새 값은 확인 필요, 확정된 결정이면 후보) */
     @PostMapping("/notes") fun note(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody b: NewNote): Map<String, Any?> {
@@ -226,7 +226,8 @@ class LedgerApi(private val ledger: LedgerService, private val board: BoardServi
     @PostMapping("/decisions/{d}/reports") fun report(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: NewReport) = reports.report(t, me.userId, d, b.kind, b.note)
     @GetMapping("/reports") fun openReports(me: Me, @PathVariable t: Long) = reports.open(t, me.userId)
     @PostMapping("/reports/{r}/resolve") fun resolve(me: Me, @PathVariable t: Long, @PathVariable r: Long) = reports.resolve(t, me.userId, r)
-    @PostMapping("/summarize") fun summarize(me: Me, @PathVariable t: Long) = ledger.summarize(t, me.userId)
+    @PostMapping("/summarize") fun summarize(me: Me, @PathVariable t: Long) = jobs.start(t, me.userId)
+    @GetMapping("/summarize") fun summarizing(me: Me, @PathVariable t: Long) = jobs.latest(t, me.userId) ?: emptyMap<String, Any?>()
     @GetMapping("/decisions") fun decisions(me: Me, @PathVariable t: Long) = ledger.decisions(t, me.userId)
     /** D9 결정 장부 내보내기: 결정(바뀐 과정 포함)과 할 일을 마크다운 한 파일로 */
     @GetMapping("/export") fun export(me: Me, @PathVariable t: Long): org.springframework.http.ResponseEntity<String> {
