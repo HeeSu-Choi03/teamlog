@@ -72,6 +72,17 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `결정 아님은 장부에서 빠지고 같은 값은 다시 안 나오며 다른 값이면 돌아온다`() {
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        ledger.dismiss(team, minjae, ledger.decisions(team, minjae).single().id)
+        assertEquals(emptyList(), ledger.decisions(team, minjae))
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        assertEquals(emptyList(), ledger.decisions(team, minjae))
+        ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대"))))
+        assertEquals("17일(목) 15시", ledger.decisions(team, minjae).single().value)
+    }
+
+    @Test
     fun `공백·대소문자만 다른 주제는 같은 결정, 첫 기록의 이전 값도 과정에 보인다`() {
         ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자").copy(previous = "미정"))))
         ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대").copy(topic = "발표 일"))))
