@@ -5,9 +5,39 @@ import { useParams, usePathname, useRouter } from "next/navigation"
 import { api, ApiError, day, isEnded, ledgerEpoch, saveLedger, useOnline, type Team } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 import { TeamCtx } from "@/components/team"
+import { Sheet } from "@/components/Sheet"
 
-
-
+/** B11 팀 전환: 지금 팀을 맨 위 표시, 끝난 팀은 접어 둔다 */
+function TeamSheet({ current, onClose }: { current: string; onClose: () => void }) {
+  const [ts, setTs] = useState<Team[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [old, setOld] = useState(false)
+  useEffect(() => { api<Team[]>("/teams").then(setTs).catch(e => setErr(e.message)) }, [])
+  const live = (ts ?? []).filter(x => !isEnded(x)), ended = (ts ?? []).filter(x => isEnded(x))
+  const row = (x: Team) => {
+    const on = String(x.id) === current
+    return (
+      <Link key={x.id} href={`/teams/${x.id}`} className={`row go pick${on ? " on" : ""}`} aria-current={on ? "page" : undefined} onClick={onClose}>
+        <span className={`radio${on ? " on" : ""}`} aria-hidden />
+        <span style={{ minWidth: 0 }}><b style={{ overflowWrap: "anywhere" }}>{x.name}</b>
+          <span className="sub" style={{ display: "block", margin: 0 }}>{x.role === "ORGANIZER" ? "정리 담당" : "팀원"}, {day(x.endsOn)} {isEnded(x) ? "끝남" : "종료"}</span></span>
+      </Link>
+    )
+  }
+  return (
+    <Sheet label="team-sheet-title" onClose={onClose} fallback={() => document.querySelector<HTMLElement>(".teamsw")}>
+      <h2 id="team-sheet-title" style={{ marginTop: 0 }}>내 팀</h2>
+      {err && <p className="err" role="alert">{err}</p>}
+      {ts === null && !err && <div className="skel" />}
+      {live.length > 0 && <div className="list">{live.map(row)}</div>}
+      <div className="list mt">
+        <Link href="/start?new=1" className="row go" onClick={onClose}><span>새 팀 만들기</span><Icon n="chev" /></Link>
+        {ended.length > 0 && <button className="row go" aria-expanded={old} onClick={() => setOld(!old)}><span>끝난 팀 {ended.length}개 {old ? "접기" : "보기"}</span><Icon n="down" /></button>}
+      </div>
+      {old && <div className="list mt">{ended.map(row)}</div>}
+    </Sheet>
+  )
+}
 
 /** 위쪽 팀 이름(전환) + 아래 탭 4개(결정, 할 일, 기록, 팀) */
 export default function TeamLayout({ children }: { children: React.ReactNode }) {
@@ -16,6 +46,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   const router = useRouter()
   const [team, setTeam] = useState<Team | null>(null)
   const online = useOnline()
+  const [sw, setSw] = useState(false)
   const [me, setMe] = useState<{ name: string } | null>(null)
   useEffect(() => { api<{ name: string }>("/auth/me").then(setMe).catch(() => {}) }, [])
   // 탭을 옮길 때마다 새 알림이 있는지 다시 본다
@@ -43,7 +74,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   return (
     <TeamCtx.Provider value={team}>
       <header className="apphead">
-        <Link href="/start" className="teamsw" aria-label="팀 바꾸기"><b>{team?.name ?? " "}</b><Icon n="down" /></Link>
+        <button className="teamsw" aria-label={`${team?.name ?? ""}, 팀 바꾸기`} aria-haspopup="dialog" onClick={() => setSw(true)}><b>{team?.name ?? " "}</b><Icon n="down" /></button>
         <span style={{ display: "flex" }}>
         <Link href="/notices" className="me-link bell" aria-label={unread ? `알림, 새 알림 ${unread}개` : "알림"}><Icon n="bell" />{unread > 0 && <span className="dot" aria-hidden />}</Link>
         <Link href="/me" className="me-link" aria-label="내 계정"><span className="av" aria-hidden>{me?.name.slice(0, 1) ?? ""}</span></Link>
@@ -54,6 +85,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
       <nav className="tabs" aria-label="메뉴">
         {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
       </nav>
+      {sw && <TeamSheet current={t} onClose={() => setSw(false)} />}
       {team ? children : <div className="body"><div className="skel" /><div className="skel" /></div>}
     </TeamCtx.Provider>
   )
