@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, usePathname, useRouter } from "next/navigation"
-import { api, ApiError, day, isEnded, useOnline, type Team } from "@/lib/api"
+import { api, ApiError, day, isEnded, ledgerEpoch, saveLedger, useOnline, type Team } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 import { TeamCtx } from "@/components/team"
 
@@ -23,11 +23,15 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   useEffect(() => { api<{ count: number }>("/notices/unread").then(x => setUnread(x.count)).catch(() => {}) }, [path])
 
   useEffect(() => {
-    api<Team[]>("/teams").then(ts => {
-      const mine = ts.find(x => String(x.id) === t)
-      if (!mine) router.replace("/start"); else setTeam(mine)
-    }).catch(e => router.replace(e instanceof ApiError && e.status === 401 ? "/login" : "/start"))
-  }, [t, router])
+    const pick = (ts: Team[]) => { const mine = ts.find(x => String(x.id) === t); if (!mine) router.replace("/start"); else setTeam(mine) }
+    const since = ledgerEpoch()
+    api<Team[]>("/teams").then(ts => { saveLedger("ledger:teams", ts, since); pick(ts) }).catch(e => {
+      if (e instanceof ApiError) { router.replace(e.status === 401 ? "/login" : "/start"); return }
+      // 서버에 닿지 못하면 이 탭에서 마지막으로 받은 팀 목록으로(로그아웃·401이면 forgetLedger가 지운다)
+      try { const c = JSON.parse(sessionStorage.getItem("ledger:teams") ?? "null"); if (c) { pick(c); return } } catch {}
+      router.replace("/start")
+    })
+  }, [t, router, online]) // 다시 이어지면 팀 목록도 새로(끝나는 날 연장 등)
 
   const base = `/teams/${t}`
   const tabs = [
