@@ -198,7 +198,7 @@ export default function TeamTab() {
       {sec === "data" && team && <>
         <h2>가져가기</h2>
         <div className="list">
-          <button className="row go" style={{ width: "100%", textAlign: "left" }} disabled={busy} onClick={exportLedger}>
+          <button className="row go" disabled={busy} onClick={exportLedger}>
             <span>결정 장부 내보내기<span className="sub" style={{ display: "block", margin: 0 }}>노션·문서에 붙여 넣을 수 있는 마크다운</span></span><Icon n="chev" /></button>
         </div>
         <h2>지우는 때</h2>
@@ -210,11 +210,11 @@ export default function TeamTab() {
         {org && !deletionAt && <>
           <h2>끝내기</h2>
           <div className="list">
-            {!isEnded(team) && <button className="row go" style={{ width: "100%", textAlign: "left" }} disabled={busy}
+            {!isEnded(team) && <button className="row go" disabled={busy}
               onClick={() => confirm("팀을 지금 끝낼까요? 읽기만 할 수 있게 되고, 지우는 날도 오늘 기준으로 당겨져요. 끝난 뒤 한 번 끝나는 날을 늘려 다시 열 수 있어요") &&
                 act(async () => { await api(`/teams/${t}/ends-on`, { method: "PUT", body: { endsOn: addDays(kstToday(), -1) } }); window.location.reload() })}>
               <span>팀 끝내기<span className="sub" style={{ display: "block", margin: 0 }}>읽기 전용으로 바꿔요</span></span><Icon n="chev" /></button>}
-            <button className="row go" style={{ width: "100%", textAlign: "left" }} onClick={() => { setTyped(""); setDel(true) }}>
+            <button className="row go" onClick={() => { setTyped(""); setDel(true) }}>
               <span style={{ color: "var(--bad)" }}>팀 삭제<span className="sub" style={{ display: "block", margin: 0, color: "var(--bad)" }}>7일 뒤 모든 기록을 지워요</span></span><Icon n="chev" /></button>
           </div>
         </>}
