@@ -68,6 +68,11 @@ fun pasteAsExport(text: String, date: java.time.LocalDate): String {
 /** 올리기 화면이 보여 주는 두 가지 동의(단톡·참석자에게 알렸어요 / 해외 AI 처리) 문구 버전. 문구를 바꾸면 올린다 */
 const val UPLOAD_CONSENT = "upload-2026-12"
 
+/** 올리기를 멈추고 화면이 원인별 안내(B3·B3c·B3d·B3e)를 보이게 한다. 트랜잭션이 되돌려져 무료 횟수도 차감되지 않는다 */
+class UploadStop(val code: String, message: String, val extra: Map<String, Any?> = emptyMap()) : RuntimeException(message)
+
+private val ENGLISH_EXPORT = Regex("""^(Date Saved|Talk_|.*\b(AM|PM)\b.*, .+ : |-+ \w+day, )""")
+
 data class IngestResult(val sourceId: Long, val added: Int, val duplicate: Int, val excluded: Int, val skippedLines: Int, val coveredUntil: LocalDateTime?)
 
 /**
@@ -108,11 +113,42 @@ class IngestService(
     }
 
     @Transactional
-    fun uploadKakao(teamId: Long, userId: Long, text: String): IngestResult {
+    fun uploadKakao(teamId: Long, userId: Long, text: String, gapOk: Boolean = false, otherOk: Boolean = false): IngestResult {
         val me = members.requireApproved(teamId, userId)
+        if (text.isBlank()) throw UploadStop("EMPTY", "빈 파일이에요")
         val parsed = KakaoParser.parse(text)
-        require(parsed.messages.isNotEmpty()) { "카톡 대화 형식을 읽지 못했어요" }
-        return insert(teamId, me.id, "KAKAO_FILE", parsed.messages).let { it.copy(skippedLines = it.skippedLines + parsed.skipped) }
+        if (parsed.messages.isEmpty()) {
+            if (text.lineSequence().take(200).any { ENGLISH_EXPORT.containsMatchIn(it) }) throw UploadStop("ENGLISH", "영어로 설정된 카톡에서 내보낸 파일이에요")
+            throw UploadStop("NOT_KAKAO", "카톡 대화 형식을 읽지 못했어요")
+        }
+        // B3d 다른 단톡방: 파일 참여자 중 지난번까지 올린 단톡 대화에 나온 이름이 절반도 안 되면(첫 올리기는 비교할 것이 없어 넘어간다)
+        if (!otherOk) {
+            val known = db.sql(
+                "select distinct m.author_name from message m join source s on s.id = m.source_id where m.team_id = ? and s.kind in ('KAKAO_FILE', 'PASTE')",
+            ).param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - ""
+            val authors = parsed.messages.map { normName(it.author) }.toSet() - ""
+            val overlap = authors.count { it in known }
+            if (known.isNotEmpty() && authors.size >= 2 && overlap * 2 < authors.size) {
+                val name = db.sql("select name from team where id = ?").param(teamId).query(String::class.java).single()
+                throw UploadStop("OTHER_ROOM", "다른 단톡방 대화 같아요", mapOf("authors" to authors.size, "overlap" to overlap, "team" to name))
+            }
+        }
+        // B3c 빈틈: 지난번 카톡 대화의 마지막 시각보다 이번 파일의 첫 메시지가 뒤면 그 사이가 빠졌을 수 있다
+        val last = db.sql("select max(m.at) from message m join source s on s.id = m.source_id where m.team_id = ? and s.kind in ('KAKAO_FILE', 'PASTE')")
+            .param(teamId).query(LocalDateTime::class.java).optional().orElse(null)
+        val first = parsed.messages.minOf { LocalDateTime.parse(it.at) }
+        val gap = last != null && first > last
+        if (gap && !gapOk) throw UploadStop("GAP", "지난번 대화와 이어지지 않아요", mapOf("from" to last.toString(), "to" to first.toString()))
+        val r = insert(teamId, me.id, "KAKAO_FILE", parsed.messages).let { it.copy(skippedLines = it.skippedLines + parsed.skipped) }
+        if (gap) db.sql("update source set gap_from = ?, gap_to = ? where id = ?").params(last, first, r.sourceId).update()
+        return r
+    }
+
+    /** B3c 장부 맨 위 '빠진 기간' 줄 */
+    fun gaps(teamId: Long, userId: Long): List<Map<String, Any>> {
+        members.requireApproved(teamId, userId)
+        return db.sql("select gap_from, gap_to from source where team_id = ? and gap_from is not null order by gap_from").param(teamId)
+            .query { rs, _ -> mapOf<String, Any>("from" to rs.getTimestamp(1).toLocalDateTime().toString(), "to" to rs.getTimestamp(2).toLocalDateTime().toString()) }.list()
     }
 
     /**
@@ -342,6 +378,12 @@ class IngestService(
             ),
         ).query { rs, _ -> rs.getBoolean(1) }.list()
         val added = inserted.size
+        // B3e: 사람이 올린 파일에 새 메시지가 하나도 없으면 되돌린다(출처가 남지 않아 무료 횟수도 그대로)
+        if (added == 0 && kind in setOf("KAKAO_FILE", "PASTE", "MEETING")) {
+            val until = db.sql("select max(m.at) from message m join source s on s.id = m.source_id where m.team_id = ? and s.kind = ?")
+                .params(teamId, kind).query(LocalDateTime::class.java).optional().orElse(null)
+            throw UploadStop("NO_NEW", "새 메시지가 없어요", mapOf("until" to (until ?: coveredUntil).toString()))
+        }
         return IngestResult(sourceId, added, ms.size - added, inserted.count { it }, all.size - ms.size, coveredUntil)
     }
 

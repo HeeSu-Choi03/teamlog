@@ -74,12 +74,29 @@ class IngestServiceTest {
     }
 
     @Test
-    fun `같은 파일을 두 번 올리면 두 번째는 모두 중복`() {
+    fun `같은 파일을 두 번 올리면 두 번째는 새 메시지가 없다고 멈추고 출처를 남기지 않는다`() {
         val first = svc.uploadKakao(team, minjae, full)
-        val second = svc.uploadKakao(team, harin, full)
         assertEquals(7, first.added)
-        assertEquals(0, second.added)
-        assertEquals(7, second.duplicate)
+        val stop = assertFailsWith<UploadStop> { svc.uploadKakao(team, harin, full) }
+        assertEquals("NO_NEW", stop.code)
+        assertEquals(1L, db.sql("select count(*) from source where team_id = ?").param(team).query(Long::class.java).single()) // 무료 횟수 그대로
+    }
+
+    @Test
+    fun `B3 빈 파일·영어 설정·형식 아님, B3d 다른 단톡방, B3c 빈틈은 확인을 받는다`() {
+        assertEquals("EMPTY", assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, " \n") }.code)
+        assertEquals("ENGLISH", assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, "Date Saved : 2026. 12. 9. 21:40\n\nDecember 9, 2026 at 9:40 PM, Minjae : hi\n") }.code)
+        assertEquals("NOT_KAKAO", assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, "회의록 초안") }.code)
+        svc.uploadKakao(team, minjae, "2026년 12월 9일 오후 9:40, 민재 : 발표는 18일\n2026년 12월 9일 오후 9:41, 하린 : 좋아요\n")
+        val other = "2026년 12월 9일 오후 9:41, 가 : a\n2026년 12월 9일 오후 9:43, 나 : b\n2026년 12월 9일 오후 9:44, 민재 : c\n"
+        val o = assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, other) }
+        assertEquals("OTHER_ROOM", o.code); assertEquals(3, o.extra["authors"]); assertEquals(1, o.extra["overlap"])
+        assertEquals(3, svc.uploadKakao(team, minjae, other, otherOk = true).added)
+        val later = "2026년 12월 11일 오전 8:12, 민재 : 다시\n"
+        val g = assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, later) }
+        assertEquals("GAP", g.code); assertEquals("2026-12-09T21:44", g.extra["from"]); assertEquals("2026-12-11T08:12", g.extra["to"])
+        svc.uploadKakao(team, minjae, later, gapOk = true)
+        assertEquals(listOf(mapOf<String, Any>("from" to "2026-12-09T21:44", "to" to "2026-12-11T08:12")), svc.gaps(team, minjae))
     }
 
     @Test
@@ -145,7 +162,7 @@ class IngestServiceTest {
         assertEquals(listOf("회의", "민재", "외부 참석자", "참석자 3"), rows.map { it.first })
         assertEquals("참석자: 민재, 하린, 외부 참석자 1명", rows[0].third)
         assertEquals(listOf("14:00", "14:00", "14:01", "14:02"), rows.map { it.second })
-        assertEquals(0, svc.uploadMeeting(team, harin, text, meetAt, listOf("민재", "하린"), listOf("김교수")).added) // 같은 회의를 다시 올리면 중복
+        assertFailsWith<UploadStop> { svc.uploadMeeting(team, harin, text, meetAt, listOf("민재", "하린"), listOf("김교수")) } // 같은 회의를 다시 올리면 새 메시지 없음
         assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, text, meetAt, listOf("모르는사람"), emptyList()) }
     }
 
@@ -187,7 +204,7 @@ class IngestServiceTest {
         assertEquals(true, members.deletionScheduledAt(team, minjae) != null)
         assertFailsWith<IllegalStateException> { svc.uploadKakao(team, minjae, full) }
         members.cancelDeletion(team, minjae)
-        svc.uploadKakao(team, minjae, full)
+        assertEquals("NO_NEW", assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, full) }.code) // 삭제 확인은 지나 중복까지 갔다
     }
 
     @Test
@@ -197,7 +214,7 @@ class IngestServiceTest {
         assertEquals(2, r.added)
         assertEquals(listOf("민재" to "발표 18일로 하자", "하린" to "좋아요\n그날 봐요"), bodies())
         val export = "--------------- 2026년 12월 9일 수요일 ---------------\n$copied"
-        assertEquals(2, svc.uploadKakao(team, harin, export).duplicate)
+        assertEquals("NO_NEW", assertFailsWith<UploadStop> { svc.uploadKakao(team, harin, export) }.code)
         assertEquals(0, svc.uploadPaste(team, minjae, full, java.time.LocalDate.of(2026, 1, 1)).duplicate) // 내보내기 전체도 그대로 받는다
         assertFailsWith<IllegalArgumentException> { svc.uploadPaste(team, minjae, "그냥 글", java.time.LocalDate.of(2026, 12, 9)) }
     }
