@@ -1,38 +1,59 @@
 "use client"
 import { useCallback, useEffect, useState } from "react"
 import { useParams } from "next/navigation"
-import { api, arrowKeys, day, type Member, type Todo } from "@/lib/api"
+import { addDays, api, arrowKeys, day, kstToday, type Decision, type Member, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
+
+/** 이번 주 마지막 날(일요일, KST) */
+const sunday = () => { const d = kstToday(); return addDays(d, (7 - new Date(`${d}T00:00:00Z`).getUTCDay()) % 7) }
 
 /** B12 내 할 일 + B17 약속 보드 */
 export default function Todos() {
   const { t } = useParams<{ t: string }>()
   const team = useTeam()
-  const [mine, setMine] = useState(false)
+  const [mine, setMine] = useState(true)
   const [items, setItems] = useState<Todo[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
   const [members, setMembers] = useState<Member[]>([])
   const ro = !!team?.ended // 끝난 팀은 읽기만
   const org = team?.role === "ORGANIZER" && !ro
-  useEffect(() => { if (org) api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {}) }, [t, org])
-  const load = useCallback(() => api<Todo[]>(`/teams/${t}/board?mine=${mine}`).then(setItems).catch(e => setErr(e.message)), [t, mine])
+  useEffect(() => { api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {}) }, [t])
+  const load = useCallback(() => api<Todo[]>(`/teams/${t}/board`).then(setItems).catch(e => setErr(e.message)), [t])
   useEffect(() => { load() }, [load])
+  // 다시 확인 이유(걸린 결정)와 기준 시각
+  const [ds, setDs] = useState<Decision[]>([])
+  const [until, setUntil] = useState<string | null>(null)
+  useEffect(() => {
+    api<Decision[]>(`/teams/${t}/decisions`).then(setDs).catch(() => {})
+    api<{ coveredUntil: string | null }[]>(`/teams/${t}/sources`).then(x => setUntil(x.map(s => s.coveredUntil ?? "").sort().at(-1) || null)).catch(() => {})
+  }, [t])
 
-  async function act(fn: () => Promise<unknown>) { setErr(null); try { await fn(); await load() } catch (x) { setErr((x as Error).message) } }
+  async function act(fn: () => Promise<unknown>) { setErr(null); try { await fn(); await load(); return true } catch (x) { setErr((x as Error).message); return false } }
   const me = team?.memberId
-  const open = (items ?? []).filter(x => !x.done), done = (items ?? []).filter(x => x.done)
-  // B17: 사람별로 묶고, 담당자 없는 일은 맨 아래
-  const who = (x: Todo) => x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"
-  const groups = (xs: Todo[]) => {
-    const m = new Map<string, Todo[]>()
-    for (const x of xs) { const k = x.ownerLeft ? "left" : String(x.ownerId ?? "none"); m.set(k, [...(m.get(k) ?? []), x]) }
-    return [...m.entries()].sort(([a], [b]) => Number(a === "none") - Number(b === "none")).map(([k, v]) => [k, who(v[0]), v] as const)
+  const myName = members.find(m => m.id === me)
+  const all = items ?? []
+  const view = mine ? all.filter(x => x.ownerId != null && x.ownerId === me && !x.ownerLeft) : all
+  const unowned = all.filter(x => x.ownerId == null && !x.ownerLeft && !x.done).length
+  const today = kstToday(), sun = sunday()
+
+  // 직접 추가: 내 할 일에서는 나에게, 팀 전체에서는 정리 담당이 담당을 고른다
+  const [adding, setAdding] = useState(false)
+  const [task, setTask] = useState(""); const [due, setDue] = useState(""); const [owner, setOwner] = useState("")
+  async function add(e: React.FormEvent) {
+    e.preventDefault()
+    const memberId = mine ? me : owner ? Number(owner) : null
+    if (await act(() => api(`/teams/${t}/todos`, { body: { task, due: due || null, memberId } }))) { setTask(""); setDue(""); setAdding(false) }
   }
 
-  const row = (x: Todo) => {
+  const why = (x: Todo) => {
+    const d = ds.find(y => y.id === x.decisionId)
+    return d ? `${d.topic}: ${d.value}${d.status === "NEEDS_CHECK" ? " (확인 필요)" : ""}` : "걸린 결정이 바뀌었어요"
+  }
+  const row = (x: Todo, reason = false) => {
     const own = x.ownerId != null && x.ownerId === me
+    const late = !x.done && !!x.due && x.due < today
     return (
       <div key={x.id} className="todo">
         <button className={`box${x.done ? " on" : ""}`} role="checkbox" aria-checked={x.done} aria-label={`${x.task} 끝냄`} disabled={!own || ro}
@@ -41,34 +62,79 @@ export default function Todos() {
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className={x.done ? "done-t" : undefined} style={{ fontSize: 16, lineHeight: 1.5, overflowWrap: "anywhere" }}>{x.task}</div>
-          <div className="due">{x.due ? `${day(x.due)}까지` : "기한 없음"}{x.recheck && <span className="tag guess" style={{ marginLeft: 6 }}>다시 확인</span>}</div>
-          {org && !x.done && (
+          {reason && x.recheck ? <div className="tag warn mt" style={{ whiteSpace: "normal", borderRadius: 8, padding: "4px 8px" }}>{why(x)}</div>
+            : <div className="due">{x.due ? `${day(x.due)}까지` : "날짜 없음"}
+              {late && <span className="tag warn" style={{ marginLeft: 6 }}>마감 지남</span>}
+              {x.recheck && !x.done && <span className="tag warn" style={{ marginLeft: 6 }}>다시 확인</span>}</div>}
+          {org && !x.done && !mine && (
             <select className="input mt" style={{ minHeight: 44, width: "auto" }} aria-label={`${x.task} 담당 지정`} value={x.ownerId ?? ""}
               onChange={e => act(() => api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: e.target.value ? Number(e.target.value) : null } }))}>
               <option value="">담당자 없음</option>
               {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
             </select>
           )}
-          {!org && !ro && x.ownerId == null && !x.done && <button className="btn sm mt" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
         </div>
+        {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
       </div>
     )
   }
 
+  // B12 내 할 일: 다시 확인 → 이번 주(지난 마감 포함) → 그 뒤 → 날짜 없음 → 끝낸 일
+  const open = view.filter(x => !x.done)
+  const mineGroups: [string, Todo[], boolean][] = [
+    ["다시 확인해 주세요", open.filter(x => x.recheck), true],
+    ["이번 주", open.filter(x => !x.recheck && x.due && x.due <= sun), false],
+    ["그 뒤", open.filter(x => !x.recheck && x.due && x.due > sun), false],
+    ["날짜 없음", open.filter(x => !x.recheck && !x.due), false],
+    ["끝낸 일", view.filter(x => x.done), false],
+  ]
+  // B17 팀 전체: 사람별(끝낸 일은 그 사람 아래), 나간 팀원, 담당자 없음은 맨 아래
+  const teamGroups = () => {
+    const m = new Map<string, Todo[]>()
+    for (const x of view) { const k = x.ownerLeft ? "left" : String(x.ownerId ?? "none"); m.set(k, [...(m.get(k) ?? []), x]) }
+    const rank = (k: string) => k === "none" ? 2 : k === "left" ? 1 : 0
+    return [...m.entries()].sort(([a], [b]) => rank(a) - rank(b))
+      .map(([k, v]) => [k, v[0].ownerLeft ? "나간 팀원" : v[0].ownerName ?? "담당자 없음", [...v.filter(x => !x.done), ...v.filter(x => x.done)]] as const)
+  }
+
   return (
     <main className="body">
-      <h1 className="mt">할 일</h1>
+      {mine ? <>
+        <h1 className="mt">{myName ? `${myName.chatName ?? myName.writtenName}님 할 일` : "내 할 일"}</h1>
+        {until && <p className="sub">{day(until)} {until.slice(11, 16)} 대화까지</p>}
+      </> : <h1 className="mt">할 일</h1>}
       <div className="seg" role="tablist" onKeyDown={arrowKeys}>
-        <button role="tab" aria-selected={!mine} tabIndex={mine ? -1 : 0} className={!mine ? "on" : ""} onClick={() => setMine(false)}>팀 전체</button>
         <button role="tab" aria-selected={mine} tabIndex={mine ? 0 : -1} className={mine ? "on" : ""} onClick={() => setMine(true)}>내 할 일</button>
+        <button role="tab" aria-selected={!mine} tabIndex={mine ? -1 : 0} className={!mine ? "on" : ""} onClick={() => setMine(false)}>팀 전체</button>
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       {items === null && !err && <><div className="skel" /><div className="skel" /></>}
-      {items && items.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p></div>}
-      {open.length > 0 && (mine ? <div className="list mt">{open.map(row)}</div> : groups(open).map(([k, name, xs]) => (
-        <section key={k}><h2>{name} {xs.length}</h2><div className="list">{xs.map(row)}</div></section>
-      )))}
-      {done.length > 0 && <><h2>끝낸 일 {done.length}</h2><div className="list">{done.map(x => <div key={x.id}><div className="sub" style={{ margin: "8px 16px 0" }}>{who(x)}</div>{row(x)}</div>)}</div></>}
+      {items && view.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p></div>}
+      {mine ? mineGroups.filter(([, xs]) => xs.length > 0).map(([name, xs, reason]) => (
+        <section key={name}><h2>{name}</h2><div className="list">{xs.map(x => row(x, reason))}</div></section>
+      )) : teamGroups().map(([k, name, xs]) => (
+        <section key={k}><h2>{name}</h2><div className="list">{xs.map(x => row(x))}</div></section>
+      ))}
+
+      {!ro && items && (adding ? (
+        <form className="list mt" style={{ padding: "var(--s4)" }} onSubmit={add}>
+          <div className="field" style={{ marginTop: 0 }}><label htmlFor="task">{mine ? "빠진 내 일" : "할 일"}</label>
+            <input id="task" className="input" value={task} onChange={e => setTask(e.target.value)} maxLength={200} required autoFocus /></div>
+          <div className="field"><label htmlFor="due">마감일 (없으면 비워 두세요)</label>
+            <input id="due" type="date" className="input" value={due} onChange={e => setDue(e.target.value)} /></div>
+          {!mine && <div className="field"><label htmlFor="owner">담당</label>
+            <select id="owner" className="input" value={owner} onChange={e => setOwner(e.target.value)}>
+              <option value="">담당자 없음</option>
+              {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
+            </select></div>}
+          <div className="acts"><button className="btn primary sm" disabled={!task.trim()}>더하기</button><button type="button" className="btn ghost sm" onClick={() => setAdding(false)}>취소</button></div>
+        </form>
+      ) : (
+        <div className="acts">
+          {(mine || org) && <button className="btn sm" onClick={() => setAdding(true)}>{mine ? "빠진 내 일 추가" : "할 일 추가"}</button>}
+          {mine && unowned > 0 && <button className="btn sm" onClick={() => setMine(false)}>담당자 없는 일 {unowned}</button>}
+        </div>
+      ))}
     </main>
   )
 }

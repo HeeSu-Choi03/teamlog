@@ -45,6 +45,27 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
         if (n != 1) throw AccessDenied("내가 맡은 일만 체크할 수 있어요")
     }
 
+    /**
+     * 할 일 직접 추가(B12 '빠진 내 일 추가', B17 정리 담당). 팀원은 자기 일만, 정리 담당은 누구에게나(memberId null = 담당자 없음).
+     * 같은 이름의 할 일이 이미 있으면 정리가 다시 만들지 않는다(같은 이름으로 합쳐짐)
+     */
+    @Transactional
+    fun add(teamId: Long, userId: Long, task: String, due: LocalDate?, memberId: Long?): Long {
+        db.requireOpen(teamId)
+        db.lockTeam(teamId)
+        val me = members.requireApproved(teamId, userId)
+        val t = task.trim()
+        require(t.codePointCount(0, t.length) in 1..200 && t.none { Character.isISOControl(it) || Character.getType(it) == Character.FORMAT.toInt() } && t.any { !it.isWhitespace() }) { "할 일은 1~200자로 써 주세요" }
+        if (me.role != "ORGANIZER") require(memberId == me.id) { "팀원은 자기 할 일만 더할 수 있어요" }
+        if (memberId != null) {
+            val ok = db.sql("select count(*) from team_member where id = ? and team_id = ? and status = 'APPROVED'").params(memberId, teamId).query(Long::class.java).single() == 1L
+            require(ok) { "팀원을 찾지 못했어요" }
+        }
+        check(db.sql("select count(*) from todo where team_id = ? and task = ?").params(teamId, t).query(Long::class.java).single() == 0L) { "같은 할 일이 이미 있어요" }
+        return db.sql("insert into todo(team_id, task, owner_id, due) values (?, ?, ?, ?) returning id")
+            .params(listOf<Any?>(teamId, t, memberId, due)).query(Long::class.java).single()
+    }
+
     @Transactional
     fun claim(teamId: Long, userId: Long, todoId: Long) {
         db.requireOpen(teamId)
