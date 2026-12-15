@@ -12,11 +12,11 @@ fun JdbcClient.notice(
         .params(listOf<Any?>(teamId, kind, memberId, actorId, decisionId, value, decisions, todos)).update()
 }
 
-/** 결정이 바뀌면 걸린 할 일을 '다시 확인'으로, 새로 그렇게 된 할 일은 담당에게 알림 */
-fun JdbcClient.recheckTodos(teamId: Long, decisionId: Long) {
+/** 결정이 바뀌면 걸린 할 일을 '다시 확인'으로, 새로 그렇게 된 할 일은 담당에게 알림(바꾼 사람이 담당이면 빼고) */
+fun JdbcClient.recheckTodos(teamId: Long, decisionId: Long, actorId: Long?) {
     sql("update todo set recheck = true where decision_id = ? and not done and not recheck returning owner_id, task")
         .param(decisionId).query { rs, _ -> (rs.getObject(1) as Long?) to rs.getString(2) }.list()
-        .forEach { (owner, task) -> if (owner != null) notice(teamId, "RECHECK", memberId = owner, decisionId = decisionId, value = task) }
+        .forEach { (owner, task) -> if (owner != null && owner != actorId) notice(teamId, "RECHECK", actorId = actorId, memberId = owner, decisionId = decisionId, value = task) }
 }
 
 /** 담당 한 사람에게만 가는 알림 */
@@ -68,17 +68,20 @@ class NoticeService(private val db: JdbcClient) {
         db.sql("update app_user set notice_seen_id = greatest(notice_seen_id, least(?, (select coalesce(max(id), 0) from notice))) where id = ?").params(upTo, userId).update()
     }
 
-    /** 마감 하루 전 아침 9시: 내일 마감인 안 끝난 할 일을 담당에게(진행 중인 팀만) */
-    @org.springframework.scheduling.annotation.Scheduled(cron = "0 0 9 * * *", zone = "Asia/Seoul")
+    /** 9시가 지나면 10분마다 확인한다(9시에 서버가 꺼져 있었어도 그날 보내게) */
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 600_000, initialDelay = 60_000)
+    fun dueSoonTick() { if (java.time.LocalTime.now(java.time.ZoneId.of("Asia/Seoul")).hour >= 9) dueSoon() }
+
+    /** 마감 하루 전: 내일 마감인 안 끝난 할 일을 담당에게(진행 중인 팀만), 할 일·마감일마다 한 번 */
     fun dueSoon() {
         val tomorrow = kr.teamlog.team.RetentionService.today().plusDays(1)
         db.sql(
-            """insert into notice(team_id, kind, member_id, value)
-               select td.team_id, 'DUE_SOON', td.owner_id, td.task from todo td
+            """insert into notice(team_id, kind, member_id, value, todo_id, on_date)
+               select td.team_id, 'DUE_SOON', td.owner_id, td.task, td.id, td.due from todo td
                join team t on t.id = td.team_id and t.deletion_scheduled_at is null and t.ends_on >= ?
                join team_member m on m.id = td.owner_id and m.status = 'APPROVED'
                where td.due = ? and not td.done
-                 and not exists (select 1 from notice n where n.kind = 'DUE_SOON' and n.member_id = td.owner_id and n.value = td.task and n.created_at > now() - interval '20 hours')""",
+               on conflict (todo_id, on_date) where kind = 'DUE_SOON' do nothing""",
         ).params(kr.teamlog.team.RetentionService.today(), tomorrow).update()
     }
 

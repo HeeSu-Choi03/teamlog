@@ -128,6 +128,7 @@ class LedgerServiceTest {
     }
 
     @Autowired lateinit var notices: kr.teamlog.notice.NoticeService
+    @Autowired lateinit var board: kr.teamlog.board.BoardService
 
     @Test
     fun `알림은 받을 사람에게만, 내가 한 일은 빼고, 읽으면 사라진다`() {
@@ -190,8 +191,18 @@ class LedgerServiceTest {
         assertEquals(emptyList(), notices.list(minjae).filter { it.kind == "RECHECK" })
         ledger.confirm(team, minjae, d.id, d.value + " 또 바꿈") // 이미 다시 확인 중이면 또 보내지 않는다
         assertEquals(1, notices.list(other).count { it.kind == "RECHECK" })
+        // 담당 본인이 바꾼 것은 본인에게 알리지 않는다
+        db.sql("update todo set recheck = false where team_id = ?").param(team).update()
+        ledger.confirm(team, other, d.id, d.value + " 세 번째")
+        assertEquals(1, notices.list(other).count { it.kind == "RECHECK" })
+        // 이미 다시 확인인 할 일을 정리 담당이 맡기면 새 담당에게 알림
+        val t2 = db.sql("insert into todo(team_id, decision_id, task, recheck) values (?, ?, '장소 예약', true) returning id").params(team, d.id).query(Long::class.java).single()
+        board.assign(team, minjae, t2, owner)
+        assertEquals(2, notices.list(other).count { it.kind == "RECHECK" })
+        // 마감 알림은 할 일마다 한 번: 같은 이름 할 일 둘이면 둘, 여러 번 돌아도 그대로
+        db.sql("insert into todo(team_id, task, owner_id, due) values (?, '자료 준비', ?, ?)").params(team, owner, kr.teamlog.team.RetentionService.today().plusDays(1)).update()
         notices.dueSoon(); notices.dueSoon()
-        assertEquals(listOf("자료 준비"), notices.list(other).filter { it.kind == "DUE_SOON" }.map { it.value })
+        assertEquals(listOf("자료 준비", "자료 준비"), notices.list(other).filter { it.kind == "DUE_SOON" }.map { it.value })
     }
 
     @Test

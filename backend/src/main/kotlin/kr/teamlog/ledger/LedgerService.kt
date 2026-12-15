@@ -191,7 +191,7 @@ class LedgerService(
                 } else if (value != d.value) {
                     db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(id, value, d.value).update()
                     db.sql("update decision set value = ?, status = ?, updated_at = now() where id = ?").params(d.value, status, id).update()
-                    db.recheckTodos(teamId, id)
+                    db.recheckTodos(teamId, id, actorId)
                 }
             }
             for (m in ev) db.sql("insert into decision_evidence values (?, ?) on conflict do nothing").params(id, m).update()
@@ -246,7 +246,7 @@ class LedgerService(
             }
             if (cur != v) {
                 db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(decisionId, cur, v).update()
-                db.recheckTodos(teamId, decisionId)
+                db.recheckTodos(teamId, decisionId, me.id)
             }
             db.sql("update decision set value = ?, status = 'CONFIRMED', confirmed_by = ?, proposed = null, updated_at = now() where id = ? and team_id = ?")
                 .params(v, me.id, decisionId, teamId).update()
