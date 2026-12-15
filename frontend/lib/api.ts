@@ -53,7 +53,7 @@ export type Team = {
 }
 /** 올리기 화면의 두 가지 동의 문구 버전(서버 UPLOAD_CONSENT와 같아야 받는다) */
 export const UPLOAD_CONSENT = "upload-2026-12"
-export type Decision = { id: number; topic: string; value: string; status: "NEEDS_CHECK" | "AI_CONFIDENT" | "CONFIRMED"; history: string[]; historyAt?: (string | null)[]; proposed: string | null }
+export type Decision = { id: number; topic: string; value: string; status: "NEEDS_CHECK" | "AI_CONFIDENT" | "CONFIRMED"; history: string[]; historyAt?: (string | null)[]; proposed: string | null; confirmedBy?: string | null }
 export type Quote = { author: string; at: string; body: string; recordedBy: string | null }
 export type Todo = { id: number; task: string; ownerId: number | null; ownerName: string | null; due: string | null; done: boolean; recheck: boolean; ownerLeft: boolean; decisionId?: number | null }
 export type Member = { id: number; role: string; chatName: string | null; writtenName: string }
