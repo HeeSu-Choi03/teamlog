@@ -30,9 +30,11 @@ class PlanTest {
         val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("p${System.nanoTime()}@ex.test").query(Long::class.java).single()
         val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4))
         val text = File("../fixtures/kakao/android_ko.txt").readText()
-        repeat(3) { ingest.uploadKakao(team, me, text) }
-        assertFailsWith<IllegalStateException> { ingest.uploadKakao(team, me, text) }
+        // 올릴 때마다 새 메시지 하나를 더한다(새 메시지가 없으면 횟수를 세지 않으므로)
+        val more = { i: Int -> "$text\n2026년 12월 1${i}일 오후 2:12, 민재 : 새 메시지 $i\n" }
+        repeat(3) { ingest.uploadKakao(team, me, more(it)) }
+        assertFailsWith<IllegalStateException> { ingest.uploadKakao(team, me, more(3)) }
         db.sql("update team set plan = 'PAID', paid_at = now() where id = ?").param(team).update()
-        ingest.uploadKakao(team, me, text)
+        ingest.uploadKakao(team, me, more(4))
     }
 }

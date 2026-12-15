@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react"
 // 백엔드 호출: 같은 출처(/api, next.config의 rewrites)로 보내 세션 쿠키가 따라가게 한다
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message) }
+  // data: 서버가 준 ProblemDetail 전체(올리기 멈춤 code·기간 같은 값)
+  constructor(public status: number, message: string, public data?: Record<string, unknown>) { super(message) }
 }
 
 /** 끊겼을 때 쓰는 장부 저장본(sessionStorage "ledger:팀"): 로그아웃·탈퇴·로그인 풀림·권한 없음이면 지운다 */
@@ -36,8 +37,9 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   }
   if (!res.ok) {
     let msg = "잠시 문제가 생겼어요. 다시 해 주세요"
-    try { const j = await res.json(); if (j?.detail) msg = j.detail } catch {}
-    throw new ApiError(res.status, msg)
+    let data: Record<string, unknown> | undefined
+    try { data = await res.json(); if (data?.detail) msg = String(data.detail) } catch {}
+    throw new ApiError(res.status, msg, data)
   }
   const t = await res.text()
   return (t ? JSON.parse(t) : undefined) as T

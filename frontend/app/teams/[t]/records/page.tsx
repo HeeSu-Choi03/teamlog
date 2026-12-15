@@ -2,13 +2,27 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api, arrowKeys, day, isEnded, UPLOAD_CONSENT, type IngestResult, type Plan, type Team } from "@/lib/api"
+import { api, ApiError, arrowKeys, day, isEnded, UPLOAD_CONSENT, type IngestResult, type Plan, type Team } from "@/lib/api"
 import { Check } from "@/components/Check"
 import { useTeam, useUploadsFrom } from "@/components/team"
 
 type Source = { id: number; kind: string; uploader: string | null; coveredUntil: string | null; uploadedAt: string; messages: number }
 const KIND: Record<string, string> = { KAKAO_FILE: "카톡 파일", PASTE: "붙여넣기", MEETING: "회의 기록", SLACK: "슬랙", DISCORD: "디스코드", NOTE: "메시지 하나" }
 import { Icon } from "@/components/Icon"
+
+// 올리기가 멈춘 이유(B3·B3c·B3d·B3e): 서버 UploadStop의 code와 값
+type Stop = { code: string; from?: string; to?: string; authors?: number; overlap?: number; team?: string; until?: string }
+const B3: Record<string, [string, string]> = {
+  NOT_KAKAO: ["카톡 대화 파일이 아닌 것 같아요", "카톡 대화 내보내기 파일(.txt)만 읽어요"],
+  EMPTY: ["빈 파일이에요", "파일에 대화가 없어요. 다시 내보내 주세요"],
+  ENGLISH: ["영어로 설정된 카톡에서 내보낸 파일이에요", "카톡 언어를 한국어로 바꾼 뒤 다시 내보내 주세요"],
+  TOO_LARGE: ["파일이 너무 커요", "10MB까지 올릴 수 있어요"],
+}
+/** "2026-12-09T21:40" → "12월 9일(수) 21:40" (서버가 주는 한국 시각 그대로) */
+const at = (s: string) => {
+  const [y, m, d] = s.slice(0, 10).split("-").map(Number)
+  return `${m}월 ${d}일(${"일월화수목금토"[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}) ${s.slice(11, 16)}`
+}
 
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 const hourAgo = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16) // KST 기준 한 시간 전
@@ -22,6 +36,9 @@ export default function Records() {
   const [date, setDate] = useState(today())
   const [start, setStart] = useState(hourAgo()); const [att, setAtt] = useState(""); const [ext, setExt] = useState("")
   const [busy, setBusy] = useState(false)
+  const [stop, setStop] = useState<Stop | null>(null)
+  const [okd, setOkd] = useState("") // 이미 확인한 것(&gap=true, &other=true): 다음 멈춤에서도 유지
+  const [howto, setHowto] = useState(false)
   const [result, setResult] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
@@ -41,21 +58,29 @@ export default function Records() {
 
   async function pick(f: File | undefined) {
     if (!f) return
-    if (f.size > 10 * 1024 * 1024) { setErr("10MB보다 큰 파일은 나눠서 올려 주세요"); return }
-    setFileName(f.name); setText(await f.text()); setErr(null)
+    setFileName(f.name); setErr(null); setOkd("")
+    if (!/\.txt$/i.test(f.name)) { setStop({ code: "NOT_KAKAO" }); return }
+    if (f.size > 10 * 1024 * 1024) { setStop({ code: "TOO_LARGE" }); return }
+    setText(await f.text())
   }
   const split = (s: string) => s.split(/[,\n]/).map(x => x.trim()).filter(Boolean)
 
-  async function upload(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setErr(null); setResult(null)
+  // 다른 파일 고르기·다시 내보내기·확인: 처음 화면으로
+  function reset() { setStop(null); setText(""); setFileName(""); setOkd(""); setHowto(false) }
+  async function upload(e?: React.FormEvent, also = "") {
+    e?.preventDefault(); setBusy(true); setErr(null); setResult(null)
+    const ok = okd + also; setOkd(ok)
     try {
       const q = `?consent=${UPLOAD_CONSENT}`
-      const r = mode === "file" ? await api<IngestResult>(`/teams/${t}/uploads/kakao${q}`, { text })
+      const r = mode === "file" ? await api<IngestResult>(`/teams/${t}/uploads/kakao${q}${ok}`, { text })
         : mode === "paste" ? await api<IngestResult>(`/teams/${t}/uploads/paste${q}`, { body: { text, date } })
         : await api<IngestResult>(`/teams/${t}/uploads/meeting${q}`, { body: { text, startedAt: `${start}:00`, attendees: split(att), externals: split(ext) } })
       setResult(`새 메시지 ${r.added}개를 넣었어요` + (r.duplicate ? `, 이미 있던 ${r.duplicate}개는 건너뛰었어요` : "") + (r.excluded ? `, 빼기를 요청한 ${r.excluded}개는 넣지 않았어요` : ""))
-      setText(""); setFileName(""); setTold(false); setAbroad(false) // 동의는 올리기마다
-    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+      setText(""); setFileName(""); setOkd(""); setStop(null); setTold(false); setAbroad(false) // 동의는 올리기마다
+    } catch (x) {
+      if (x instanceof ApiError && x.status === 422 && x.data?.code) setStop(x.data as Stop)
+      else { setStop(null); setErr((x as Error).message) }
+    } finally { setBusy(false) }
   }
   async function summarize() {
     setBusy(true); setErr(null)
@@ -63,6 +88,53 @@ export default function Records() {
       const r = await api<{ parts: number; failed: number }>(`/teams/${t}/summarize`, { method: "POST" })
       setResult(r.failed ? `${r.parts - r.failed}조각을 정리했고 ${r.failed}조각은 다음에 다시 정리해요` : "정리를 마쳤어요. 결정 탭에서 확인해 주세요")
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+
+  if (stop) {
+    const [title, why] = B3[stop.code] ?? []
+    return (
+      <main className="body">
+        {title ? <>
+          <h1 className="mt">{title}</h1>
+          {fileName && <p className="sub">올린 파일: {fileName}</p>}
+          <div className="list mt"><div className="row">{why}</div></div>
+          {howto && <ol className="steps mt">
+            <li>단톡방 오른쪽 위 메뉴(≡)를 눌러요</li><li>아래 톱니바퀴(설정)를 눌러요</li>
+            <li>대화 내용 내보내기에서 텍스트만 보내기를 골라요</li><li>받은 .txt 파일을 여기에 올려요</li>
+          </ol>}
+          <div className="foot col">
+            <button className="btn primary" onClick={reset}>다른 파일 고르기</button>
+            <div style={{ display: "flex", gap: "var(--s2)" }}>
+              <button className="btn" onClick={() => setHowto(v => !v)} aria-expanded={howto}>내보내기 방법</button>
+              <button className="btn" onClick={() => { reset(); setMode("meeting"); setTold(false); setAbroad(false) }}>회의 기록으로 올리기</button>
+            </div>
+          </div>
+        </> : stop.code === "GAP" ? <>
+          <h1 className="mt">지난번 대화와 이어지지 않아요</h1>
+          <p className="sub">{at(stop.from!)} ~ {at(stop.to!)} 사이 대화가 없어요</p>
+          <p className="mt">그 사이에 바뀐 결정은 장부에서 빠질 수 있어요</p>
+          {err && <p className="err" role="alert">{err}</p>}
+          <div className="foot">
+            <button className="btn" onClick={() => upload(undefined, "&gap=true")} disabled={busy}>{busy ? "올리는 중" : "빈틈 그대로 정리"}</button>
+            <button className="btn primary" onClick={reset}>다시 내보내기</button>
+          </div>
+        </> : stop.code === "OTHER_ROOM" ? <>
+          <h1 className="mt">다른 단톡방 대화 같아요</h1>
+          <p className="sub">참여자 {stop.authors}명 중 &quot;{stop.team}&quot;와 겹치는 사람은 {stop.overlap}명이에요</p>
+          <p className="mt">이 파일은 정리하지 않고 지워요. 무료 횟수는 차감 없어요</p>
+          {err && <p className="err" role="alert">{err}</p>}
+          <div className="foot">
+            <button className="btn" onClick={() => upload(undefined, "&other=true")} disabled={busy}>{busy ? "올리는 중" : "그래도 올리기"}</button>
+            <button className="btn primary" onClick={reset}>다른 파일 고르기</button>
+          </div>
+        </> : <>
+          <h1 className="mt">새 메시지가 없어요</h1>
+          <p className="sub">{mode === "file" && stop.until ? `이번 파일도 지난번 정리와 같은 ${at(stop.until)}에서 끝나요` : "올린 내용이 모두 이미 들어 있어요"}</p>
+          <p className="mt">무료 횟수는 차감 없어요</p>
+          <div className="foot"><button className="btn primary" onClick={reset}>확인</button></div>
+        </>}
+      </main>
+    )
   }
 
   return (

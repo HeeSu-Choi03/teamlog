@@ -7,6 +7,7 @@ import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
 
+const md = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`
 const LABEL = { NEEDS_CHECK: "확인 필요", AI_CONFIDENT: "AI 정리", CONFIRMED: "확인됨" } as const
 
 /** B6 결정 장부 + B10 검색 + B16 물어보기 */
@@ -14,6 +15,9 @@ export default function Ledger() {
   const { t } = useParams<{ t: string }>()
   const team = useTeam()
   const [ds, setDs] = useState<Decision[] | null>(null)
+  // B3c '빈틈 그대로 정리'로 빠진 기간
+  const [gaps, setGaps] = useState<{ from: string; to: string }[]>([])
+  useEffect(() => { api<{ from: string; to: string }[]>(`/teams/${t}/gaps`).then(setGaps).catch(() => {}) }, [t])
   const [err, setErr] = useState<string | null>(null)
   const [exportErr, setExportErr] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
@@ -76,6 +80,7 @@ export default function Ledger() {
   return (
     <main className="body">
       <h1 className="sr-only">결정</h1>
+      {gaps.map(g => <div key={g.from} className="info mt"><span>{md(g.from)}~{md(g.to)} 대화가 빠졌어요</span></div>)}
       {isEnded(team) && <>
         <button className="btn primary block mt" onClick={download} disabled={exporting}>{exporting ? "내보내는 중" : "결정 장부 내보내기"}</button>
         {exportErr && <p className="err" role="alert">{exportErr}</p>}
