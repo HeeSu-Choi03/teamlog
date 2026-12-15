@@ -113,6 +113,7 @@ class IngestServiceTest {
         val head = full.lines().takeWhile { !it.contains("12월 9일") }.joinToString("\n")
         assertEquals(3, svc.uploadKakao(team, minjae, head).added)
         assertEquals(4, svc.uploadKakao(team, minjae, full).added)
+        assert(svc.kakaoUntil(team, minjae)!!.matches(Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}""")))
     }
 
     @Test

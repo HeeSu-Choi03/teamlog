@@ -486,6 +486,13 @@ class IngestService(
         return key
     }
 
+    /** D11: 카톡으로 올린 대화가 어디까지인지(KST, 없으면 null). 최근 50개 목록에 기대지 않는다 */
+    fun kakaoUntil(teamId: Long, userId: Long): String? {
+        members.requireApproved(teamId, userId)
+        return db.sql("select to_char(max(covered_until) at time zone 'Asia/Seoul', 'YYYY-MM-DD\"T\"HH24:MI') from source where team_id = ? and kind in ('KAKAO_FILE', 'PASTE')")
+            .param(teamId).query(String::class.java).list().firstOrNull()
+    }
+
     /** C1 올린 기록: 최근 50개. 올린 사람은 지금 승인된 팀원일 때만 이름을 보인다 */
     fun sources(teamId: Long, userId: Long): List<SourceRow> {
         members.requireApproved(teamId, userId)

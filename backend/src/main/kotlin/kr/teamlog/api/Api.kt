@@ -150,6 +150,7 @@ class IngestApi(private val ingest: IngestService) {
         ingest.consented(t, me.userId, consent, chat = false) { ingest.uploadMeeting(t, me.userId, b.text, b.startedAt, b.attendees, b.externals) }
     @PostMapping("/opt-out") fun optOut(me: Me, @PathVariable t: Long) = ingest.optOut(t, me.userId)
     @GetMapping("/opt-out") fun optOutPreview(me: Me, @PathVariable t: Long) = ingest.optOutPreview(t, me.userId)
+    @GetMapping("/sources/kakao") fun kakaoUntil(me: Me, @PathVariable t: Long) = mapOf("until" to ingest.kakaoUntil(t, me.userId))
     @GetMapping("/sources") fun sources(me: Me, @PathVariable t: Long) = ingest.sources(t, me.userId)
     @GetMapping("/accounts/unlinked") fun unlinked(me: Me, @PathVariable t: Long) = ingest.unlinkedAccounts(t, me.userId).map { mapOf("account" to it.first, "name" to it.second) }
     @PostMapping("/accounts/{account}/link") fun link(me: Me, @PathVariable t: Long, @PathVariable account: String, @RequestParam(required = false) member: Long?) =
