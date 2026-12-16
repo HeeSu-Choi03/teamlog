@@ -261,3 +261,15 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
   .field.drop.over{border-color:var(--accent);background:var(--accent-weak)}
   .field.drop .input{max-width:420px;margin:var(--s3) auto 0}
 }
+
+/* W7 팀 설정: 넓은 화면은 왼쪽 하위 메뉴 + 오른쪽 내용 */
+@media (min-width:1024px){
+  .app:has(.setgrid)>.body,.app:has(.setgrid)>.apphead{max-width:1040px}
+  .setgrid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--s6);align-items:start}
+  .setgrid .back{display:none}
+  .setmain{padding-top:var(--s4)}
+  .subnav{position:sticky;top:72px;display:flex;flex-direction:column;gap:4px;padding-top:var(--s5)}
+  .subnav a{min-height:44px;display:flex;align-items:center;padding:0 12px;border-radius:10px;border:1px solid transparent;color:var(--ink-2);text-decoration:none}
+  .subnav a:hover{background:var(--surface)}
+  .subnav a[aria-current]{background:var(--surface);border-color:var(--line);color:var(--ink);font-weight:600}
+}

@@ -2,7 +2,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { addDays, api, day, downloadLedger, isEnded, kstToday, type Member } from "@/lib/api"
+import { addDays, api, day, downloadLedger, isEnded, kstToday, useMedia, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { disablePush } from "@/lib/push"
@@ -20,9 +20,10 @@ export default function TeamTab() {
   const { toast, view } = useToast()
   const org = team?.role === "ORGANIZER"
   const raw = useSearchParams().get("s") // D1: 없으면 메뉴, 있으면 그 하위 화면
-  const sec = raw && raw in TITLE && (org || !["invite", "reports"].includes(raw)) ? raw : null
+  const wide = useMedia("(min-width:1024px)") // W7: 넓은 화면은 왼쪽 메뉴 + 오른쪽 하위 화면(기본 멤버)
+  const sec = (raw && raw in TITLE && (org || !["invite", "reports"].includes(raw)) ? raw : null) ?? (wide ? "members" : null)
   const head = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { if (sec) head.current?.focus() }, [sec]) // 하위 화면으로 가면 제목에서 읽기 시작
+  useEffect(() => { if (raw && sec) head.current?.focus() }, [raw, sec]) // 하위 화면으로 가면 제목에서 읽기 시작
   const [members, setMembers] = useState<Member[]>([])
   const [pending, setPending] = useState<Member[]>([])
   const [names, setNames] = useState<Record<number, string>>({})
@@ -74,7 +75,12 @@ export default function TeamTab() {
   async function exportLedger() { await act(() => downloadLedger(t, team?.name)) }
 
   return (
-    <main className="body">
+    <main className={"body" + (wide ? " setgrid" : "")}>
+      {wide && <nav className="subnav" aria-label="팀 설정">
+        {Object.entries(TITLE).filter(([k]) => (org || !["invite", "reports"].includes(k)) && (k !== "reports" || reports.length > 0))
+          .map(([k, v]) => <Link key={k} href={`?s=${k}`} aria-current={sec === k ? "page" : undefined}>{v}</Link>)}
+      </nav>}
+      <div className="setmain">
       {sec ? <>
         <Link className="back" href={`/teams/${t}/team`}><Icon n="back" />팀 설정</Link>
         <h1 ref={head} tabIndex={-1} style={{ marginBottom: "var(--s4)", outline: "none" }}>{TITLE[sec] ?? "팀 설정"}{sec === "members" && ` ${members.length}`}</h1>
@@ -275,6 +281,7 @@ export default function TeamTab() {
         </div>
       </Sheet>}
       {view}
+      </div>
     </main>
   )
 }
