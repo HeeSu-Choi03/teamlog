@@ -46,7 +46,10 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 export type Team = {
   id: number; name: string; role: string; endsOn: string; deletionAt: string | null; memberId: number
   ended: boolean; extended: boolean; rawPurgeOn: string; teamPurgeOn: string // 끝남·지우는 날은 서버가 정한다
+  uploadsFrom: string | null // 단톡에 알린(A6) 뒤 대화를 올릴 수 있는 때, 알리기 전이면 null
 }
+/** 올리기 화면의 두 가지 동의 문구 버전(서버 UPLOAD_CONSENT와 같아야 받는다) */
+export const UPLOAD_CONSENT = "upload-2026-12"
 export type Decision = { id: number; topic: string; value: string; status: "NEEDS_CHECK" | "AI_CONFIDENT" | "CONFIRMED"; history: string[]; historyAt?: (string | null)[]; proposed: string | null }
 export type Quote = { author: string; at: string; body: string; recordedBy: string | null }
 export type Todo = { id: number; task: string; ownerId: number | null; ownerName: string | null; due: string | null; done: boolean; recheck: boolean; ownerLeft: boolean; decisionId?: number | null }

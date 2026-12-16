@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { api, type Decision, type Member } from "@/lib/api"
+import { api, UPLOAD_CONSENT, type Decision, type Member } from "@/lib/api"
+import { Check } from "@/components/Check"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
@@ -26,6 +27,10 @@ export default function Record() {
   const [value, setValue] = useState("")
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  // 단톡 메시지를 붙여 넣는 것이라 대화 올리기와 같은 두 가지 동의, 단톡방에 알린 지 6시간 뒤부터
+  const [told, setTold] = useState(false); const [abroad, setAbroad] = useState(false)
+  const from = team?.uploadsFrom ?? null
+  const wait = team != null && (from === null || new Date(from) > new Date())
   useEffect(() => {
     api<Decision[]>(`/teams/${t}/decisions`).then(x => { setDs(x); if (x.length) setPick(String(x[0].id)) }).catch(() => setDs([]))
     api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.map(m => m.chatName ?? m.writtenName))).catch(() => {})
@@ -43,7 +48,7 @@ export default function Record() {
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
     try {
-      const r = await api<{ id: number | null; applied: boolean }>(`/teams/${t}/notes`, { body: { text, author, topic: name, value, at } })
+      const r = await api<{ id: number | null; applied: boolean }>(`/teams/${t}/notes?consent=${UPLOAD_CONSENT}`, { body: { text, author, topic: name, value, at } })
       if (!r.applied && r.id) { setOnlyEvidence(r.id); setBusy(false); return }
       router.push(r.id ? `/teams/${t}/d/${r.id}` : `/teams/${t}`)
     } catch (x) { setErr((x as Error).message); setBusy(false) }
@@ -95,10 +100,17 @@ export default function Record() {
           <input id="val" className="input" required maxLength={200} value={value} onChange={e => setValue(e.target.value)} placeholder="예: 12월 17일(목) 15시" />
           <p className="help">확인 필요로 기록되고, 팀원이 확인하면 확정돼요</p>
         </div>
+        {wait && <div className="info"><span>{from === null ? (team?.role === "ORGANIZER" ? "단톡방에 먼저 알려 주세요" : "정리 담당이 단톡방에 알린 뒤 기록할 수 있어요")
+          : `단톡방에 알린 지 6시간 뒤(${new Date(from).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })})부터 기록할 수 있어요`}</span>
+          {from === null && team?.role === "ORGANIZER" && <Link className="btn sm" href={`/teams/${t}/notice`}>알릴 메시지</Link>}</div>}
+        <div className="list mt">
+          <Check on={told} onClick={() => setTold(v => !v)}>이 단톡에 참여하고 있고, 단톡에 팀로그를 쓴다고 미리 알렸어요</Check>
+          <Check on={abroad} onClick={() => setAbroad(v => !v)}>정리를 위해 대화를 해외 AI 서비스로 보내는 데 동의해요(국외 이전)</Check>
+        </div>
         {err && <p className="err" role="alert">{err}</p>}
         <div className="foot">
           <button type="button" className="btn" onClick={close}>취소</button>
-          <button className="btn primary" disabled={busy || !text.trim() || !name.trim() || !value.trim()}>{busy ? "기록하는 중" : "기록하기"}</button>
+          <button className="btn primary" disabled={busy || wait || !told || !abroad || !text.trim() || !name.trim() || !value.trim()}>{busy ? "기록하는 중" : "기록하기"}</button>
         </div>
       </form>
     </main>

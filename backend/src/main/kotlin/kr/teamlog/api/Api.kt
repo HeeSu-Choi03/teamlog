@@ -126,6 +126,8 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
     @GetMapping("/{t}/deletion") fun deletion(me: Me, @PathVariable t: Long) = mapOf("at" to members.deletionScheduledAt(t, me.userId))
     @PostMapping("/{t}/deletion") fun schedule(me: Me, @PathVariable t: Long) = mapOf("at" to members.scheduleDeletion(t, me.userId))
     @DeleteMapping("/{t}/deletion") fun cancel(me: Me, @PathVariable t: Long) = members.cancelDeletion(t, me.userId)
+    /** A6: 정리 담당이 단톡 고지 메시지를 복사했다. 처음 한 번만 기록(대화 올리기는 6시간 뒤부터) */
+    @PostMapping("/{t}/noticed") fun noticed(me: Me, @PathVariable t: Long) = members.noticed(t, me.userId)
     @PutMapping("/{t}/ends-on") fun endsOn(me: Me, @PathVariable t: Long, @RequestBody b: EndsOn) = retention.setEndsOn(t, me.userId, b.endsOn)
 }
 
@@ -133,10 +135,13 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
 @RequestMapping("/api/teams/{t}")
 class IngestApi(private val ingest: IngestService) {
     /** 카톡 내보내기 파일: 화면이 파일을 텍스트로 읽어 본문으로 보낸다 */
-    @PostMapping("/uploads/kakao", consumes = ["text/plain"]) fun kakao(me: Me, @PathVariable t: Long, @RequestBody text: String) = ingest.uploadKakao(t, me.userId, text)
-    @PostMapping("/uploads/paste") fun paste(me: Me, @PathVariable t: Long, @RequestBody b: Paste) = ingest.uploadPaste(t, me.userId, b.text, b.date)
-    @PostMapping("/uploads/meeting") fun meeting(me: Me, @PathVariable t: Long, @RequestBody b: MeetingUpload) =
-        ingest.uploadMeeting(t, me.userId, b.text, b.startedAt, b.attendees, b.externals)
+    // consent: 화면이 보여 준 동의 문구 버전(UPLOAD_CONSENT). 없거나 다르면 받지 않는다
+    @PostMapping("/uploads/kakao", consumes = ["text/plain"]) fun kakao(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody text: String) =
+        ingest.consented(t, me.userId, consent, chat = true) { ingest.uploadKakao(t, me.userId, text) }
+    @PostMapping("/uploads/paste") fun paste(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody b: Paste) =
+        ingest.consented(t, me.userId, consent, chat = true) { ingest.uploadPaste(t, me.userId, b.text, b.date) }
+    @PostMapping("/uploads/meeting") fun meeting(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody b: MeetingUpload) =
+        ingest.consented(t, me.userId, consent, chat = false) { ingest.uploadMeeting(t, me.userId, b.text, b.startedAt, b.attendees, b.externals) }
     @PostMapping("/opt-out") fun optOut(me: Me, @PathVariable t: Long) = ingest.optOut(t, me.userId)
     @GetMapping("/sources") fun sources(me: Me, @PathVariable t: Long) = ingest.sources(t, me.userId)
     @GetMapping("/accounts/unlinked") fun unlinked(me: Me, @PathVariable t: Long) = ingest.unlinkedAccounts(t, me.userId).map { mapOf("account" to it.first, "name" to it.second) }
@@ -154,16 +159,18 @@ class IngestApi(private val ingest: IngestService) {
 class LedgerApi(private val ledger: LedgerService, private val board: BoardService, private val ask: AskService, private val reports: kr.teamlog.ledger.ReportService,
                 private val ingest: IngestService, private val tx: org.springframework.transaction.support.TransactionTemplate) {
     /** B18 메시지 1개로 결정 기록: 메시지를 근거로 넣고 정리와 같은 길로 반영(새 값은 확인 필요, 확정된 결정이면 후보) */
-    @PostMapping("/notes") fun note(me: Me, @PathVariable t: Long, @RequestBody b: NewNote): Map<String, Any?> {
+    @PostMapping("/notes") fun note(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody b: NewNote): Map<String, Any?> {
         val topic = b.topic.trim(); val value = b.value.trim()
         require(topic.length in 1..100 && kr.teamlog.ledger.normTopic(topic).isNotEmpty()) { "어떤 결정인지 적어 주세요" }
         require(value.length in 1..200) { "바뀐 내용은 1~200자로 적어 주세요" }
         // 메시지 넣기와 반영을 한 트랜잭션으로(반영이 실패하면 메시지도 남기지 않는다)
         // 반영 결과는 팀 잠금이 걸린 이 트랜잭션 안에서 정한다(뒤이은 요청이 같은 결정을 바꿔도 이 요청의 결과는 그대로)
         return tx.execute {
+            // 단톡 메시지를 붙여 넣는 것이라 대화 올리기와 같은 동의·단톡 고지 6시간을 받는다
+            ingest.requireConsent(t, me.userId, consent, chat = true)
             val mine = { ledger.decisions(t, me.userId).firstOrNull { kr.teamlog.ledger.normTopic(it.topic) == kr.teamlog.ledger.normTopic(topic) } }
             val before = mine()?.let { it.value to it.proposed }
-            val key = ingest.note(t, me.userId, b.author, b.text, b.at)
+            val key = ingest.note(t, me.userId, b.author, b.text, b.at, consent)
             ledger.apply(t, kr.teamlog.extract.Extraction(listOf(kr.teamlog.extract.Decision(topic, value, evidence = listOf(key)))), listOf(key), me.userId)
             val d = mine()
             // 새 결정이 생겼거나 값·후보가 바뀌었거나 이미 그 값이면 반영된 것. 더 늦게 말한 값이 있어 그대로면 근거로만 붙은 것

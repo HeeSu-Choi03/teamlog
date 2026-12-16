@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api, arrowKeys, day, isEnded, type IngestResult, type Plan } from "@/lib/api"
+import { api, arrowKeys, day, isEnded, UPLOAD_CONSENT, type IngestResult, type Plan, type Team } from "@/lib/api"
+import { Check } from "@/components/Check"
 import { useTeam } from "@/components/team"
 
 type Source = { id: number; kind: string; uploader: string | null; coveredUntil: string | null; uploadedAt: string; messages: number }
@@ -24,6 +25,21 @@ export default function Records() {
   const [result, setResult] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
+  // 올리기마다 받는 두 가지 동의(기획안 R11), 단톡 대화는 정리 담당이 단톡방에 알린 지 6시간 뒤부터
+  const [told, setTold] = useState(false); const [abroad, setAbroad] = useState(false)
+  const [from, setFrom] = useState<string | null | undefined>(undefined)
+  useEffect(() => { api<Team[]>("/teams").then(ts => setFrom(ts.find(x => String(x.id) === t)?.uploadsFrom ?? null)).catch(() => setFrom(null)) }, [t])
+  const chat = mode !== "meeting"
+  const [, tick] = useState(0)
+  const wait = chat && from !== undefined && (from === null || new Date(from) > new Date())
+  // 기다리는 시각이 되면 다시 그려 버튼을 푼다(setTimeout 상한 약 24일)
+  useEffect(() => {
+    if (!from) return
+    const ms = new Date(from).getTime() - Date.now()
+    if (ms <= 0 || ms > 2 ** 31 - 1) return
+    const id = setTimeout(() => tick(n => n + 1), ms + 500)
+    return () => clearTimeout(id)
+  }, [from])
 
   useEffect(() => { api<Plan>(`/teams/${t}/plan`).then(setPlan).catch(() => {}) }, [t, result])
   // C1 올린 기록: 올리거나 정리할 때마다 다시 불러온다
@@ -42,11 +58,12 @@ export default function Records() {
   async function upload(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null); setResult(null)
     try {
-      const r = mode === "file" ? await api<IngestResult>(`/teams/${t}/uploads/kakao`, { text })
-        : mode === "paste" ? await api<IngestResult>(`/teams/${t}/uploads/paste`, { body: { text, date } })
-        : await api<IngestResult>(`/teams/${t}/uploads/meeting`, { body: { text, startedAt: `${start}:00`, attendees: split(att), externals: split(ext) } })
+      const q = `?consent=${UPLOAD_CONSENT}`
+      const r = mode === "file" ? await api<IngestResult>(`/teams/${t}/uploads/kakao${q}`, { text })
+        : mode === "paste" ? await api<IngestResult>(`/teams/${t}/uploads/paste${q}`, { body: { text, date } })
+        : await api<IngestResult>(`/teams/${t}/uploads/meeting${q}`, { body: { text, startedAt: `${start}:00`, attendees: split(att), externals: split(ext) } })
       setResult(`새 메시지 ${r.added}개를 넣었어요` + (r.duplicate ? `, 이미 있던 ${r.duplicate}개는 건너뛰었어요` : "") + (r.excluded ? `, 빼기를 요청한 ${r.excluded}개는 넣지 않았어요` : ""))
-      setText(""); setFileName("")
+      setText(""); setFileName(""); setTold(false); setAbroad(false) // 동의는 올리기마다
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   async function summarize() {
@@ -64,7 +81,7 @@ export default function Records() {
       {plan && <p className="sub">{plan.plan === "PAID" ? "결제한 팀이에요" : plan.billing ? `무료로 ${Math.max(0, plan.freeLimit - plan.used)}번 더 올릴 수 있어요` : `지금은 무료로 쓰는 기간이에요 (${plan.used}번 올림)`}</p>}
       <div className="seg" role="tablist" onKeyDown={arrowKeys}>
         {([["file", "카톡 파일"], ["paste", "붙여넣기"], ["meeting", "회의 기록"]] as const).map(([k, l]) =>
-          <button key={k} role="tab" aria-selected={mode === k} tabIndex={mode === k ? 0 : -1} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null) }}>{l}</button>)}
+          <button key={k} role="tab" aria-selected={mode === k} tabIndex={mode === k ? 0 : -1} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null); setTold(false); setAbroad(false) }}>{l}</button>)}
       </div>
       <form onSubmit={upload}>
         {mode === "file" && (
@@ -84,8 +101,16 @@ export default function Records() {
           <div className="field"><label htmlFor="x">팀 밖 참석자 (선택)</label><input id="x" className="input" value={ext} onChange={e => setExt(e.target.value)} placeholder="교수님" /></div>
           <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>
         </>}
+        {wait && (from === null
+          ? <div className="info"><span>{team?.role === "ORGANIZER" ? "단톡방에 먼저 알려 주세요" : "정리 담당이 단톡방에 알린 뒤 올릴 수 있어요"}</span>
+              {team?.role === "ORGANIZER" && <Link className="btn sm" href={`/teams/${t}/notice`}>알릴 메시지</Link>}</div>
+          : <div className="info"><span>단톡방에 알린 지 6시간 뒤({new Date(from!).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })})부터 올릴 수 있어요</span></div>)}
+        <div className="list mt">
+          <Check on={told} onClick={() => setTold(v => !v)}>{chat ? "이 단톡에 참여하고 있고, 단톡에 팀로그를 쓴다고 미리 알렸어요" : "참석자 모두에게 녹음과 정리를 알렸어요"}</Check>
+          <Check on={abroad} onClick={() => setAbroad(v => !v)}>정리를 위해 {chat ? "대화를" : "회의 내용을"} 해외 AI 서비스로 보내는 데 동의해요(국외 이전)</Check>
+        </div>
         {err && <p className="err" role="alert">{err}</p>}
-        <button className="btn primary block mt" disabled={busy || !text}><Icon n="up" />{busy ? "올리는 중" : "올리기"}</button>
+        <button className="btn primary block mt" disabled={busy || !text || !told || !abroad || wait}><Icon n="up" />{busy ? "올리는 중" : "올리기"}</button>
       </form>
       {result && <div className="info" role="status"><span>{result}</span></div>}
       <h2>정리</h2>
