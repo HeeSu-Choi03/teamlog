@@ -217,7 +217,7 @@ export default function Records() {
       <form onSubmit={upload}>
         {mode === "file" && (
           <div className={"field drop" + (over ? " over" : "")}
-            onDragOver={e => { if (busy) return; e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+            onDragOver={e => { e.preventDefault(); if (busy) e.dataTransfer.dropEffect = "none"; else setOver(true) }} onDragLeave={() => setOver(false)}
             onDrop={e => { e.preventDefault(); setOver(false); if (!busy) pick(e.dataTransfer.files[0]) }}>
             <label htmlFor="f">카톡에서 내보낸 대화 파일(.txt)<span className="wide-only">을 여기에 끌어다 놓거나 고르세요</span></label>
             <input id="f" type="file" accept=".txt,text/plain" className="input" style={{ paddingTop: 10 }} onChange={e => pick(e.target.files?.[0])} />
