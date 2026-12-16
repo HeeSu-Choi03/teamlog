@@ -249,3 +249,8 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
   .land-more b{font-size:18px}
   .land-more span{color:var(--ink-2)}
 }
+/* W2·W5: 탭 없는 한 줄 화면(로그인·동의·시작·참여·내 계정)은 넓은 화면에서 가운데 카드 */
+@media (min-width:1024px){
+  .app:has(>.body.plain:not(.landing)){min-height:0;margin:64px auto;border:1px solid var(--line);border-radius:20px;background:var(--surface);padding:var(--s4) var(--s3) 0}
+  .app:has(>.body.plain:not(.landing)) .foot{background:var(--surface);position:static}
+}
