@@ -232,11 +232,11 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
   .land-head{display:flex;align-items:center;justify-content:space-between;min-height:72px}
   .land-nav{display:flex;align-items:center;gap:var(--s5)}
   .land-nav .link{color:var(--ink-2)}
-  .land-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);grid-template-areas:"copy ex" "acts ex";column-gap:96px;align-items:start;padding:72px 0 80px;border-bottom:1px solid var(--line);margin:0 -64px;padding-left:64px;padding-right:64px;border-top:1px solid var(--line)}
+  .land-hero{display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,40vw,520px);grid-template-areas:"copy ex" "acts ex";column-gap:clamp(32px,6vw,96px);align-items:start;padding:72px 0 80px;border-bottom:1px solid var(--line);margin:0 -64px;padding-left:64px;padding-right:64px;border-top:1px solid var(--line)}
   .land-copy{grid-area:copy}
   .land-ex{grid-area:ex;margin:0}
   .land-ex .list{margin-top:0}
-  .landing .hero{font-size:46px;line-height:1.3;margin:24px 0 var(--s4);letter-spacing:-.01em}
+  .landing .hero{font-size:clamp(34px,3.6vw,46px);line-height:1.3;margin:24px 0 var(--s4);letter-spacing:-.01em}
   .landing .land-copy .sub{font-size:18px}
   .foot.land-acts{grid-area:acts;position:static;flex-direction:row;flex-wrap:wrap;align-items:flex-start;border-top:0;padding:0;margin-top:var(--s5);background:none}
   .land-acts .btn.block{width:auto;flex:none}
@@ -251,8 +251,8 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
 }
 /* W2·W5: 탭 없는 한 줄 화면(로그인·동의·시작·참여·내 계정)은 넓은 화면에서 가운데 카드 */
 @media (min-width:1024px){
-  .app:has(>.body.plain:not(.landing)){min-height:0;margin:64px auto;border:1px solid var(--line);border-radius:20px;background:var(--surface);padding:var(--s4) var(--s3) 0}
-  .app:has(>.body.plain:not(.landing)) .foot{background:var(--surface);position:static}
+  .app:not(:has(.tabs)):has(>.body.plain:not(.landing)){min-height:0;margin:64px auto;border:1px solid var(--line);border-radius:20px;background:var(--surface);padding:var(--s4) var(--s3) 0}
+  .app:not(:has(.tabs)):has(>.body.plain:not(.landing)) .foot{background:var(--surface);position:static}
 }
 /* W5 올리기: 넓은 화면에서 파일을 끌어다 놓는 칸 */
 .wide-only{display:none}
@@ -274,3 +274,4 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
   .subnav a:hover{background:var(--surface)}
   .subnav a[aria-current]{background:var(--surface);border-color:var(--line);color:var(--ink);font-weight:600}
 }
+@media (min-width:1024px){.subnav a .meta{margin-left:auto;font-size:13px;color:var(--ink-3)}.subnav .sub{margin:var(--s4) 12px 0;font-size:13px}}

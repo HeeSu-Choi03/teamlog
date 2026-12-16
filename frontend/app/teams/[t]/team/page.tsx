@@ -77,8 +77,11 @@ export default function TeamTab() {
   return (
     <main className={"body" + (wide ? " setgrid" : "")}>
       {wide && <nav className="subnav" aria-label="팀 설정">
-        {Object.entries(TITLE).filter(([k]) => (org || !["invite", "reports"].includes(k)) && (k !== "reports" || reports.length > 0))
-          .map(([k, v]) => <Link key={k} href={`?s=${k}`} aria-current={sec === k ? "page" : undefined}>{v}</Link>)}
+        {Object.entries(TITLE).filter(([k]) => (org || !["invite", "reports"].includes(k)) && (k !== "reports" || reports.length > 0 || sec === "reports"))
+          .map(([k, v]) => <Link key={k} href={`?s=${k}`} aria-current={sec === k ? "page" : undefined}>{v}
+            {k === "members" && org && pending.length > 0 && <span className="meta">승인 대기 {pending.length}</span>}
+            {k === "reports" && <span className="meta">{reports.length}건</span>}</Link>)}
+        {team && <p className="sub">{team.name}<br />{org ? "정리 담당" : "팀원"}, {day(team.endsOn)}까지</p>}
       </nav>}
       <div className="setmain">
       {sec ? <>
@@ -138,6 +141,7 @@ export default function TeamTab() {
         </div>
       </>}
 
+      {sec === "reports" && org && reports.length === 0 && <p className="sub">처리할 신고가 없어요</p>}
       {sec === "members" && <>
       {org && pending.length > 0 && <h2>멤버</h2>}
       <div className="list">

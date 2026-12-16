@@ -19,7 +19,7 @@ export default function Home() {
       api<Team[]>("/teams").then(ts => router.replace(ts.length === 1 ? `/teams/${ts[0].id}` : "/start")).catch(() => router.replace("/start"))
     }).catch(() => setGuest(true))
   }, [router])
-  if (!guest) return <div className="body plain"><div className="skel" style={{ marginTop: 80 }} /></div>
+  if (!guest) return <div className="body plain landing"><div className="skel" style={{ marginTop: 80 }} /></div>
   return <Landing />
 }
 
