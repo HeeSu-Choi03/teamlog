@@ -37,12 +37,21 @@ function Landing() {
     setBad(true)
   }
   return (
-    <main className="body plain" style={{ paddingTop: 40 }}>
-      <div className="brand">팀<span>로그</span></div>
-      <h1 className="hero">단톡에서 바뀐 결정,<br />지금 유효한 것만 남겨요</h1>
-      <p className="sub">카톡 대화를 올리면 바뀐 결정과 어긋난 말을 짚어 줘요</p>
+    <main className="body plain landing">
+      <header className="land-head">
+        <div className="brand">팀<span>로그</span></div>
+        <nav className="land-nav" aria-label="시작">
+          <Link className="link" href="/login">로그인</Link>
+          <a className="btn sm kakao" href="/api/auth/kakao" onClick={() => sessionStorage.removeItem("next")}><Icon n="chat" />카카오로 시작하기</a>
+        </nav>
+      </header>
+      <section className="land-hero">
+      <div className="land-copy">
+        <h1 className="hero">단톡에서 바뀐 결정,<br />지금 유효한 것만 남겨요</h1>
+        <p className="sub">카톡 대화를 올리면 바뀐 결정과 어긋난 말을 짚어 줘요</p>
+      </div>
 
-      <figure className="mt2" style={{ margin: 0 }}>
+      <figure className="mt2 land-ex" style={{ margin: 0 }}>
       <figcaption className="sr-only">예시 화면</figcaption>
       <div className="list mt2">
         <div className="row">
@@ -59,7 +68,7 @@ function Landing() {
       <p className="help" aria-hidden="true">예시 화면이에요</p>
       </figure>
 
-      <div className="foot col">
+      <div className="foot col land-acts">
         <a className="btn block kakao" href="/api/auth/kakao" onClick={() => sessionStorage.removeItem("next")}><Icon n="chat" />카카오로 시작하기</a>
         <Link className="btn block" href="/login">메일로 시작하기</Link>
         {link === null
@@ -74,6 +83,20 @@ function Landing() {
               {bad && <p className="err" role="alert">팀로그 팀 링크가 아니에요. 받은 링크를 그대로 붙여 넣어 주세요</p>}
             </form>}
       </div>
+      </section>
+
+      <section className="land-more" aria-label="쓰는 법">
+        <ol>
+          <li><b>단톡 대화 내보내기</b><span>카톡 대화방 메뉴에서 대화를 내보내 팀로그에 올려요</span></li>
+          <li><b>결정 장부 받기</b><span>몇 분 뒤 결정, 바뀐 과정, 할 일이 나와요</span></li>
+          <li><b>단톡 공지에 링크 고정</b><span>팀원은 승인받은 뒤 결정과 내 할 일을 봐요</span></li>
+        </ol>
+        <ul>
+          <li><b>팀 안에서는 승인된 팀원만 봐요</b><span>누구나 내 메시지를 뺄 수 있어요. 정리는 해외 AI로 해요(국외 이전)</span></li>
+          <li><b>원문은 팀이 끝나고 30일 뒤 지워요</b><span>결정과 할 일은 팀이 끝나고 1년 뒤 지워요</span></li>
+          <li><b>열람·삭제는 가입 없이도</b><span><Link className="link" href="/request">요청하기</Link></span></li>
+        </ul>
+      </section>
     </main>
   )
 }
