@@ -6,6 +6,8 @@ import { disablePush, enablePush, pushOn, type PushPrefs } from "@/lib/push"
 import { Icon } from "@/components/Icon"
 
 const KINDS: [string, string, string?][] = [
+  ["RECHECK", "내 할 일을 다시 확인해야 할 때", "걸린 결정이 바뀌었을 때"],
+  ["DUE_SOON", "마감 하루 전"],
   ["PROPOSED", "결정과 어긋난 말이 나왔을 때"],
   ["CONFIRMED", "결정이 확인됐을 때"],
   ["JOIN_REQUEST", "참여 요청", "정리 담당에게만 와요"],

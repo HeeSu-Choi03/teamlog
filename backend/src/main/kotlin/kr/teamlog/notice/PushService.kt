@@ -19,7 +19,7 @@ private val PUSH_HOSTS = listOf("fcm.googleapis.com", ".push.services.mozilla.co
 fun pushHostOk(host: String?) = host != null && PUSH_HOSTS.any { if (it.startsWith(".")) host.endsWith(it) else host == it }
 
 /** 푸시로 끌 수 있는 알림 종류(화면 설정과 같은 이름) */
-val PUSH_KINDS = setOf("JOIN_REQUEST", "JOINED", "SUMMARIZED", "PROPOSED", "CONFIRMED")
+val PUSH_KINDS = setOf("JOIN_REQUEST", "JOINED", "SUMMARIZED", "PROPOSED", "CONFIRMED", "RECHECK", "DUE_SOON")
 
 data class PushPrefs(val ready: Boolean, val publicKey: String?, val off: List<String>, val quiet: Boolean, val teams: List<PushTeam>)
 data class PushTeam(val id: Long, val name: String, val muted: Boolean)
@@ -138,7 +138,8 @@ class PushService(
                  and n.created_at >= coalesce(m.decided_at, m.requested_at)
                  and (n.kind <> 'JOIN_REQUEST' or m.role = 'ORGANIZER')
                  -- 정리 끝은 올린 사람에게만(시안 '내가 올린 것만'), 나머지는 한 사람·대상이 된 사람을 뺀다
-                 and (case when n.kind = 'SUMMARIZED' then n.actor_id = m.id else n.actor_id is distinct from m.id and n.member_id is distinct from m.id end)
+                 and (case when n.kind = 'SUMMARIZED' then n.actor_id = m.id when n.kind in $TO_OWNER then n.member_id = m.id
+                           else n.actor_id is distinct from m.id and n.member_id is distinct from m.id end)
                  and not (n.kind = any(u.push_off))
                  and not (? and u.push_quiet)""",
         ).params(noticeId, quiet).query { rs, _ -> Sub(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)) }.list()
@@ -159,6 +160,8 @@ class PushService(
             "SUMMARIZED" -> "정리 끝: 결정 ${rs.getInt(8)}개, 할 일 ${rs.getInt(9)}개" to "/teams/$t"
             "PROPOSED" -> "결정과 어긋난 말: $topic → $value" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
             "CONFIRMED" -> "확인된 결정: $topic $value" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
+            "RECHECK" -> "다시 확인할 할 일: $value ($topic 바뀜)" to "/teams/$t/todos"
+            "DUE_SOON" -> "내일 마감: $value" to "/teams/$t/todos"
             else -> return@query null
         }
         mapOf("title" to rs.getString(2).take(60), "body" to body.take(200), "url" to url) // 암호화 한도(3800바이트) 안에

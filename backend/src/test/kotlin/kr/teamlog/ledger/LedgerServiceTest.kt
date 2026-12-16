@@ -128,6 +128,7 @@ class LedgerServiceTest {
     }
 
     @Autowired lateinit var notices: kr.teamlog.notice.NoticeService
+    @Autowired lateinit var board: kr.teamlog.board.BoardService
 
     @Test
     fun `알림은 받을 사람에게만, 내가 한 일은 빼고, 읽으면 사라진다`() {
@@ -174,6 +175,37 @@ class LedgerServiceTest {
         ledger.confirm(team, minjae, d.id, d.value) // 끝나는 날 당일까지는 쓸 수 있다
         // 내보내기 서식: 대화 글자가 링크·이미지·줄바꿈으로 바뀌지 않는다
         assertEquals("""\!\[x\](http://a) 12월 17일(목) \<b\>""", kr.teamlog.api.md("![x](http://a)\n12월 17일(목) <b>"))
+    }
+
+    @Test
+    fun `결정이 바뀌면 할 일 담당에게만 다시 확인 알림, 마감 하루 전 알림은 한 번`() {
+        val other = db.sql("insert into app_user(email, display_name) values (?, '수진') returning id").param("s${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        val owner = db.sql("insert into team_member(team_id, user_id, status, written_name, decided_at) values (?, ?, 'APPROVED', '수진', now() - interval '1 day') returning id")
+            .params(team, other).query(Long::class.java).single()
+        val today = kr.teamlog.team.RetentionService.today() // 자정을 넘겨도 데이터와 dueSoon이 같은 날을 기준으로
+        val k = ingest.note(team, minjae, "", "발표는 18일", java.time.LocalDateTime.now().minusDays(1))
+        ledger.apply(team, Extraction(listOf(Decision("최종 발표일", "18일", evidence = listOf(k)))), listOf(k))
+        val d = ledger.decisions(team, minjae).first()
+        db.sql("insert into todo(team_id, decision_id, task, owner_id, due) values (?, ?, '자료 준비', ?, ?)").params(team, d.id, owner, today.plusDays(1)).update()
+        ledger.confirm(team, minjae, d.id, d.value + " 바꿈")
+        assertEquals(listOf("RECHECK"), notices.list(other).filter { it.kind == "RECHECK" }.map { it.kind })
+        assertEquals(emptyList(), notices.list(minjae).filter { it.kind == "RECHECK" })
+        ledger.confirm(team, minjae, d.id, d.value + " 또 바꿈") // 이미 다시 확인 중이면 또 보내지 않는다
+        assertEquals(1, notices.list(other).count { it.kind == "RECHECK" })
+        // 담당 본인이 바꾼 것은 본인에게 알리지 않는다
+        db.sql("update todo set recheck = false where team_id = ?").param(team).update()
+        ledger.confirm(team, other, d.id, d.value + " 세 번째")
+        assertEquals(1, notices.list(other).count { it.kind == "RECHECK" })
+        // 이미 다시 확인인 할 일을 정리 담당이 맡기면 새 담당에게 알림
+        val t2 = db.sql("insert into todo(team_id, decision_id, task, recheck) values (?, ?, '장소 예약', true) returning id").params(team, d.id).query(Long::class.java).single()
+        board.assign(team, minjae, t2, owner)
+        assertEquals(2, notices.list(other).count { it.kind == "RECHECK" })
+        board.assign(team, minjae, t2, owner) // 같은 담당 다시 지정은 알림 없음
+        assertEquals(2, notices.list(other).count { it.kind == "RECHECK" })
+        // 마감 알림은 할 일마다 한 번: 같은 이름 할 일 둘이면 둘, 여러 번 돌아도 그대로
+        db.sql("insert into todo(team_id, task, owner_id, due) values (?, '자료 준비', ?, ?)").params(team, owner, today.plusDays(1)).update()
+        notices.dueSoon(today); notices.dueSoon(today)
+        assertEquals(listOf("자료 준비", "자료 준비"), notices.list(other).filter { it.kind == "DUE_SOON" }.map { it.value })
     }
 
     @Test

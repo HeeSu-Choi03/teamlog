@@ -5,6 +5,7 @@ import kr.teamlog.extract.DecisionExtractor
 import kr.teamlog.extract.Extraction
 import kr.teamlog.extract.ExtractionFailed
 import kr.teamlog.notice.notice
+import kr.teamlog.notice.recheckTodos
 import kr.teamlog.parser.KakaoMessage
 import kr.teamlog.team.AccessDenied
 import kr.teamlog.team.MembershipService
@@ -190,7 +191,7 @@ class LedgerService(
                 } else if (value != d.value) {
                     db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(id, value, d.value).update()
                     db.sql("update decision set value = ?, status = ?, updated_at = now() where id = ?").params(d.value, status, id).update()
-                    db.sql("update todo set recheck = true where decision_id = ? and not done").param(id).update()
+                    db.recheckTodos(teamId, id, actorId)
                 }
             }
             for (m in ev) db.sql("insert into decision_evidence values (?, ?) on conflict do nothing").params(id, m).update()
@@ -245,7 +246,7 @@ class LedgerService(
             }
             if (cur != v) {
                 db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(decisionId, cur, v).update()
-                db.sql("update todo set recheck = true where decision_id = ? and not done").param(decisionId).update()
+                db.recheckTodos(teamId, decisionId, me.id)
             }
             db.sql("update decision set value = ?, status = 'CONFIRMED', confirmed_by = ?, proposed = null, updated_at = now() where id = ? and team_id = ?")
                 .params(v, me.id, decisionId, teamId).update()

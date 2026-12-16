@@ -22,6 +22,8 @@ function line(n: Notice): React.ReactNode {
       return got ? <>정리가 끝났어요. {got}가 새로 나왔어요</> : <>정리가 끝났어요</>
     }
     case "PROPOSED": return <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} <b>바뀌었을 수 있어요</b>(확인 필요)</>
+    case "RECHECK": return <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} 바뀌어서 내 할 일 &ldquo;{n.value}&rdquo;{jo(n.value ?? "", "을", "를")} <b>다시 확인</b>해야 해요</>
+    case "DUE_SOON": return <>내 할 일 &ldquo;{n.value}&rdquo; <b>내일 마감</b>이에요</>
     case "CONFIRMED": { const q = `${n.topic}: ${n.value}`; return <>{who} &ldquo;{q}&rdquo;{jo(n.value ?? "", "을", "를")} 맞다고 확인했어요</> }
     default: return null
   }
@@ -29,6 +31,7 @@ function line(n: Notice): React.ReactNode {
 
 function href(n: Notice) {
   const b = `/teams/${n.teamId}`
+  if (n.kind === "RECHECK" || n.kind === "DUE_SOON") return `${b}/todos`
   if (n.decisionId) return `${b}/d/${n.decisionId}`
   if (n.kind === "JOIN_REQUEST" || n.kind === "JOINED") return `${b}/team?s=members`
   return b
