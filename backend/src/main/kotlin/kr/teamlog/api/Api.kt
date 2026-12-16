@@ -22,6 +22,26 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+/**
+ * CSRF 두 번째 겹(S-04): 바꾸는 요청(POST·PUT·PATCH·DELETE)에 브라우저가 붙인 Origin(없으면 Referer)이
+ * 이 서버(Host·X-Forwarded-Host)나 화면 주소(teamlog.web-url)와 다르면 403. 둘 다 없으면(서버 간 호출·슬랙 이벤트) 통과
+ */
+@Component
+class SameOrigin(@Value("\${teamlog.web-url:/}") webUrl: String) : org.springframework.web.filter.OncePerRequestFilter() {
+    private val web = runCatching { java.net.URI(webUrl).let { if (it.host == null) null else "${it.host}:${port(it)}" } }.getOrNull()
+    private fun port(u: java.net.URI) = if (u.port > 0) u.port else if (u.scheme == "https") 443 else 80
+    override fun doFilterInternal(req: HttpServletRequest, res: jakarta.servlet.http.HttpServletResponse, chain: jakarta.servlet.FilterChain) {
+        if (req.method in setOf("POST", "PUT", "PATCH", "DELETE")) {
+            val from = (req.getHeader("Origin")?.takeIf { it != "null" } ?: req.getHeader("Referer"))
+                ?.let { runCatching { java.net.URI(it) }.getOrNull() }
+            val bad = req.getHeader("Origin") == "null" || (from != null && from.host != null && "${from.host}:${port(from)}" !in setOfNotNull(
+                web, req.getHeader("X-Forwarded-Host")?.let { h -> if (':' in h) h else "$h:${port(from)}" }, "${req.serverName}:${req.serverPort}"))
+            if (bad) { res.sendError(403, "다른 사이트에서 보낸 요청이에요"); return }
+        }
+        chain.doFilter(req, res)
+    }
+}
+
 /** 요청한 사람(app_user.id). 컨트롤러 인자로 받는다 */
 data class Me(val userId: Long)
 
