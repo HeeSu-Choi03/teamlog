@@ -73,8 +73,8 @@ class NoticeService(private val db: JdbcClient) {
     fun dueSoonTick() { if (java.time.LocalTime.now(java.time.ZoneId.of("Asia/Seoul")).hour >= 9) dueSoon() }
 
     /** 마감 하루 전: 내일 마감인 안 끝난 할 일을 담당에게(진행 중인 팀만), 할 일·마감일마다 한 번 */
-    fun dueSoon() {
-        val tomorrow = kr.teamlog.team.RetentionService.today().plusDays(1)
+    fun dueSoon(today: java.time.LocalDate = kr.teamlog.team.RetentionService.today()) {
+        val tomorrow = today.plusDays(1)
         db.sql(
             """insert into notice(team_id, kind, member_id, value, todo_id, on_date)
                select td.team_id, 'DUE_SOON', td.owner_id, td.task, td.id, td.due from todo td
@@ -82,7 +82,7 @@ class NoticeService(private val db: JdbcClient) {
                join team_member m on m.id = td.owner_id and m.status = 'APPROVED'
                where td.due = ? and not td.done
                on conflict (todo_id, on_date) where kind = 'DUE_SOON' do nothing""",
-        ).params(kr.teamlog.team.RetentionService.today(), tomorrow).update()
+        ).params(today, tomorrow).update()
     }
 
     @org.springframework.scheduling.annotation.Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")

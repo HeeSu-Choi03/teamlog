@@ -67,11 +67,13 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
             val ok = db.sql("select count(*) from team_member where id = ? and team_id = ? and status = 'APPROVED'").params(memberId, teamId).query(Long::class.java).single() == 1L
             require(ok) { "팀원을 찾지 못했어요" }
         }
+        val prev = db.sql("select owner_id from todo where id = ? and team_id = ?").params(todoId, teamId).query { rs, _ -> rs.getObject(1) as Long? }.list().firstOrNull()
         val n = db.sql("update todo set done = done and owner_id is not distinct from ?, owner_id = ? where id = ? and team_id = ?")
             .params(listOf<Any?>(memberId, memberId, todoId, teamId)).update()
         require(n == 1) { "할 일을 찾지 못했어요" }
         // 이미 '다시 확인'인 할 일을 새로 맡으면 그 사람은 아직 알림을 못 받았다
-        if (memberId != null && memberId != org.id) {
+        // 같은 사람을 다시 지정하면 알림을 또 만들지 않는다
+        if (memberId != null && memberId != org.id && memberId != prev) {
             db.sql("select decision_id, task from todo where id = ? and recheck and not done").param(todoId)
                 .query { rs, _ -> (rs.getObject(1) as Long?) to rs.getString(2) }.list()
                 .forEach { (d, task) -> db.notice(teamId, "RECHECK", actorId = org.id, memberId = memberId, decisionId = d, value = task) }
