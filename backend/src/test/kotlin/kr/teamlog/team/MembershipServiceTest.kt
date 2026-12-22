@@ -71,6 +71,16 @@ class MembershipServiceTest {
     }
 
     @Test
+    fun `팀 이름은 정리 담당만 1~50자로 바꾼다`() {
+        svc.requestJoin(team, harin, "하린")
+        svc.approve(team, minjae, svc.pending(team, minjae).single().id, "하린")
+        assertFailsWith<AccessDenied> { svc.rename(team, harin, "새 이름") }
+        assertFailsWith<IllegalArgumentException> { svc.rename(team, minjae, "  ") }
+        svc.rename(team, minjae, "  캡스톤 3조 (최종)  ")
+        assertEquals("캡스톤 3조 (최종)", db.sql("select name from team where id = ?").param(team).query(String::class.java).single())
+    }
+
+    @Test
     fun `대화 속 이름 하나에는 승인된 사람 한 명만`() {
         val fake = user("가짜하린")
         svc.requestJoin(team, harin, "하린")
