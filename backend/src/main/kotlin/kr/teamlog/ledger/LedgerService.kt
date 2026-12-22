@@ -311,10 +311,11 @@ class LedgerService(
     fun unconfirm(teamId: Long, userId: Long, decisionId: Long) {
         tx.executeWithoutResult {
             db.lockTeam(teamId)
-            members.requireApproved(teamId, userId)
+            val me = members.requireApproved(teamId, userId)
             db.requireOpen(teamId)
-            current(teamId, decisionId)
-            db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status = 'CONFIRMED'").params(decisionId, teamId).update()
+            val v = current(teamId, decisionId)
+            val n = db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status = 'CONFIRMED'").params(decisionId, teamId).update()
+            if (n == 1) db.notice(teamId, "UNCONFIRMED", memberId = me.id, actorId = me.id, decisionId = decisionId, value = v) // R93: 누가 풀었는지 팀이 안다(끌 수 없는 알림)
         }
     }
 

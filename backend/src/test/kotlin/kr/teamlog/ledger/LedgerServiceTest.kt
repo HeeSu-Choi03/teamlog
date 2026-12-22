@@ -408,6 +408,11 @@ class LedgerServiceTest {
         assertEquals(first, db.sql("select confirmed_by from decision where id = ?").param(id).query { rs, _ -> rs.getLong(1) }.single())
         kotlin.test.assertFailsWith<IllegalArgumentException> { ledger.confirm(team, minjae, id, "a\u0000b") }
         kotlin.test.assertFailsWith<IllegalArgumentException> { ledger.confirm(team, minjae, id, "x".repeat(201)) }
+        // R93: 확인을 풀면 푼 사람 말고 팀원 모두에게 알린다(미확정 결정을 푼 것은 알리지 않는다)
+        assertEquals(emptyList(), notices.list(harin).filter { it.kind == "UNCONFIRMED" })
+        ledger.unconfirm(team, harin, id)
+        assertEquals(listOf("18일(금)"), notices.list(minjae).filter { it.kind == "UNCONFIRMED" }.map { it.value })
+        assertEquals(emptyList(), notices.list(harin).filter { it.kind == "UNCONFIRMED" })
     }
 
     @Autowired lateinit var tx: org.springframework.transaction.support.TransactionTemplate

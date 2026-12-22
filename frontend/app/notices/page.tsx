@@ -28,6 +28,7 @@ function line(n: Notice): React.ReactNode {
     case "DELETION": return n.value === "CANCELED" ? <>{who} 팀 삭제 예약을 취소했어요. 기록은 그대로 남아요</> : <>{who} 팀 삭제를 예약했어요. {n.value ? day(n.value) : "7일 뒤"}에 모든 기록을 지워요</>
     case "DUE_SOON": return <>내 할 일 &ldquo;{n.value}&rdquo; <b>내일 마감</b>이에요</>
     case "CONFIRMED": { if (n.topic == null) return <>{who} 결정을 확인했어요. 지금은 장부에서 뺀 결정이에요</>; const q = `${n.topic}: ${n.value}`; return <>{who} &ldquo;{q}&rdquo;{jo(n.value ?? "", "을", "를")} 맞다고 확인했어요</> }
+    case "UNCONFIRMED": return n.topic == null ? <>{who} 확인된 결정의 확인을 풀었어요. 지금은 장부에서 뺀 결정이에요</> : <>{who} <b>{n.topic}</b>의 확인을 풀었어요. 다시 확인 필요로 돌아갔어요</>
     default: return <>새 알림이 있어요</> // 화면이 모르는 새 종류도 빈 줄로 그리지 않게
   }
 }

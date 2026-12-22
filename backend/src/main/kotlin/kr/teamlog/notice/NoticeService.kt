@@ -55,7 +55,7 @@ class NoticeService(private val db: JdbcClient) {
         """select n.id, n.team_id, t.name, n.kind,
                   case when w.status in ('APPROVED', 'PENDING') then coalesce(w.chat_name, w.written_name) end,
                   n.member_id, w.status = 'PENDING', n.decision_id,
-                  case when d.status = 'DISMISSED' then null else d.topic end, case when d.status = 'DISMISSED' and n.kind in ('PROPOSED', 'CONFIRMED') then null else n.value end, n.decisions, n.todos,
+                  case when d.status = 'DISMISSED' then null else d.topic end, case when d.status = 'DISMISSED' and n.kind in ('PROPOSED', 'CONFIRMED', 'UNCONFIRMED') then null else n.value end, n.decisions, n.todos,
                   to_char(n.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI'), n.id > u.notice_seen_id
            $from
            order by n.id desc limit 50""",
