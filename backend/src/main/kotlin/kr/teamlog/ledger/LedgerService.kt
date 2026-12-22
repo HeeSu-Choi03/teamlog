@@ -300,7 +300,7 @@ class LedgerService(
             members.requireApproved(teamId, userId)
             db.requireOpen(teamId)
             current(teamId, decisionId)
-            db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, updated_at = now() where id = ? and team_id = ? and status in ('CONFIRMED', 'AI_CONFIDENT')").params(decisionId, teamId).update()
+            check(db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, updated_at = now() where id = ? and team_id = ? and status in ('CONFIRMED', 'AI_CONFIDENT')").params(decisionId, teamId).update() == 1) { "이미 확인 필요예요" }
         }
     }
 

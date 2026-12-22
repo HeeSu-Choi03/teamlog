@@ -332,11 +332,12 @@ function TeamInfo() {
   async function save(e: React.FormEvent) {
     e.preventDefault(); if (busy) return
     setBusy(true); setErr(null)
+    let renamed = false
     try {
-      if (name.trim() !== team.name) await api(`/teams/${team.id}/name`, { method: "PUT", body: { name: name.trim() } })
+      if (name.trim() !== team.name) { await api(`/teams/${team.id}/name`, { method: "PUT", body: { name: name.trim() } }); renamed = true }
       if (ends !== team.endsOn) await api(`/teams/${team.id}/ends-on`, { method: "PUT", body: { endsOn: ends } })
       toast("팀 정보를 바꿨어요"); refreshTeam()
-    } catch (x) { setErr((x as Error).message); refreshTeam() } finally { setBusy(false) }
+    } catch (x) { setErr(`${renamed ? "이름은 바꿨지만 끝나는 날은 못 바꿨어요. " : ""}${(x as Error).message}`); refreshTeam() } finally { setBusy(false) }
   }
   return (
     <form onSubmit={save}>

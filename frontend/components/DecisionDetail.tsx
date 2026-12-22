@@ -133,7 +133,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
           </form>
         </Sheet>
       )}
-      {err && <p className="err" role="alert">{err}</p>}
+      {err && edit === null && <p className="err" role="alert">{err}</p>}
 
       <button className="btn sm mt2" onClick={() => { setSheetErr(null); setReport(true) }}>잘못 뽑혔거나 개인정보가 보이면 신고</button>
 
