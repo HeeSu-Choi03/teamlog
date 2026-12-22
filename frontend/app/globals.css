@@ -220,7 +220,7 @@ li+li>.row.note{border-top:1px solid var(--line)}
 .th-sort{background:none;border:0;font:inherit;color:inherit;padding:0;min-height:32px;cursor:pointer}
 .bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:var(--r-lg);background:var(--ink);color:#fff}
 .bulk>span{margin-right:auto;font-weight:500}
-.bulk .input{width:auto;min-height:40px;margin:0}
+.bulk .input{width:auto;min-height:44px;margin:0}
 .bulk .btn.ghost{color:#fff}
 .bulk :focus-visible{outline-color:#fff}
 .tbl tr.on .sub{color:var(--ink-2)}

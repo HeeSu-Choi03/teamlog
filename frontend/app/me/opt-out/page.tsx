@@ -66,9 +66,9 @@ function OptOut() {
           </ul>
           <h2>남는 것</h2>
           <dl className="list kv">
-            <div className="row"><dt>결정·할 일</dt><dd>남고, 근거에서 내 말만 빠져요</dd></div>
+            <div className="row"><dt>결정과 할 일</dt><dd>남고, 근거에서 내 말만 빠져요</dd></div>
             <div className="row"><dt>다음에 올린 대화</dt><dd>같은 이름은 계속 빼요</dd></div>
-            <div className="row"><dt>단톡 이름을 바꾸면</dt><dd>다시 요청</dd></div>
+            <div className="row"><dt>대화 속 이름을 바꾸면</dt><dd>다시 요청</dd></div>
             <div className="row"><dt>처리</dt><dd>누르면 바로</dd></div>
           </dl>
         </>}

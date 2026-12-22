@@ -59,7 +59,7 @@ function Login() {
       ) : (
         <form onSubmit={verify}>
           <div className="field">
-            <label htmlFor="code">{email}로 보낸 6자리 코드</label>
+            <label htmlFor="code">{email} 주소로 보낸 6자리 코드</label>
             <input id="code" className="input code6" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
             {!expired && <p className="help">{`${Math.floor(left / 60)}분 ${String(left % 60).padStart(2, "0")}초 남았어요`}</p>}
             <div role="status">

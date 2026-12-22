@@ -27,7 +27,7 @@ export default function Request() {
         <div className="field"><label htmlFor="n">이름</label><input id="n" className="input" autoComplete="name" required maxLength={50} value={f.name} onChange={set("name")} /></div>
         <div className="field"><label htmlFor="c">답을 받을 메일</label><input id="c" className="input" type="email" autoComplete="email" required value={f.contact} onChange={set("contact")} /></div>
         <div className="field"><label htmlFor="t">팀 이름이나 링크</label><input id="t" className="input" maxLength={200} value={f.teamHint} onChange={set("teamHint")} /></div>
-        <div className="field"><label htmlFor="cn">단톡방에서 내 이름</label><input id="cn" className="input" maxLength={50} value={f.chatName} onChange={set("chatName")} /></div>
+        <div className="field"><label htmlFor="cn">대화 속 내 이름</label><input id="cn" className="input" maxLength={50} value={f.chatName} onChange={set("chatName")} /></div>
         <div className="field"><label htmlFor="d">내용 (선택)</label><textarea id="d" className="input" style={{ minHeight: 96 }} maxLength={2000} value={f.detail} onChange={set("detail")} /></div>
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn primary block mt2" disabled={busy}>{busy ? "보내는 중" : "보내기"}</button>

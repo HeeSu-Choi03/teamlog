@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { addDays, api, ApiError, downloadLedger, arrowKeys, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member, type Todo } from "@/lib/api"
+import { addDays, api, ApiError, downloadLedger, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
@@ -150,9 +150,9 @@ export default function Ledger() {
       </form>
       <div aria-live="polite">{answer && <AnswerCard t={t} answer={answer} ds={ds ?? []} hide={hide} />}</div>
 
-      <div className="chips" role="tablist" aria-label="결정 거르기" onKeyDown={arrowKeys}>
+      <div className="chips" role="group" aria-label="결정 거르기">
         {([["all", "전체"], ["check", hide ? "바뀌었을 수 있어요" : "확인 필요"], ["changed", "바뀐 것"], ["mine", "내 관련"]] as const).filter(([k]) => (!hide || k !== "check" || clashes.length > 0) && (k !== "mine" || myDs.length > 0)).map(([k, l]) =>
-          <button key={k} role="tab" aria-selected={fe === k} tabIndex={fe === k ? 0 : -1} className={`chip${fe === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
+          <button key={k} aria-pressed={fe === k} className={`chip${fe === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
       </div>
 
       {pending > 0 && <div className="info"><span>들어오려는 사람 <b>{pending}명</b>이 승인을 기다려요</span><Link className="btn primary sm" href={`/teams/${t}/team?s=members`}>확인</Link></div>}

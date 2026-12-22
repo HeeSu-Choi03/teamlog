@@ -66,7 +66,7 @@ export default function Start() {
         </ol>}
         <h1>팀 만들기</h1>
         <div className="field"><label htmlFor="n">팀 이름</label><input id="n" className="input" required maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder="도시재생 캡스톤 3조" /></div>
-        <div className="field"><label htmlFor="m">단톡방에서 내 이름</label><input id="m" className="input" autoComplete="name" required maxLength={30} value={me} onChange={e => setMe(e.target.value)} />
+        <div className="field"><label htmlFor="m">대화 속 내 이름</label><input id="m" className="input" autoComplete="name" required maxLength={30} value={me} onChange={e => setMe(e.target.value)} />
           <p className="help">단톡방에 보이는 이름 그대로 적어 주세요. 내 말을 찾는 데 써요</p></div>
         <div className="field"><label htmlFor="e">팀이 끝나는 날</label><input id="e" className="input" type="date" required min={kstToday()} max={addDays(kstToday(), 365)} value={ends} onChange={e => setEnds(e.target.value)} /></div>
         {/* A5: 서버(RetentionService)와 같은 규칙. 날짜는 만든 뒤 팀 데이터 화면에서 서버가 계산해 보여 준다 */}
