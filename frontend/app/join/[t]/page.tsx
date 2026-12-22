@@ -36,6 +36,13 @@ export default function Join() {
     } catch { setLoadErr(true) }
   }, [token, router])
   useEffect(() => { Promise.resolve().then(load) }, [load])
+  // R81: 승인을 기다리는 동안 30초마다 다시 본다(승인되면 팀 화면으로). 화면을 안 볼 때는 쉰다
+  const waiting = typeof mine === "object" && mine?.status === "PENDING"
+  useEffect(() => {
+    if (!waiting) return
+    const id = setInterval(() => { if (document.visibilityState === "visible") load() }, 30000)
+    return () => clearInterval(id)
+  }, [waiting, load])
 
   async function send(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
@@ -106,13 +113,13 @@ export default function Join() {
   if (m.status === "PENDING") return (
     <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>승인 요청을 보냈어요</h1>
-      <p className="sub">{pre.state === "ENDED" ? "이 팀은 끝났거나 곧 지워져요. 승인돼도 읽기만 할 수 있어요" : "정리 담당이 승인하면 이 링크를 다시 열어 들어오면 돼요"}</p>
+      <p className="sub">{pre.state === "ENDED" ? "이 팀은 끝났거나 곧 지워져요. 승인돼도 읽기만 할 수 있어요" : "정리 담당이 승인하면 이 화면이 팀으로 넘어가요"}</p>
       <dl className="list kv mt">
         <div className="stat"><dt>팀</dt><dd>{team}</dd></div>
         <div className="stat"><dt>대화 속 이름</dt><dd>{m.writtenName}</dd></div>
         {m.requestedAt && <div className="stat"><dt>보낸 시각</dt><dd>{when(m.requestedAt)}</dd></div>}
       </dl>
-      <p className="help">알림이 없어도 초대 링크를 다시 누르면 결과가 보여요</p>
+      <p className="help">창을 닫았으면 초대 링크를 다시 누르면 결과가 보여요</p>
       {err && <p className="err" role="alert">{err}</p>}
       <div className="foot">
         <button className="btn" onClick={cancel} disabled={busy}>요청 취소하기</button>
