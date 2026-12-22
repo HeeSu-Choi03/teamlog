@@ -133,7 +133,7 @@ private class Counted(req: HttpServletRequest, private val max: Long) : jakarta.
 }
 
 /** 화면에 내보내는 팀원 모양(내부 사용자 id는 빼고): 승인 대기 목록에는 본인이 적은 이름, 팀원 목록에는 대화 속 이름 */
-data class MemberView(val id: Long, val role: String, val chatName: String?, val writtenName: String, val joinedOn: LocalDate? = null)
+data class MemberView(val id: Long, val role: String, val chatName: String?, val writtenName: String, val joinedOn: LocalDate? = null, val requestedAt: java.time.LocalDateTime? = null)
 
 data class NewTeam(val name: String, val creatorName: String, val endsOn: LocalDate)
 data class Join(val writtenName: String)
@@ -161,7 +161,8 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
     @PostMapping("/{t}/invite/reset") fun resetInvite(me: Me, @PathVariable t: Long) = mapOf("invite" to members.resetInvite(t, me.userId))
     @GetMapping fun mine(me: Me) = members.myTeams(me.userId)
     @GetMapping("/{t}/members") fun list(me: Me, @PathVariable t: Long) = members.members(t, me.userId).map { MemberView(it.id, it.role, it.chatName, it.writtenName, it.joinedOn) }
-    @GetMapping("/{t}/pending") fun pending(me: Me, @PathVariable t: Long) = members.pending(t, me.userId).map { MemberView(it.id, it.role, it.chatName, it.writtenName) }
+    @GetMapping("/{t}/pending") fun pending(me: Me, @PathVariable t: Long) = members.pending(t, me.userId).map { MemberView(it.id, it.role, it.chatName, it.writtenName, requestedAt = it.requestedAt) }
+    @GetMapping("/{t}/chat-names") fun chatNames(me: Me, @PathVariable t: Long) = members.chatNames(t, me.userId)
     @PostMapping("/{t}/members/{m}/approve") fun approve(me: Me, @PathVariable t: Long, @PathVariable m: Long, @RequestBody b: Approve) = members.approve(t, me.userId, m, b.chatName)
     @PostMapping("/{t}/members/{m}/reject") fun reject(me: Me, @PathVariable t: Long, @PathVariable m: Long) = members.reject(t, me.userId, m)
     @PostMapping("/{t}/members/{m}/remove") fun remove(me: Me, @PathVariable t: Long, @PathVariable m: Long) = members.remove(t, me.userId, m)

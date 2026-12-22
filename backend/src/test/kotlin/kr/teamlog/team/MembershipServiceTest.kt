@@ -153,8 +153,10 @@ class MembershipServiceTest {
         assertFailsWith<IllegalArgumentException> { svc.approve(team, harin, p, "지민") } // 팀원은 올린 대화에 있는 이름만
         val src = db.sql("insert into source(team_id, kind) values (?, 'PASTE') returning id").param(team).query(Long::class.java).single()
         db.sql("insert into message(team_id, source_id, msg_key, author_name, at, seq, body) values (?, ?, 'k1', '지민', now(), 1, '안녕')").params(team, src).update()
+        assertEquals(listOf("지민" to false), svc.chatNames(team, harin).map { it["name"] to it["linked"] }) // A10 고를 이름
         svc.approve(team, harin, p, "지민")
         svc.requireApproved(team, third)
+        assertEquals(true, svc.chatNames(team, harin).single()["linked"])
     }
 
     private fun joinHarin(): Long {

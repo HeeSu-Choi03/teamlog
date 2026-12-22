@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional
 
 class AccessDenied(msg: String) : RuntimeException(msg)
 
-data class Member(val id: Long, val teamId: Long, val userId: Long, val role: String, val status: String, val writtenName: String, val chatName: String?, val joinedOn: java.time.LocalDate? = null)
+data class Member(val id: Long, val teamId: Long, val userId: Long, val role: String, val status: String, val writtenName: String, val chatName: String?, val joinedOn: java.time.LocalDate? = null, val requestedAt: java.time.LocalDateTime? = null) // 요청한 때(KST)
 
 /**
  * 승인제(기획안 5-1, 6-2):
@@ -224,10 +224,18 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     /** 승인 대기 목록은 승인할 수 있는 사람만(D4) */
     fun pending(teamId: Long, organizerUserId: Long): List<Member> {
         requireApprover(teamId, organizerUserId)
-        return db.sql("select id, team_id, user_id, role, status, written_name, chat_name from team_member where team_id = ? and status = 'PENDING' order by requested_at")
+        return db.sql("select id, team_id, user_id, role, status, written_name, chat_name, requested_at from team_member where team_id = ? and status = 'PENDING' order by requested_at")
             .param(teamId)
-            .query { rs, _ -> Member(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)) }
+            .query { rs, _ -> Member(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), requestedAt = rs.getObject(8, java.time.OffsetDateTime::class.java)?.atZoneSameInstant(java.time.ZoneId.of("Asia/Seoul"))?.toLocalDateTime()) }
             .list()
+    }
+
+    /** A10 승인할 때 고를 대화 속 이름: 올린 대화의 작성자, 마지막 메시지 때(KST), 이미 팀원에 이어졌는지 */
+    fun chatNames(teamId: Long, userId: Long): List<Map<String, Any?>> {
+        requireApprover(teamId, userId)
+        return db.sql("""select m.author_name, max(m.at), exists (select 1 from team_member t where t.team_id = m.team_id and t.status = 'APPROVED' and t.chat_name = m.author_name)
+               from message m where m.team_id = ? and not m.excluded group by m.team_id, m.author_name order by max(m.at) desc limit 200""")
+            .param(teamId).query { rs, _ -> mapOf("name" to rs.getString(1), "lastAt" to rs.getObject(2, java.time.LocalDateTime::class.java), "linked" to rs.getBoolean(3)) }.list()
     }
 
     private fun organizers(teamId: Long) =
