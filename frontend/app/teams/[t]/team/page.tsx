@@ -2,7 +2,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, useContext } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { addDays, api, ApiError, day, downloadLedger, forgetLedger, isEnded, jo, isLocked, kstToday, useMedia, type Member } from "@/lib/api"
+import { addDays, api, ApiError, day, downloadLedger, forgetLedger, UPLOAD_CONSENT, isEnded, jo, isLocked, kstToday, useMedia, type Member } from "@/lib/api"
 import { useTeam, TeamRefresh } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { disablePush } from "@/lib/push"
@@ -250,7 +250,7 @@ export default function TeamTab() {
           <div key={c.kind + c.channel} className="stat">
             <span className="sub" style={{ marginTop: 0 }}>{c.kind === "SLACK" ? "슬랙" : "디스코드"} 채널 {c.channel}</span>
             <span style={{ display: "flex", gap: 4 }}>
-              <button className="btn sm" disabled={isLocked(team)} onClick={() => act(async () => { const r = await api<{ added: number } | null>(`/teams/${t}/channels/${c.kind}/${c.channel}/sync`, { method: "POST" }); toast(r ? `새 메시지 ${r.added}개를 가져왔어요` : "새 메시지가 없어요") })}>가져오기</button>
+              <button className="btn sm" disabled={isLocked(team)} onClick={() => confirm("채널에 팀로그를 쓴다고 미리 알렸고, 정리를 위해 대화를 해외 AI 서비스로 보내는 데 동의할까요?") && act(async () => { const r = await api<{ added: number } | null>(`/teams/${t}/channels/${c.kind}/${c.channel}/sync?consent=${UPLOAD_CONSENT}`, { method: "POST" }); toast(r ? `새 메시지 ${r.added}개를 가져왔어요` : "새 메시지가 없어요") })}>가져오기</button>
               {live && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/channels/${c.kind}/${c.channel}`, { method: "DELETE" }), "채널 연결을 풀었어요")} aria-label={`${c.channel} 연결 해제`}><Icon n="x" /></button>}
             </span>
           </div>

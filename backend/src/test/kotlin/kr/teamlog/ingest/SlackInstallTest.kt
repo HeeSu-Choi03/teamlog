@@ -53,15 +53,16 @@ class SlackInstallTest {
         var used: String? = null
         slack.slackApi = { t -> used = t; SlackApi { _, _ -> mapOf("ok" to true, "messages" to emptyList<Any>(), "has_more" to false) } }
         // R92: 연결하지 않은 채널은 밖에 묻지 않고, 한도 행도 만들지 않는다
-        assertFailsWith<kr.teamlog.team.AccessDenied> { slack.syncSlack(team, me, "C9") }
+        assertFailsWith<kr.teamlog.team.AccessDenied> { slack.syncSlack(team, me, "C9", UPLOAD_CONSENT) }
         assertEquals(null, used)
         assertEquals(0L, count("select count(*) from sync_gate where team_id = ?", team))
         db.sql("insert into slack_channel(team_id, channel_id) values (?, 'C1')").param(team).update()
-        slack.syncSlack(team, me, "C1")
+        assertFailsWith<IllegalArgumentException> { slack.syncSlack(team, me, "C1", null) } // R161: 동의 없이는 가져오지 않는다
+        slack.syncSlack(team, me, "C1", UPLOAD_CONSENT)
         assertEquals("xoxb-abc", used)
-        assertFailsWith<IllegalStateException> { slack.syncSlack(team, me, "C1") } // 1분에 한 번
+        assertFailsWith<IllegalStateException> { slack.syncSlack(team, me, "C1", UPLOAD_CONSENT) } // 1분에 한 번
         slack.uninstall(team, me)
-        assertFailsWith<IllegalStateException> { slack.syncSlack(team, me, "C1") }
+        assertFailsWith<IllegalStateException> { slack.syncSlack(team, me, "C1", UPLOAD_CONSENT) }
     }
 
     @Test
@@ -79,8 +80,8 @@ class SlackInstallTest {
             override fun canReadContent() = true
             override fun guildOf(channel: String) = if (channel == "523456789012345678") "G1" else "OTHER"
         } }
-        slack.syncDiscord(team, me, "523456789012345678")
-        assertFailsWith<kr.teamlog.team.AccessDenied> { slack.syncDiscord(team, me, "623456789012345678") }
+        slack.syncDiscord(team, me, "523456789012345678", UPLOAD_CONSENT)
+        assertFailsWith<kr.teamlog.team.AccessDenied> { slack.syncDiscord(team, me, "623456789012345678", UPLOAD_CONSENT) }
     }
 
     private fun organizerTeam(): Pair<Long, Long> {

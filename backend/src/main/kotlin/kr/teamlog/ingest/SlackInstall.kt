@@ -205,28 +205,28 @@ class SlackInstallService(
         return teamId
     }
 
-    fun syncSlack(teamId: Long, userId: Long, channel: String): IngestResult? {
+    fun syncSlack(teamId: Long, userId: Long, channel: String, consent: String?): IngestResult? {
         members.requireApproved(teamId, userId)
         val sealed = db.sql("select token_enc from slack_install where team_id = ?").param(teamId).query(String::class.java).list().firstOrNull()
             ?: throw IllegalStateException("먼저 슬랙을 연결해 주세요")
         requireConnected("slack_channel", teamId, channel) // 연결 안 된 아무 문자열로 한도 행을 만들지 않게
-        ingest.requireNoticed(teamId) // R130: 카톡처럼 알린 지 6시간 뒤부터
+        ingest.requireConsent(teamId, userId, consent, chat = true) // R161: 카톡처럼 동의 두 가지와 알린 지 6시간(R130)
         gate(teamId, "SLACK", channel)
-        return ingest.syncSlack(teamId, userId, channel, slackApi(box().open(sealed)))
+        return ingest.syncSlack(teamId, userId, channel, slackApi(box().open(sealed)))?.also { db.sql("update source set consent = ? where id = ?").params(UPLOAD_CONSENT, it.sourceId).update() }
     }
 
     /** 디스코드는 서비스 봇 하나를 팀 서버에 초대해 쓴다 */
-    fun syncDiscord(teamId: Long, userId: Long, channel: String): IngestResult? {
+    fun syncDiscord(teamId: Long, userId: Long, channel: String, consent: String?): IngestResult? {
         if (discordToken.isBlank()) throw NotReady("디스코드 연결은 준비 중이에요")
         members.requireApproved(teamId, userId)
         val guild = db.sql("select guild_id from discord_install where team_id = ?").param(teamId).query(String::class.java).list().firstOrNull()
             ?: throw IllegalStateException("먼저 디스코드 봇을 팀 서버에 초대해 주세요")
         requireConnected("discord_channel", teamId, channel) // 연결된 채널만 외부 API를 부른다(봇 한도는 모든 팀 공용)
-        ingest.requireNoticed(teamId) // R130
+        ingest.requireConsent(teamId, userId, consent, chat = true) // R161
         gate(teamId, "DISCORD", channel) // R93: 한도를 먼저(채널 확인도 디스코드 호출이라 공용 봇 한도를 쓴다)
         val api = discordApi(discordToken)
         // 봇 하나를 모든 팀이 같이 쓴다: 이 팀이 초대한 서버의 채널만
         if (api.guildOf(channel) != guild) throw kr.teamlog.team.AccessDenied("이 팀이 연결한 디스코드 서버의 채널이 아니에요")
-        return ingest.syncDiscord(teamId, userId, channel, api)
+        return ingest.syncDiscord(teamId, userId, channel, api)?.also { db.sql("update source set consent = ? where id = ?").params(UPLOAD_CONSENT, it.sourceId).update() }
     }
 }

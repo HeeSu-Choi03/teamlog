@@ -377,8 +377,8 @@ class SlackApiRoutes(
     @PostMapping("/api/teams/{t}/slack/install") fun install(me: Me, @PathVariable t: Long) = mapOf("url" to slack.installUrl(t, me.userId))
     @GetMapping("/api/teams/{t}/slack") fun workspace(me: Me, @PathVariable t: Long) = mapOf("workspace" to slack.workspace(t, me.userId))
     @DeleteMapping("/api/teams/{t}/slack") fun uninstall(me: Me, @PathVariable t: Long) = slack.uninstall(t, me.userId)
-    @PostMapping("/api/teams/{t}/channels/SLACK/{channel}/sync") fun syncSlack(me: Me, @PathVariable t: Long, @PathVariable channel: String) = slack.syncSlack(t, me.userId, channel)
-    @PostMapping("/api/teams/{t}/channels/DISCORD/{channel}/sync") fun syncDiscord(me: Me, @PathVariable t: Long, @PathVariable channel: String) = slack.syncDiscord(t, me.userId, channel)
+    @PostMapping("/api/teams/{t}/channels/SLACK/{channel}/sync") fun syncSlack(me: Me, @PathVariable t: Long, @PathVariable channel: String, @RequestParam(required = false) consent: String?) = slack.syncSlack(t, me.userId, channel, consent)
+    @PostMapping("/api/teams/{t}/channels/DISCORD/{channel}/sync") fun syncDiscord(me: Me, @PathVariable t: Long, @PathVariable channel: String, @RequestParam(required = false) consent: String?) = slack.syncDiscord(t, me.userId, channel, consent)
 
     @GetMapping("/api/teams/{t}/discord") fun discordState(me: Me, @PathVariable t: Long) = mapOf("connected" to slack.discordConnected(t, me.userId))
     @PostMapping("/api/teams/{t}/discord/install") fun discordInstall(me: Me, @PathVariable t: Long) = mapOf("url" to slack.discordInstallUrl(t, me.userId))

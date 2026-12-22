@@ -51,7 +51,7 @@ export default function Start() {
           <div className="list mt">
             {teams.map(t => (
               <Link key={t.id} className="row" href={`/teams/${t.id}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 56 }}>
-                <span style={{ minWidth: 0, overflowWrap: "anywhere" }}><b>{t.name}</b><span className="sub" style={{ display: "block" }}>{t.role === "ORGANIZER" ? "정리 담당" : "팀원"}, {day(t.endsOn)}까지</span></span>
+                <span style={{ minWidth: 0, overflowWrap: "anywhere" }}><b>{t.name}</b><span className="sub" style={{ display: "block" }}>{t.role === "ORGANIZER" ? "정리 담당" : "팀원"}, {t.deletionAt ? "삭제를 예약한 팀" : t.ended ? "끝난 팀" : `${day(t.endsOn)}까지`}</span>{/* R163: 끝난 팀을 쓰는 팀처럼 보이지 않게 */}</span>
                 <Icon n="chev" />
               </Link>
             ))}

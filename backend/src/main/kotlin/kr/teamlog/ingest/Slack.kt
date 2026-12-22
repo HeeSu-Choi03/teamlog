@@ -15,7 +15,14 @@ fun interface SlackApi {
 }
 
 /** 슬랙이 ok=false로 답함. 메시지에는 슬랙 오류 코드만 넣는다(토큰·본문은 넣지 않음) */
-class SlackError(val code: String) : RuntimeException("슬랙에서 답을 받지 못했어요. 잠시 뒤 다시 해 주세요") // R149: 코드는 화면에 안 보인다(code 필드로 남김)
+class SlackError(val code: String) : RuntimeException(
+    // R161: 다시 해도 안 되는 일은 무엇을 하면 되는지로(R149: 코드 자체는 화면에 안 보인다)
+    when (code) {
+        "not_in_channel", "channel_not_found" -> "팀로그 봇이 그 채널에 없어요. 슬랙 채널에 봇을 초대한 뒤 다시 해 주세요"
+        "token_revoked", "invalid_auth", "account_inactive" -> "슬랙 연결이 끊겼어요. 팀 탭에서 슬랙을 다시 연결해 주세요"
+        else -> "슬랙에서 답을 받지 못했어요. 잠시 뒤 다시 해 주세요"
+    },
+)
 
 /** 외부 API가 멈춰도 가져오기가 끝없이 기다리지 않게: 연결 5초, 응답 30초 */
 internal fun timeouts() = org.springframework.http.client.SimpleClientHttpRequestFactory().apply {
