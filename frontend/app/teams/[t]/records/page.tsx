@@ -10,6 +10,7 @@ import { useTeam, useUploadsFrom } from "@/components/team"
 type Source = { id: number; kind: string; uploader: string | null; coveredUntil: string | null; uploadedAt: string; messages: number }
 const KIND: Record<string, string> = { KAKAO_FILE: "카톡 파일", PASTE: "붙여넣기", MEETING: "회의 기록", SLACK: "슬랙", DISCORD: "디스코드", NOTE: "메시지 하나" }
 import { Icon } from "@/components/Icon"
+import { Sheet } from "@/components/Sheet"
 import { useToast } from "@/components/useToast"
 import type { Decision } from "@/lib/api"
 
@@ -39,6 +40,7 @@ export default function Records() {
   const team = useTeam()
   const { t } = useParams<{ t: string }>()
   const [mode, setMode] = useState<"file" | "paste" | "meeting">("file")
+  const [guide, setGuide] = useState(false) // C3 쓰는 앱에서 받아쓰기 꺼내기
   const [text, setText] = useState(""); const [fileName, setFileName] = useState("")
   const [date, setDate] = useState(today())
   const [start, setStart] = useState(hourAgo()); const [att, setAtt] = useState<string[]>([]); const [ext, setExt] = useState("")
@@ -249,6 +251,19 @@ export default function Records() {
               : <div className="chips" style={{ flexWrap: "wrap", overflow: "visible" }}>{names.map(n => <button key={n} type="button" aria-pressed={att.includes(n)} className={`chip${att.includes(n) ? " on" : ""}`} onClick={() => setAtt(a => a.includes(n) ? a.filter(x => x !== n) : [...a, n])}>{n}</button>)}</div>}
           </fieldset>
           <div className="field"><label htmlFor="x">팀 밖 참석자 (선택)</label><input id="x" className="input" value={ext} onChange={e => setExt(e.target.value)} placeholder="교수님" /></div>
+          <button type="button" id="tg-open" className="btn ghost sm" onClick={() => setGuide(true)}>받아쓰기 글은 어디서 구하나요</button>
+          {guide && <Sheet label="tg" onClose={() => setGuide(false)} fallback={() => document.getElementById("tg-open")}>
+            <h2 id="tg" style={{ marginTop: 0 }}>쓰는 앱에서 받아쓰기 꺼내기</h2>
+            <p className="sub">2026년 12월 기준이에요. 앱 버전에 따라 메뉴 이름이 다를 수 있어요</p>
+            <div className="list mt">
+              <div className="row" style={{ display: "block" }}><b>클로바노트</b><p className="sub" style={{ margin: "4px 0 0" }}>노트를 열고 오른쪽 위 메뉴에서 음성 기록 다운로드, 텍스트(.txt)로 받아 파일로 올려요</p></div>
+              <div className="row" style={{ display: "block" }}><b>아이폰 음성 메모</b><p className="sub" style={{ margin: "4px 0 0" }}>iOS 18부터 받아쓰기가 돼요. 녹음을 열고 더보기(…)에서 받아쓰기를 복사해 아래 칸에 붙여 넣어요</p></div>
+              <div className="row" style={{ display: "block" }}><b>갤럭시 음성 녹음</b><p className="sub" style={{ margin: "4px 0 0" }}>녹음 파일에서 텍스트 변환을 한 뒤 글을 복사해 붙여 넣어요. 삼성 계정 로그인과 인터넷 연결이 필요해요</p></div>
+              <div className="row" style={{ display: "block" }}><b>Zoom</b><p className="sub" style={{ margin: "4px 0 0" }}>클라우드 녹화에서 오디오 받아쓰기(.vtt)를 내려받아 파일로 올려요. 녹화 전에 받아쓰기를 켜 둬야 만들어져요</p></div>
+              <div className="row" style={{ display: "block" }}><b>다른 앱</b><p className="sub" style={{ margin: "4px 0 0" }}>받아쓰기를 .txt, .vtt, .srt로 저장하거나 글을 복사해 붙여 넣어요</p></div>
+            </div>
+            <div className="foot"><button type="button" className="btn primary block" onClick={() => setGuide(false)}>닫기</button></div>
+          </Sheet>}
           <div className="field"><label htmlFor="mf">받아쓰기 파일 (선택)</label>
             <input id="mf" type="file" accept=".txt,.vtt,.srt,text/plain,text/vtt" className="input" style={{ paddingTop: 10 }} onChange={async e => {
               const input = e.target, f = input.files?.[0]
