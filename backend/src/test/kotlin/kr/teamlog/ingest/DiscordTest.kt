@@ -161,4 +161,37 @@ class DiscordSyncTest {
         svc.syncDiscord(team, me, ch, FakeDiscord(listOf(dmsg(102, mapOf("id" to "1", "username" to "x", "global_name" to "또다른이름"), "17일로"))))
         assertNull(db.sql("select body from message where team_id = ? and author_name = '또다른이름'").param(team).query { rs, _ -> rs.getString(1) }.list().first())
     }
+    @Test
+    fun `빼기한 팀원 이름에 계정을 연결하면 그 계정의 기존 글도 빠지고, 이미 연결된 계정은 다른 팀원이 못 가져간다`() {
+        val ch = "523456789012345678"
+        fun user(n: String) = db.sql("insert into app_user(email, display_name) values (?, ?) returning id").params("$n${System.nanoTime()}@ex.test", n).query(Long::class.java).single()
+        val me = user("민재"); val hr = user("하린")
+        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4))
+        members.requestJoin(team, hr, "하린")
+        members.approve(team, me, members.pending(team, me).single().id, "하린")
+        val hrMember = members.requireApproved(team, hr).id
+        svc.connectChannel(team, me, "DISCORD", ch)
+        val nick = mapOf("id" to "5", "username" to "n5", "global_name" to "별명")
+        val mj = mapOf("id" to "6", "username" to "m6", "global_name" to "민재")
+        svc.syncDiscord(team, me, ch, FakeDiscord(listOf(dmsg(100, nick, "a"), dmsg(101, nick, "b"), dmsg(102, nick, "c"), dmsg(103, mj, "d"))))
+        db.sql("insert into opt_out(team_id, chat_name) values (?, '하린')").param(team).update() // 하린이 빼기 (계정 연결 전)
+        val live = { db.sql("select count(*) from message where team_id = ? and author_name = '별명' and body is not null and not excluded").param(team).query(Long::class.java).single() }
+        assertEquals(3L, live())
+        svc.linkAccount(team, me, "discord:5", hrMember) // 정리 담당이 이름이 다른 계정을 하린에게 연결
+        assertEquals(0L, live())
+        assertEquals(3L, db.sql("select count(*) from message where team_id = ? and author_name = '별명' and body is null and excluded and author_aliases is null").param(team).query(Long::class.java).single())
+        // 이미 민재에게 연결된 계정은 다른 팀원 몫으로 가져갈 수 없다
+        svc.linkAccount(team, me, "discord:6")
+        val e = kotlin.test.assertFailsWith<IllegalStateException> { svc.linkAccount(team, me, "discord:6", hrMember) }
+        assertEquals("다른 팀원이 이미 연결한 계정이에요", e.message)
+    }
+
+    @Test
+    fun `메시지 기록은 하루 20개까지`() {
+        val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("n${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4))
+        repeat(20) { svc.note(team, me, "민재", "메모 $it") }
+        val e = kotlin.test.assertFailsWith<IllegalStateException> { svc.note(team, me, "민재", "메모 21") }
+        assertEquals("메시지 기록은 하루 20개까지예요. 많으면 대화를 올려 주세요", e.message)
+    }
 }

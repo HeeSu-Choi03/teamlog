@@ -1,6 +1,7 @@
 package kr.teamlog.board
 
 import kr.teamlog.team.AccessDenied
+import kr.teamlog.ledger.ReportService
 import kr.teamlog.team.MembershipService
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -139,5 +140,36 @@ class BoardServiceTest {
             .query { rs, _ -> rs.getLong(1) to Triple(rs.getBoolean(2), rs.getObject(3), rs.getObject(4) as Long?) }.list().toMap()
         assertEquals(Triple(false, null, memberId(minjae)), rows.getValue(mjTodo))
         assertEquals(Triple(false, null, null), rows.getValue(free))
+    }
+
+    @Test
+    fun `다른 팀 결정과 기각한 결정은 신고할 수 없고, 다른 팀 신고는 닫을 수 없다`() {
+        val reports = ReportService(db, members)
+        fun decision(t: Long, topic: String, status: String = "AI_CONFIDENT") = db.sql("insert into decision(team_id, topic, topic_norm, value, status) values (?, ?, ?, 'v', ?) returning id").params(t, topic, topic, status).query(Long::class.java).single()
+        val dA = decision(team, "발표일")
+        val dismissed = decision(team, "기각된 것", "DISMISSED")
+        val other = user("서연")
+        val teamB = members.createTeam("b", other, "서연", java.time.LocalDate.now().plusMonths(4))
+        val dB = decision(teamB, "다른 팀 일")
+        assertEquals("결정을 찾지 못했어요", assertFailsWith<IllegalArgumentException> { reports.report(teamB, other, dA, "WRONG", "") }.message) // 다른 팀 결정
+        assertEquals("결정을 찾지 못했어요", assertFailsWith<IllegalArgumentException> { reports.report(team, harin, dB, "WRONG", "") }.message)
+        assertEquals("결정을 찾지 못했어요", assertFailsWith<IllegalArgumentException> { reports.report(team, harin, dismissed, "WRONG", "") }.message)
+        // 닫기·목록은 정리 담당만, 그리고 자기 팀 신고만
+        reports.report(team, harin, dA, "WRONG", "")
+        reports.report(team, harin, dA, "PRIVACY", "")
+        reports.report(teamB, other, dB, "WRONG", "")
+        val rA = db.sql("select id from decision_report where team_id = ? and kind = 'WRONG'").param(team).query(Long::class.java).single()
+        assertEquals(listOf("PRIVACY", "WRONG"), reports.open(team, minjae).map { it.kind }) // 개인정보 신고가 먼저
+        assertFailsWith<AccessDenied> { reports.open(team, harin) }
+        assertFailsWith<AccessDenied> { reports.resolve(team, harin, rA) }
+        assertFailsWith<AccessDenied> { reports.resolve(teamB, minjae, rA) } // 다른 팀 정리 담당이 아님
+        assertEquals("이미 처리했거나 없는 신고예요", assertFailsWith<IllegalArgumentException> { reports.resolve(teamB, other, rA) }.message) // 다른 팀 id로는 못 닫음
+        assertEquals(false, db.sql("select resolved_at is not null from decision_report where id = ?").param(rA).query(Boolean::class.java).single())
+        // 처리 안 된 신고가 30건이면 더 못 보낸다
+        db.sql("delete from decision_report where team_id = ?").param(team).update()
+        repeat(30) { reports.report(team, harin, decision(team, "t$it"), "WRONG", "") }
+        assertEquals("처리 안 된 신고가 많아요. 정리 담당이 확인한 뒤 다시 보내 주세요", assertFailsWith<IllegalStateException> { reports.report(team, harin, decision(team, "t31"), "WRONG", "") }.message)
+        reports.resolve(team, minjae, reports.open(team, minjae).first().id)
+        reports.report(team, harin, decision(team, "t32"), "WRONG", "") // 하나 닫으면 다시 보낼 수 있다
     }
 }

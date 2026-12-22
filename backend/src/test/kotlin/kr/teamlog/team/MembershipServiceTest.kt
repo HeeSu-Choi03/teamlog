@@ -165,6 +165,20 @@ class MembershipServiceTest {
         assertFailsWith<IllegalArgumentException> { svc.approve(team, harin, svc.pending(team, harin).single().id, "서연") } // R65: 적은 이름과 다른 이름은 정리 담당만
     }
 
+    @Test
+    fun `승인할 요청이 없으면 이름 목록은 비고, 빼기한 이름과 빠진 글의 이름은 목록에 나오지 않는다`() {
+        joinHarin()
+        val src = db.sql("insert into source(team_id, kind) values (?, 'PASTE') returning id").param(team).query(Long::class.java).single()
+        fun msg(key: String, name: String, seq: Int, excluded: Boolean = false) =
+            db.sql("insert into message(team_id, source_id, msg_key, author_name, at, seq, body, excluded) values (?, ?, ?, ?, now(), ?, '안녕', ?)").params(team, src, key, name, seq, excluded).update()
+        msg("k1", "소연", 1); msg("k2", "서연", 2); msg("k3", "도윤", 3, excluded = true)
+        db.sql("insert into opt_out(team_id, chat_name) values (?, '소연')").param(team).update()
+        assertEquals(emptyList(), svc.chatNames(team, minjae)) // 승인 대기가 없으면 활동 이름을 내주지 않는다
+        svc.requestJoin(team, user("지민"), "지민")
+        assertEquals(listOf("서연"), svc.chatNames(team, minjae).map { it["name"] }) // 소연(빼기)·도윤(빠진 글)은 없다
+        assertFailsWith<AccessDenied> { svc.chatNames(team, harin) } // 팀원 승인 모드가 아니면 팀원은 못 본다
+    }
+
     private fun joinHarin(): Long {
         svc.requestJoin(team, harin, "하린")
         val id = svc.pending(team, minjae).single().id
