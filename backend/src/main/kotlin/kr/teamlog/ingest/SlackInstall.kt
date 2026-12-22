@@ -164,6 +164,12 @@ class SlackInstallService(
         return db.sql("select workspace from slack_install where team_id = ?").param(teamId).query(String::class.java).list().firstOrNull()
     }
 
+    /** R98: 디스코드 봇을 이 팀 서버에 초대했는지(연결 상태 표시용) */
+    fun discordConnected(teamId: Long, userId: Long): Boolean {
+        members.requireApproved(teamId, userId)
+        return db.sql("select exists(select 1 from discord_install where team_id = ?)").param(teamId).query(Boolean::class.java).single()
+    }
+
     /** 슬랙 연결 끊기: 토큰을 지운다. ponytail: 슬랙 쪽 토큰 폐기(auth.revoke)는 안 함, 팀이 슬랙에서 앱을 지우면 됨 */
     @Transactional
     fun uninstall(teamId: Long, userId: Long) {
