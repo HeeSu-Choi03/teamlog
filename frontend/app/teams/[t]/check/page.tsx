@@ -32,7 +32,7 @@ export default function Check() {
     let live = true // 카드를 넘긴 뒤 늦게 온 앞 카드의 근거는 버린다
     api<Quote[]>(`/teams/${t}/decisions/${d.id}/evidence`).then(q => { if (live) { setQuotes([...q].reverse()); setEvErr(false) } }, () => { if (live) { setQuotes([]); setEvErr(true) } })
     document.getElementById("card")?.focus()
-    return () => { live = false }
+    return () => { live = false; setEvErr(false) } // R179: 다음 카드에 앞 카드의 실패 안내가 남지 않게
   }, [t, d])
 
   function next() { setI(n => n + 1); setQuotes(null); setEdit(null); setErr(null) }

@@ -84,6 +84,8 @@ class Errors {
     private fun pd(s: HttpStatus, msg: String) = ProblemDetail.forStatusAndDetail(s, msg)
     // 내부 사유(키 이름·SQL·외부 응답)는 화면에 내보내지 않고 로그에만 종류를 남긴다
     @ExceptionHandler fun notReady(e: kr.teamlog.auth.NotReady) = pd(HttpStatus.SERVICE_UNAVAILABLE, e)
+    // R178: 물어보기 등 정리 밖에서 답이 출력 한도에 걸리면 500 대신 안내
+    @ExceptionHandler fun truncated(e: kr.teamlog.llm.AiTruncated) = pd(HttpStatus.SERVICE_UNAVAILABLE, "답이 너무 길어 끊겼어요. 질문을 좁혀서 다시 물어봐 주세요")
     @ExceptionHandler fun ai(e: kr.teamlog.llm.AiUnavailable) = pd(HttpStatus.SERVICE_UNAVAILABLE, "AI 정리를 지금 할 수 없어요. 잠시 뒤 다시 해 주세요").also { log.warn("AI 사용 불가: {}", e.message) }
     @ExceptionHandler fun remote(e: org.springframework.web.client.RestClientException) = pd(HttpStatus.BAD_GATEWAY, "연결한 서비스가 응답하지 않아요. 잠시 뒤 다시 해 주세요").also { log.warn("외부 호출 실패: {}", e.javaClass.simpleName) }
     @ExceptionHandler fun unreadable(e: org.springframework.http.converter.HttpMessageNotReadableException) = pd(HttpStatus.BAD_REQUEST, "보낸 내용의 형식이 잘못됐어요")

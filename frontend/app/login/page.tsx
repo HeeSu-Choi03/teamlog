@@ -83,7 +83,7 @@ function Login() {
           {err && <p className="err" role="alert">{err}</p>}
           {!expired && <button className="btn primary block mt" disabled={busy || code.length !== 6}>코드 확인하기</button>}
           <button id="resend" type="button" className={`btn block mt${expired ? " primary" : ""}`} disabled={busy || !canResend} onClick={send}>{canResend ? "코드 다시 보내기" : `${Math.ceil((30_000 - (now - sentAt)) / 1000)}초 뒤 다시 보낼 수 있어요`}</button>
-          <button type="button" className="btn ghost block mt" onClick={() => { setSent(false); setCode(""); setErr(null); setResent(false) }}>메일 주소 바꾸기</button>
+          <button type="button" className="btn ghost block mt" onClick={() => { sessionStorage.removeItem("loginCode"); setSent(false); setCode(""); setErr(null); setResent(false) }}>메일 주소 바꾸기</button>
         </form>
       )}
       <p className="help mt2"><a href="/request" style={{ textDecoration: "underline" }}>가입 없이 내 정보 열람·삭제 요청</a></p>
