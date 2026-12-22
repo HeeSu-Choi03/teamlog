@@ -242,7 +242,7 @@ class IngestServiceTest {
         val rows = db.sql("select body, at from message where team_id = ? order by at, seq").param(team)
             .query { rs, _ -> rs.getString(1) to rs.getTimestamp(2).toLocalDateTime().toString() }.list()
         assertEquals(listOf("하나" to "2026-12-08T23:58", "둘" to "2026-12-09T00:03", "셋\n 2026년 12월 9일 오후 3:14, 철수 : 인용한 줄" to "2026-12-09T15:12", "넷" to "2026-12-09T15:15"), rows)
-        assertFailsWith<IllegalArgumentException> { svc.uploadPaste(team, minjae, copied, java.time.LocalDate.now().plusDays(1)) }
+        assertFailsWith<IllegalArgumentException> { svc.uploadPaste(team, minjae, copied, kr.teamlog.team.RetentionService.today().plusDays(1)) }
     }
 
     @Test

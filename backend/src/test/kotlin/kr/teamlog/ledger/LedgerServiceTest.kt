@@ -195,13 +195,13 @@ class LedgerServiceTest {
     fun `끝난 팀은 읽기만 된다`() {
         ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
         val d = ledger.decisions(team, minjae).single()
-        db.sql("update team set ends_on = current_date - 1 where id = ?").param(team).update()
+        db.sql("update team set ends_on = ? where id = ?").params(kr.teamlog.team.RetentionService.today().minusDays(1), team).update() // 서버와 같은 한국 날짜로(DB current_date는 UTC)
         val e = kotlin.test.assertFailsWith<IllegalStateException> { ledger.confirm(team, minjae, d.id, d.value) }
         kotlin.test.assertTrue(e.message!!.startsWith("끝난 팀"))
         kotlin.test.assertFailsWith<IllegalStateException> { ingest.uploadKakao(team, minjae, text) }
         kotlin.test.assertFailsWith<IllegalStateException> { ledger.summarize(team, minjae) }
         assertEquals(1, ledger.decisions(team, minjae).size) // 읽기는 된다
-        db.sql("update team set ends_on = current_date where id = ?").param(team).update()
+        db.sql("update team set ends_on = ? where id = ?").params(kr.teamlog.team.RetentionService.today(), team).update()
         ledger.confirm(team, minjae, d.id, d.value) // 끝나는 날 당일까지는 쓸 수 있다
         // 내보내기 서식: 대화 글자가 링크·이미지·줄바꿈으로 바뀌지 않는다
         assertEquals("""\!\[x\](http://a) 12월 17일(목) \<b\>""", kr.teamlog.api.md("![x](http://a)\n12월 17일(목) <b>"))
