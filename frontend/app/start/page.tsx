@@ -25,7 +25,7 @@ export default function Start() {
 
   async function create(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
-    try { const r = await api<{ id: number }>("/teams", { body: { name, creatorName: me, endsOn: ends } }); router.push(`/teams/${r.id}`) }
+    try { const r = await api<{ id: number }>("/teams", { body: { name, creatorName: me, endsOn: ends } }); router.push(`/teams/${r.id}/notice`) } // A6: 올리기 전에 단톡방에 먼저 알린다
     catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   function go(e: React.FormEvent) {

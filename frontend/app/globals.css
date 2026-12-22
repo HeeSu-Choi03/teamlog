@@ -177,3 +177,7 @@ li+li>.row.note{border-top:1px solid var(--line)}
 [aria-checked=true]>.tog{background:var(--accent)}
 [aria-checked=true]>.tog::after{transform:translateX(20px)}
 @media (prefers-reduced-motion:reduce){.tog,.tog::after{transition:none}}
+/* A6·B1 단계 목록: 번호 동그라미 */
+.steps{list-style:none;counter-reset:st;padding:0;margin:var(--s3) 0}
+.steps li{counter-increment:st;display:flex;align-items:center;gap:12px;min-height:40px;font-size:16px}
+.steps li::before{content:counter(st);flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent-weak);color:var(--accent);font-weight:700;font-size:14px;display:grid;place-items:center}

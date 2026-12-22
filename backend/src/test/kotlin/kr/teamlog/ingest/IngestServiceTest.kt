@@ -51,6 +51,29 @@ class IngestServiceTest {
     }
 
     @Test
+    fun `대화는 동의 두 가지와 단톡 고지 6시간 뒤부터, 회의는 동의만`() {
+        val up = { c: String? -> svc.consented(team, minjae, c, chat = true) { svc.uploadKakao(team, minjae, full) } }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { up(null) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { up("upload-old") }
+        val notYet = kotlin.test.assertFailsWith<IllegalStateException> { up(UPLOAD_CONSENT) }
+        assertEquals("먼저 단톡방에 팀로그를 알려 주세요", notYet.message)
+        members.noticed(team, minjae)
+        kotlin.test.assertTrue(kotlin.test.assertFailsWith<IllegalStateException> { up(UPLOAD_CONSENT) }.message!!.startsWith("단톡방에 알린 지 6시간 뒤("))
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { members.noticed(team, harin) } // 정리 담당만
+        db.sql("update team set noticed_at = now() - interval '6 hours 1 minute' where id = ?").param(team).update()
+        val r = up(UPLOAD_CONSENT)
+        assertEquals(UPLOAD_CONSENT, db.sql("select consent from source where id = ?").param(r.sourceId).query(String::class.java).single())
+        // 다시 복사해도 시각이 늦어지지 않는다
+        members.noticed(team, minjae)
+        kotlin.test.assertTrue(db.sql("select noticed_at < now() - interval '6 hours' from team where id = ?").param(team).query(Boolean::class.java).single())
+        // 회의 기록은 단톡 고지와 상관없이 동의만
+        db.sql("update team set noticed_at = null where id = ?").param(team).update()
+        svc.consented(team, minjae, UPLOAD_CONSENT, chat = false) {
+            svc.uploadMeeting(team, minjae, "참석자 1: 발표는 18일로 해요", java.time.LocalDateTime.now().minusHours(1), listOf("민재"), emptyList())
+        }
+    }
+
+    @Test
     fun `같은 파일을 두 번 올리면 두 번째는 모두 중복`() {
         val first = svc.uploadKakao(team, minjae, full)
         val second = svc.uploadKakao(team, harin, full)

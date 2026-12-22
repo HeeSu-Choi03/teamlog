@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { api, safePath } from "@/lib/api"
-import { Icon } from "@/components/Icon"
+import { Check } from "@/components/Check"
 
 const REQUIRED = [
   ["age14", "만 14세 이상이에요", null],
@@ -11,14 +11,6 @@ const REQUIRED = [
   ["overseas", "개인정보 국외 이전", "올린 대화를 정리할 때 해외 서버의 AI 서비스가 처리해요"],
 ] as const
 
-function Check({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" className="check" role="checkbox" aria-checked={on} onClick={onClick}>
-      <span className={`box${on ? " on" : ""}`} aria-hidden><span>{on && <Icon n="check" />}</span></span>
-      <span>{children}</span>
-    </button>
-  )
-}
 
 /** A3 약관 동의: 필수 넷 + 선택 하나. 동의 전에는 팀 기능을 쓸 수 없다(백엔드 428) */
 export default function Consent() {
