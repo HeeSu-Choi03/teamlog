@@ -73,7 +73,7 @@ export default function Ledger() {
   useEffect(() => { try { setSkip(JSON.parse(sessionStorage.getItem(`ledger:skip:${t}`) ?? "[]")) } catch {} }, [t]) // eslint-disable-line react-hooks/set-state-in-effect
   useEffect(() => {
     api<{ coveredUntil: string | null }>(`/teams/${t}/sources/until`).then(x => setUntil(x.coveredUntil)).catch(() => {})
-    api<Todo[]>(`/teams/${t}/board?mine=true`).then(x => { setMine(x.filter(i => !i.done).length); setMyDs(x.flatMap(i => i.decisionId ? [i.decisionId] : [])) }).catch(() => {})
+    api<Todo[]>(`/teams/${t}/board?mine=true`).then(x => { setMine(x.filter(i => !i.done).length); setMyDs(x.flatMap(i => i.decisionId && !i.done ? [i.decisionId] : [])) /* CR#95: 끝낸 일은 내 관련에서 뺀다 */ }).catch(() => {})
   }, [t])
   const unsure = (ds ?? []).filter(d => d.status === "NEEDS_CHECK")
   const q1 = hide && !savedAt ? unsure.find(d => !skip.includes(d.id)) : undefined
@@ -89,9 +89,10 @@ export default function Ledger() {
   const ev1 = q1Ev && q1Ev.id === q1Id ? q1Ev.q : null
   const focusNext = () => requestAnimationFrame(() => (document.getElementById("q1") ?? document.querySelector<HTMLElement>("[role=search] input"))?.focus())
   const [qBusy, setQBusy] = useState(false)
+  const [rev, setRev] = useState(0) // CR#95: 카드에서 확인하면 열린 상세도 다시 받는다
   async function sure(d: Decision, focus = true) {
     setQBusy(true)
-    try { await api(`/teams/${t}/decisions/${d.id}/confirm`, { body: { value: d.value, expected: d.value } }); await load(); if (focus) focusNext(); else requestAnimationFrame(() => document.querySelector<HTMLElement>(".warn .acts .btn")?.focus() ?? focusNext()) }
+    try { await api(`/teams/${t}/decisions/${d.id}/confirm`, { body: { value: d.value, expected: d.value } }); await load(); setRev(n => n + 1); if (focus) focusNext(); else requestAnimationFrame(() => document.querySelector<HTMLElement>(".warn .acts .btn")?.focus() ?? focusNext()) }
     // 목록을 다시 받아도(load가 err를 비움) 확인 실패 안내는 남긴다
     catch (x) { const m = x instanceof ApiError ? x.message : "인터넷 연결을 확인해 주세요"; await load(); setErr(m) } finally { setQBusy(false) }
   }
@@ -99,7 +100,8 @@ export default function Ledger() {
   useEffect(() => { if (team?.role === "ORGANIZER" || team?.anyoneApproves) api<Member[]>(`/teams/${t}/pending`).then(p => setPending(p.length)).catch(() => {}) }, [t, team?.role, team?.anyoneApproves])
 
   // 팀원은 어긋난 말이 없으면 '바뀌었을 수 있어요' 칩이 사라지므로 전체로
-  const fe = f === "mine" && !myDs.length ? "all" : hide && f === "check" && !(ds ?? []).some(d => d.status === "CONFIRMED" && d.proposed) ? "all" : f
+  const myShown = (ds ?? []).filter(d => !(hide && d.status === "NEEDS_CHECK") && myDs.includes(d.id)).length // CR#95: 보이는 것만 센다
+  const fe = f === "mine" && !myShown ? "all" : hide && f === "check" && !(ds ?? []).some(d => d.status === "CONFIRMED" && d.proposed) ? "all" : f
   const shown = useMemo(() => (ds ?? []).filter(d => !(hide && d.status === "NEEDS_CHECK") &&
     (fe === "all" || (fe === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (fe === "changed" && d.history.length > 1) || (fe === "mine" && myDs.includes(d.id))) &&
     (!q.trim() || q.trim().toLowerCase().split(/\s+/).every(w => `${d.topic} ${d.value}`.toLowerCase().includes(w))) /* R96: 낱말마다 따로 찾는다 */), [ds, fe, q, hide, myDs])
@@ -170,7 +172,7 @@ export default function Ledger() {
       <div aria-live="polite">{answer && <AnswerCard t={t} answer={answer} ds={ds ?? []} hide={hide} />}</div>
 
       <div className="chips" role="group" aria-label="결정 거르기">
-        {([["all", "전체"], ["check", hide ? "바뀌었을 수 있어요" : "확인 필요"], ["changed", "바뀐 것"], ["mine", "내 관련"]] as const).filter(([k]) => (!hide || k !== "check" || clashes.length > 0) && (k !== "mine" || myDs.length > 0)).map(([k, l]) =>
+        {([["all", "전체"], ["check", hide ? "바뀌었을 수 있어요" : "확인 필요"], ["changed", "바뀐 것"], ["mine", "내 관련"]] as const).filter(([k]) => (!hide || k !== "check" || clashes.length > 0) && (k !== "mine" || myShown > 0)).map(([k, l]) =>
           <button key={k} aria-pressed={fe === k} className={`chip${fe === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
       </div>
 
@@ -224,7 +226,7 @@ export default function Ledger() {
             </Link>
           ))}
         </div>
-        {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} />
+        {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={`${cur.id}:${rev}`} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} />
           <p className="help mt2">목록이나 여기를 누른 뒤 <kbd>J</kbd> <kbd>K</kbd> 위아래 이동, <kbd>Y</kbd> 맞아요, <kbd>E</kbd> 고치기</p></aside>}
       </div>}
       {todoErr && q.trim() && <div className="info mt"><span>할 일을 불러오지 못했어요</span><button className="btn sm" onClick={() => setTodoErr(false)}>다시 불러오기</button></div>}
