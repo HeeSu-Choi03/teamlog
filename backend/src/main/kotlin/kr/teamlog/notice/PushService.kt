@@ -19,7 +19,7 @@ private val PUSH_HOSTS = listOf("fcm.googleapis.com", ".push.services.mozilla.co
 fun pushHostOk(host: String?) = host != null && PUSH_HOSTS.any { if (it.startsWith(".")) host.endsWith(it) else host == it }
 
 /** 푸시로 끌 수 있는 알림 종류(화면 설정과 같은 이름) */
-val PUSH_KINDS = setOf("JOIN_REQUEST", "JOINED", "SUMMARIZED", "PROPOSED", "CONFIRMED", "RECHECK", "DUE_SOON")
+val PUSH_KINDS = setOf("JOIN_REQUEST", "JOINED", "SUMMARIZED", "PROPOSED", "CONFIRMED", "UNCONFIRMED", "RECHECK", "DUE_SOON") // R151: 확인 풀림도 끌 수 있게
 
 data class PushPrefs(val ready: Boolean, val publicKey: String?, val off: List<String>, val quiet: Boolean, val teams: List<PushTeam>)
 data class PushTeam(val id: Long, val name: String, val muted: Boolean)
@@ -123,7 +123,7 @@ class PushService(
         }.onFailure { log.warn("푸시 구독 하나 건너뜀 sub={}: {}", s.id, it.javaClass.simpleName) }.getOrNull() }.forEach { f ->
             val (id, code) = f.join()
             if (code !in 200..299 && code != 404 && code != 410) log.warn("푸시 서버 응답 sub={} status={}", id, code)
-            if (code == 404 || code == 410) db.sql("delete from push_subscription where id = ?").param(id).update() // 기기가 구독을 끊었다
+            if (code in setOf(401, 403, 404, 410)) db.sql("delete from push_subscription where id = ?").param(id).update() // 기기가 구독을 끊었거나 키가 바뀌었다(R151: 401·403도 죽은 구독)
         }
     }
 

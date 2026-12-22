@@ -27,6 +27,14 @@ export default function Join() {
     try {
       const p = await api<Preview>(`/invites/${token}`)
       setPre(p)
+      if (p.state === "CHANGED") {
+        // R153: 기다리던 사람은 옛 링크로도 요청을 보고 취소할 수 있다(서버가 바로 전 링크를 받는다)
+        if ((await fetch("/api/auth/me", { credentials: "same-origin" })).status === 401) return
+        const m = await api<Mine>(`/invites/${token}/me`).catch(() => null)
+        if (m?.teamId) { router.replace(`/teams/${m.teamId}`); return }
+        if (m?.status === "PENDING") { setPre({ state: "OPEN" }); setMine(m) }
+        return
+      }
       if (p.state !== "OPEN" && p.state !== "ENDED") return
       // 로그인했는지는 리다이렉트 없이 본다(로그인 전이면 A8)
       const me = await fetch("/api/auth/me", { credentials: "same-origin" })
@@ -102,7 +110,7 @@ export default function Join() {
       <div className="foot col">
         <a className="btn primary kakao" href={`/api/auth/kakao?next=${encodeURIComponent(`/join/${token}`)}`} onClick={() => { forgetLedger(); sessionStorage.setItem("next", `/join/${token}`) }}>카카오로 시작하기</a>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
-          <Link className="btn ghost" href={`/login?next=${next}`}>이메일로 로그인</Link>
+          <Link className="btn ghost" href={`/login?next=${next}`}>메일로 시작하기</Link>
           <Link className="btn ghost" href="/request">가입 없이 열람·삭제 요청</Link>
         </div>
       </div>

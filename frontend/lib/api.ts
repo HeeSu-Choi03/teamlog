@@ -11,6 +11,7 @@ export function forgetLedger() {
   epoch++ // 지우기 전에 시작한 요청이 끝나서 다시 저장하지 못하게
   if (typeof sessionStorage === "undefined") return
   Object.keys(sessionStorage).filter(k => k.startsWith("ledger:")).forEach(k => sessionStorage.removeItem(k))
+  sessionStorage.removeItem("next") // R152: 로그아웃한 탭에서 다음 사람이 옛 초대 링크로 가지 않게
   // R127: 서비스 워커가 끊겼을 때 쓰려고 저장한 화면(로그인한 사람의 팀 화면)도 지운다. 공용 기기에서 다음 사람에게 보이지 않게
   if (typeof caches !== "undefined") caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {})
 }

@@ -31,6 +31,7 @@ fun normName(s: String): String {
 const val UNKNOWN_SPEAKER = "알 수 없는 참석자"
 
 private val COPIED_MSG = Regex("""^\[.+?] \[(오전|오후) (\d{1,2}):(\d{2})] .*""", RegexOption.DOT_MATCHES_ALL)
+private val PC_DATE = Regex("""^-+ \d{4}년 \d{1,2}월 \d{1,2}일 .요일 -+$""")
 private val COPIED_DATE = Regex("""^(\d{4})년 (\d{1,2})월 (\d{1,2})일 .요일$""")
 // 복사본 본문 속에 다른 내보내기 모양 줄(인용 등)이 있으면 파서가 새 메시지로 읽는다: 앞에 공백을 붙여 본문으로 남긴다
 private val EXPORT_LIKE = Regex("""^(\d{4}년 \d{1,2}월 \d{1,2}일 (오전|오후) |\d{4}\. \d{1,2}\. \d{1,2}\. (오전|오후) |-+ \d{4}년 ).*""", RegexOption.DOT_MATCHES_ALL)
@@ -43,7 +44,8 @@ private val EXPORT_LIKE = Regex("""^(\d{4}년 \d{1,2}월 \d{1,2}일 (오전|오�
  */
 fun pasteAsExport(text: String, date: java.time.LocalDate): String {
     val lines = text.removePrefix("\uFEFF").split(Regex("\r\n|\n|\r"))
-    if (lines.none { COPIED_MSG.matches(it) }) return text
+    // R154: PC 내보내기(대시 날짜 줄)는 [이름] [오후] 줄이 있어도 복사본이 아니다
+    if (lines.none { COPIED_MSG.matches(it) } || lines.any { PC_DATE.matches(it.trim()) }) return text
     fun head(d: java.time.LocalDate) = "--------------- ${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일 ${"월화수목금토일"[d.dayOfWeek.value - 1]}요일 ---------------"
     var day = date
     var last = -1

@@ -1,5 +1,6 @@
 "use client"
 import { useEffect, useState } from "react"
+import { disablePush } from "@/lib/push"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { api } from "@/lib/api"
@@ -19,7 +20,7 @@ export default function Withdraw() {
   async function withdraw() {
     if (busy || !confirm("탈퇴할까요? 되돌릴 수 없어요")) return
     setBusy(true); setErr(null)
-    try { await api("/auth/withdraw", { method: "POST" }); router.replace("/login?bye=1") } catch (x) { setErr((x as Error).message); setBusy(false) }
+    try { await disablePush().catch(() => {}); await api("/auth/withdraw", { method: "POST" }); router.replace("/login?bye=1") } catch (x) { setErr((x as Error).message); setBusy(false) }
   }
 
   return (

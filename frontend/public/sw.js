@@ -45,7 +45,8 @@ self.addEventListener("notificationclick", e => {
   try { url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin) } catch { url = new URL("/", self.location.origin) }
   if (url.origin !== self.location.origin) url = new URL("/", self.location.origin)
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(ws => {
-    const w = ws.find(x => new URL(x.url).origin === url.origin)
-    return w ? w.focus().then(f => f.navigate(url.href)).catch(() => self.clients.openWindow(url.href)) : self.clients.openWindow(url.href)
+    // R151: 쓰던 탭을 바꾸지 않는다. 이미 그 주소인 창만 앞으로, 아니면 새 창
+    const w = ws.find(x => x.url === url.href)
+    return w ? w.focus() : self.clients.openWindow(url.href)
   }))
 })

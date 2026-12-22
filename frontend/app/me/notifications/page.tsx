@@ -11,6 +11,7 @@ const KINDS: [string, string, string?][] = [
   ["DUE_SOON", "마감 하루 전"],
   ["PROPOSED", "결정과 어긋난 말이 나왔을 때"],
   ["CONFIRMED", "결정이 확인됐을 때"],
+  ["UNCONFIRMED", "결정의 확인이 풀렸을 때"],
   ["JOIN_REQUEST", "승인 요청", "승인할 수 있는 팀원에게만 와요"],
   ["JOINED", "새 팀원이 들어왔을 때"],
   ["SUMMARIZED", "정리가 끝났을 때", "내가 올린 것만"],

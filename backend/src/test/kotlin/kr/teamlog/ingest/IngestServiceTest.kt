@@ -244,6 +244,14 @@ class IngestServiceTest {
     }
 
     @Test
+    fun `R154 - PC 내보내기를 붙여 넣으면 고른 날짜가 아니라 파일의 날짜로`() {
+        val export = "--------------- 2026년 12월 9일 수요일 ---------------\n[민재] [오후 3:12] 발표 18일로 하자\n[하린] [오후 3:13] 좋아요"
+        svc.uploadPaste(team, minjae, export, java.time.LocalDate.of(2026, 12, 1))
+        val at = db.sql("select at from message where team_id = ? order by at").param(team).query { rs, _ -> rs.getTimestamp(1).toLocalDateTime().toString() }.list()
+        assertEquals(listOf("2026-12-09T15:12", "2026-12-09T15:13"), at)
+    }
+
+    @Test
     fun `R15 - 자정 넘김·중간 날짜 줄·본문 속 안드로이드 모양 줄·BOM`() {
         val d = java.time.LocalDate.of(2026, 12, 8)
         val copied = "\uFEFF[민재] [오후 11:58] 하나\n[하린] [오전 12:03] 둘\n2026년 12월 9일 수요일\n[민재] [오후 3:12] 셋\n2026년 12월 9일 오후 3:14, 철수 : 인용한 줄\n[하린] [오후 3:15] 넷"
