@@ -114,7 +114,7 @@ export default function Join() {
   if (m.status === "PENDING") return (
     <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>승인 요청을 보냈어요</h1>
-      <p className="sub">{pre.state === "ENDED" ? "이 팀은 끝났거나 곧 지워져요. 승인돼도 읽기만 할 수 있어요" : "정리 담당이 승인하면 이 화면이 팀으로 넘어가요"}</p>
+      <p className="sub">{pre.state === "ENDED" ? "이 팀은 끝났거나 곧 지워져서 새로 승인할 수 없어요. 요청을 취소해 주세요" : "정리 담당이 승인하면 이 화면이 팀으로 넘어가요"}</p>
       <dl className="list kv mt">
         <div className="stat"><dt>팀</dt><dd>{team}</dd></div>
         <div className="stat"><dt>대화 속 이름</dt><dd>{m.writtenName}</dd></div>

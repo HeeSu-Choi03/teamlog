@@ -21,6 +21,7 @@ export default function TeamTab() {
   const { toast, view } = useToast()
   const org = team?.role === "ORGANIZER"
   const refreshTeam = useContext(TeamRefresh)
+  const dflt = (p: Member) => (!org && p.chatName) || p.writtenName
   const live = org && !isEnded(team) // 끝난 팀은 읽기 전용: 바꾸는 버튼을 숨긴다(나가기·내 메시지 빼기는 남김)
   const open = live && !team?.deletionAt // R95: 삭제가 예약되면 서버가 막는 것(승인 방식·초대 링크·연결·채널 추가·이름)만 숨긴다. 끊기·역할·내보내기는 남김
   const approver = org || !!team?.anyoneApproves // D4: 팀이 '누구나'로 두면 팀원도 승인
@@ -40,6 +41,10 @@ export default function TeamTab() {
   const [discord, setDiscord] = useState<boolean | null>(null)
   const [kakaoUntil, setKakaoUntil] = useState<string | null>(null) // null 불러오는 중, "" 없음, "?" 실패
   const [accounts, setAccounts] = useState<{ account: string; name: string }[]>([])
+  // R124: 팀원은 내 대화 속 이름과 같은 이름의 계정만 스스로 이을 수 있다(서버 linkAccount). 다른 이름은 정리 담당이 잇는다
+  const nm = (s: string | null | undefined) => (s ?? "").replace(/\s/g, "").toLowerCase()
+  const myChat = nm(members.find(m => m.id === team?.memberId)?.chatName)
+  const mineAcc = org ? accounts : accounts.filter(a => myChat !== "" && nm(a.name) === myChat)
   const [deletionAt, setDeletionAt] = useState<string | null>(null)
   const [reports, setReports] = useState<{ id: number; decisionId: number; topic: string; kind: string; note: string }[]>([])
   const [kind, setKind] = useState("SLACK"); const [ch, setCh] = useState("")
@@ -98,7 +103,7 @@ export default function TeamTab() {
           .map(([k, v]) => <Link key={k} href={`?s=${k}`} aria-current={sec === k ? "page" : undefined}>{v}
             {k === "members" && approver && pending.length > 0 && <span className="meta">승인 대기 {pending.length}</span>}
             {k === "reports" && !failed && <span className="meta">{reports.length}건</span>}</Link>)}
-        {!org && link && !isEnded(team) && <button type="button" onClick={copyLink}>초대 링크 복사</button>}
+        {!org && link && !isLocked(team) && <button type="button" onClick={copyLink}>초대 링크 복사</button>}
         {team && <p className="sub">{team.name}, {day(team.endsOn)}까지. 나는 {org ? "정리 담당" : "팀원"}</p>}
       </nav>}
       <div className="setmain">
@@ -121,7 +126,7 @@ export default function TeamTab() {
           <Link className="row go" href="?s=members"><span>팀원</span><span className="meta">{failed || !got ? "" : `${members.length}명`}{!failed && approver && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
-          {!org && link && !isEnded(team) && <button className="row go" onClick={copyLink}><span>초대 링크 복사</span><Icon n="chev" /></button>}
+          {!org && link && !isLocked(team) && <button className="row go" onClick={copyLink}><span>초대 링크 복사</span><Icon n="chev" /></button>}
           <Link className="row go" href="?s=import"><span>대화 가져오기</span><span className="meta">{[...new Set(channels.map(c => c.kind === "SLACK" ? "슬랙" : "디스코드"))].join(", ") || "연결 없음"}</span><Icon n="chev" /></Link>
         </div>
         <div className="list mt">
@@ -134,20 +139,21 @@ export default function TeamTab() {
       {sec === "members" && approver && pending.length > 0 && <>
         <h2>승인을 기다리는 사람 {pending.length}</h2>
         <div className="list">
-          {pending.map(p => {
-            const pick = (names[p.id] ?? p.writtenName).trim(), hit = chat.find(c => c.name === pick)
-            const same = pending.filter(o => o.id !== p.id && (names[o.id] ?? o.writtenName).trim() === pick).length
+          {pending.map(p => { // R124: 팀원은 전에 이어졌던 이름으로 다시 들어오는 사람만 승인할 수 있다(서버 approve)
+            const pick = (names[p.id] ?? dflt(p)).trim(), hit = chat.find(c => c.name === pick)
+            const same = pending.filter(o => o.id !== p.id && (names[o.id] ?? dflt(o)).trim() === pick).length
             return (
             <div key={p.id} className="row">
               <div style={{ fontWeight: 700 }}>{p.writtenName}님이 들어오려 해요</div>
               {p.requestedAt && <div className="sub" style={{ margin: 0 }}>{day(p.requestedAt)} {p.requestedAt.slice(11, 16)} 요청</div>}
               <div className="field" style={{ marginTop: 8 }}><label htmlFor={`c${p.id}`}>연결할 대화 속 이름</label>
-                <input id={`c${p.id}`} className="input" maxLength={50} list={`cl${p.id}`} value={names[p.id] ?? p.writtenName} onChange={e => setNames({ ...names, [p.id]: e.target.value })} aria-describedby={`ch${p.id}`} />
+                <input id={`c${p.id}`} className="input" maxLength={50} list={`cl${p.id}`} value={names[p.id] ?? dflt(p)} onChange={e => setNames({ ...names, [p.id]: e.target.value })} aria-describedby={`ch${p.id}`} />
                 <datalist id={`cl${p.id}`}>{chat.filter(c => !c.linked).map(c => <option key={c.name} value={c.name} />)}</datalist>
                 <p className="help" id={`ch${p.id}`}>{chatErr ? "대화 속 이름을 불러오지 못했어요. 직접 적어 주세요" : chat.length === 0 ? "아직 올린 대화가 없어요" : hit ? `이 이름의 마지막 메시지 ${day(hit.lastAt)} ${hit.lastAt.slice(11, 16)}${hit.linked ? ", 이미 팀원에 이어진 이름이에요" : ""}` : "올린 대화에 없는 이름이에요"}{same > 0 ? `. 같은 이름의 다른 요청 ${same}개` : ""}</p></div>
               {isEnded(team) && <p className="help">끝난 팀이라 승인할 수 없어요</p>}
+              {!org && !p.chatName && <p className="help">처음 들어오는 사람은 정리 담당이 승인해요</p>}
               <div className="acts">
-                <button className="btn primary sm" disabled={!approver || isLocked(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
+                <button className="btn primary sm" disabled={!approver || isLocked(team) || (!org && !p.chatName)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? dflt(p) } }), "승인했어요")}>승인</button>
                 <button className="btn sm" disabled={!approver || isLocked(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }), "거절했어요")}>거절</button>
               </div>
             </div>
@@ -182,7 +188,7 @@ export default function TeamTab() {
             <tr key={m.id}>
               <td><b>{m.chatName ?? m.writtenName}</b>{m.id === team?.memberId && " (나)"}</td><td>{m.writtenName}</td>
               <td>{m.role === "ORGANIZER" ? "정리 담당" : "팀원"}</td><td>{m.joinedOn ? day(m.joinedOn) : "—"}</td>
-              {org && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{live && m.id !== team?.memberId && <>
+              {org && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{org && !team?.deletionAt && m.id !== team?.memberId && <>
                 <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>{" "}
                 <button className="btn sm danger" onClick={() => setOut(m)}>팀에서 내보내기</button></>}</td>}
             </tr>
@@ -210,7 +216,7 @@ export default function TeamTab() {
       {sec === "invite" && org && <>
         <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
           <button className="btn sm" onClick={() => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast("초대 링크를 복사했어요"), () => toast("복사하지 못했어요. 초대 링크를 길게 눌러 복사해 주세요"))}><Icon n="copy" />복사</button></div>
-        <Link className="row go list mt" href={`/teams/${t}/notice`}><span>단톡방에 알릴 메시지</span><Icon n="chev" /></Link>
+        {open && <Link className="row go list mt" href={`/teams/${t}/notice`}><span>단톡방에 알릴 메시지</span><Icon n="chev" /></Link>}
         <fieldset className="field mt2"><legend>누가 승인할 수 있나요</legend>
           <div className="list">
             {([[false, "정리 담당만", members.filter(m => m.role === "ORGANIZER").map(m => m.chatName ?? m.writtenName).join(", ")], [true, "들어온 팀원 누구나", null]] as const).map(([v, l, sub]) =>
@@ -227,8 +233,8 @@ export default function TeamTab() {
       <p className="sub" style={{ marginTop: 0 }}>카톡·슬랙·디스코드에서 가져온 결정이 한 장부에 같이 쌓여요</p>
       <div className="list">
         <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>카카오톡<span className="sub" style={{ display: "block", margin: 0 }}>{kakaoUntil === null ? "불러오는 중" : kakaoUntil === "?" ? "불러오지 못했어요" : kakaoUntil ? `${day(kakaoUntil)} ${kakaoUntil.slice(11, 16)}까지 올렸어요` : "아직 올리지 않았어요"}</span></span>
-          <Link className="btn sm" href={`/teams/${t}/records`}>올리기</Link></div>
-        <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>슬랙<span className="sub" style={{ display: "block", margin: 0 }}>{slack === undefined ? "불러오는 중" : slack === "?" ? "연결 상태를 불러오지 못했어요" : slack ? `${slack} 워크스페이스` : "채널에 봇을 넣으면 새 메시지를 가져와요"}</span></span>
+          {!isLocked(team) && <Link className="btn sm" href={`/teams/${t}/records`}>올리기</Link>}</div>
+        <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>슬랙<span className="sub" style={{ display: "block", margin: 0 }}>{slack === undefined ? "불러오는 중" : slack === "?" ? "연결 상태를 불러오지 못했어요" : slack ? `${slack} 워크스페이스` : (org ? "채널에 봇을 넣으면 새 메시지를 가져와요" : "정리 담당이 연결해요")}</span></span>
           <span style={{ display: "flex", gap: 4, alignItems: "center", flex: "none" }}>
             {slack && slack !== "?" && <span className="tag ok"><Icon n="check" />연결됨</span>}
             {live && slack !== undefined && slack !== "?" && (slack ? <button className="btn ghost sm" onClick={() => confirm("슬랙 연결을 끊을까요? 연결한 슬랙 채널 목록도 지워지고, 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/slack`, { method: "DELETE" }), "슬랙 연결을 끊었어요")}>끊기</button>
@@ -259,10 +265,10 @@ export default function TeamTab() {
         </form>
       )}
 
-      {accounts.length > 0 && <>
+      {mineAcc.length > 0 && <>
         <h2>슬랙·디스코드에서 내 계정 찾기</h2>
         <div className="list">
-          {accounts.map(a => (
+          {mineAcc.map(a => (
             <div key={a.account} className="stat"><span>{a.name} <span className="sub">{a.account.startsWith("slack") ? "슬랙" : "디스코드"}</span></span>
               <button className="btn sm" disabled={isLocked(team)} onClick={() => act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "POST" }), "내 계정으로 연결했어요")}>이건 나예요</button></div>
           ))}

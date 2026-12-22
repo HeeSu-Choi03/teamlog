@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { api, arrowKeys, day, type Decision, type Quote, type Todo, jo, useOnline } from "@/lib/api"
+import { api, arrowKeys, day, isEnded, type Decision, type Quote, type Todo, jo, useOnline } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { useToast } from "@/components/useToast"
@@ -142,7 +142,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
 
       <button className="btn sm mt2" onClick={() => { setSheetErr(null); setReport(true) }}>잘못 뽑혔거나 개인정보가 보이면 신고</button>
 
-      {!canConfirm && team != null && <p className="sub mt">{online ? "끝난 팀이라 읽기만 할 수 있어요" : "연결이 끊겨 읽기만 할 수 있어요"}</p>}
+      {!canConfirm && team != null && <p className="sub mt">{!online ? "연결이 끊겨 읽기만 할 수 있어요" : team.deletionAt && !isEnded(team) ? "삭제가 예약된 팀이라 읽기만 할 수 있어요" : "끝난 팀이라 읽기만 할 수 있어요"}</p>}
       {canConfirm && (
         <div className="foot">
           <button className="btn" onClick={() => { setMode("fix"); setErr(null); setEdit(dec.value) }}><Icon n="edit" />고치기</button>
