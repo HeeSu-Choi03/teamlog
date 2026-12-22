@@ -25,7 +25,7 @@ p{font-size:16px;line-height:1.6}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--accent)}
 .btn.sm{min-height:44px;font-size:14px;padding:0 var(--s3)}
 .btn.block{width:100%;white-space:normal;text-align:center}
-.topic>span:first-child,.now,.quote,.row b{overflow-wrap:anywhere;min-width:0}
+.topic>span:first-child,div.now,.quote,.row b{overflow-wrap:anywhere;min-width:0}
 .btn.danger{color:var(--bad)}
 .btn.danger-fill{background:var(--bad);border-color:var(--bad);color:#fff}
 .btn.danger-fill:disabled{opacity:.45}

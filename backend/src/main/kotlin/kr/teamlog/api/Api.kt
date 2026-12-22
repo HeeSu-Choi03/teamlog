@@ -335,7 +335,7 @@ class AuthApi(
         if (code == null || state == null) return backToLogin(if (error == "access_denied") "cancel" else "fail")
         // state가 안 맞거나 카카오가 거절해도 오류 JSON 대신 로그인 화면으로(R76)
         if (expected == null || !java.security.MessageDigest.isEqual(expected.toByteArray(), state.toByteArray())) return backToLogin("fail")
-        val token = try { auth.kakaoLogin(code, callback) } catch (e: IllegalStateException) { return backToLogin("fail") }
+        val token = try { auth.kakaoLogin(code, callback) } catch (e: RuntimeException) { return backToLogin("fail") } // 코드 만료·카카오 연결 실패(RestClientException)도
         return org.springframework.http.ResponseEntity.status(302).location(java.net.URI.create(webUrl))
             .header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, token, java.time.Duration.ofDays(30)))
             .header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie("tl_oauth_state", "", java.time.Duration.ZERO)).build()
