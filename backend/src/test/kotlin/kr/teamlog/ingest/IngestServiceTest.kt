@@ -239,4 +239,13 @@ class IngestServiceTest {
         assertEquals(listOf("하나" to "2026-12-08T23:58", "둘" to "2026-12-09T00:03", "셋\n 2026년 12월 9일 오후 3:14, 철수 : 인용한 줄" to "2026-12-09T15:12", "넷" to "2026-12-09T15:15"), rows)
         assertFailsWith<IllegalArgumentException> { svc.uploadPaste(team, minjae, copied, java.time.LocalDate.now().plusDays(1)) }
     }
+
+    @Test
+    fun `장부 기준 시각은 모든 기록에서 가장 늦은 대화`() {
+        assertNull(svc.coveredUntil(team, minjae))
+        svc.uploadKakao(team, minjae, full)
+        val latest = svc.sources(team, minjae).mapNotNull { it.coveredUntil }.max()
+        assertEquals(latest, svc.coveredUntil(team, minjae))
+        assertFailsWith<AccessDenied> { svc.coveredUntil(team, user("남")) }
+    }
 }

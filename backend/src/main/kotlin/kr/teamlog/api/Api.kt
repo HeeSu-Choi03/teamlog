@@ -142,7 +142,7 @@ data class Role(val organizer: Boolean)
 data class EndsOn(val endsOn: LocalDate)
 data class Paste(val text: String, val date: LocalDate)
 data class MeetingUpload(val text: String, val startedAt: LocalDateTime, val attendees: List<String> = emptyList(), val externals: List<String> = emptyList())
-data class Confirm(val value: String)
+data class Confirm(val value: String, val expected: String? = null)
 data class Done(val done: Boolean)
 data class Assign(val memberId: Long?)
 data class Question(val question: String)
@@ -188,6 +188,7 @@ class IngestApi(private val ingest: IngestService) {
         ingest.consented(t, me.userId, consent, chat = false) { ingest.uploadMeeting(t, me.userId, b.text, b.startedAt, b.attendees, b.externals) }
     @PostMapping("/opt-out") fun optOut(me: Me, @PathVariable t: Long) = ingest.optOut(t, me.userId)
     @GetMapping("/sources") fun sources(me: Me, @PathVariable t: Long) = ingest.sources(t, me.userId)
+    @GetMapping("/sources/until") fun coveredUntil(me: Me, @PathVariable t: Long) = mapOf("coveredUntil" to ingest.coveredUntil(t, me.userId))
     @GetMapping("/accounts/unlinked") fun unlinked(me: Me, @PathVariable t: Long) = ingest.unlinkedAccounts(t, me.userId).map { mapOf("account" to it.first, "name" to it.second) }
     @PostMapping("/accounts/{account}/link") fun link(me: Me, @PathVariable t: Long, @PathVariable account: String, @RequestParam(required = false) member: Long?) =
         ingest.linkAccount(t, me.userId, account, member)
@@ -251,7 +252,7 @@ class LedgerApi(private val ledger: LedgerService, private val jobs: kr.teamlog.
             .contentType(org.springframework.http.MediaType("text", "markdown", Charsets.UTF_8)).body(md)
     }
     @GetMapping("/decisions/{d}/evidence") fun evidence(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.evidence(t, me.userId, d)
-    @PostMapping("/decisions/{d}/confirm") fun confirm(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: Confirm) = ledger.confirm(t, me.userId, d, b.value)
+    @PostMapping("/decisions/{d}/confirm") fun confirm(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: Confirm) = ledger.confirm(t, me.userId, d, b.value, b.expected)
     @PostMapping("/decisions/{d}/dismiss") fun dismiss(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.dismiss(t, me.userId, d)
     @PostMapping("/decisions/{d}/unconfirm") fun unconfirm(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.unconfirm(t, me.userId, d)
     @GetMapping("/board") fun board(me: Me, @PathVariable t: Long, @RequestParam(defaultValue = "false") mine: Boolean) = board.board(t, me.userId, mine)

@@ -23,6 +23,7 @@ data class LedgerDecision(
     val history: List<String>, // 처음 값부터 지금 값까지
     val proposed: String? = null, // 확정 값과 다른 AI 후보
     val historyAt: List<String?> = emptyList(), // history와 같은 순서의 바뀐 시각(KST, 첫 이전 값은 모름 = null)
+    val confirmedBy: String? = null, // 확인한 팀원의 단톡 이름(나간 사람은 null)
 )
 
 private val log = org.slf4j.LoggerFactory.getLogger(LedgerService::class.java)
@@ -249,7 +250,7 @@ class LedgerService(
      * 팀원이 값을 확정한다. value는 지금 값(후보 버리기), 후보 값(후보 받기), 직접 고친 값 중 하나.
      * 확정하면 후보는 지워지고, 값이 바뀌었으면 바뀐 과정과 "다시 확인"을 남긴다.
      */
-    fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String) {
+    fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String, expected: String? = null) {
         val v = value.trim()
         val ok = v.codePointCount(0, v.length) in 1..200 &&
             // 제어·서식(양방향 제어, 제로폭 등)·줄 구분 문자, 짝 없는 서로게이트는 거절
@@ -262,6 +263,8 @@ class LedgerService(
             val me = members.requireApproved(teamId, userId) // 잠근 뒤에 본다(그사이 내보내졌으면 막게)
             db.requireOpen(teamId)
             val cur = current(teamId, decisionId)
+            // 화면이 보던 값과 지금 값이 다르면(그사이 정리·고침) 모르는 새 값을 덮지 않는다
+            check(expected == null || expected == cur) { "그사이 값이 바뀌었어요. 다시 확인해 주세요" }
             // 이미 같은 값으로 확정돼 있으면 처음 확정한 사람을 그대로 두고 후보만 버린다
             val confirmed = db.sql("select status = 'CONFIRMED' from decision where id = ?").param(decisionId).query { rs, _ -> rs.getBoolean(1) }.single()
             if (confirmed && cur == v) {
@@ -353,12 +356,13 @@ class LedgerService(
                             where c.decision_id = d.id and c.old_value is not null
                               and c.id = (select min(id) from decision_change where decision_id = d.id)
                           union all
-                          select to_char(c.changed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS'), c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}')
+                          select to_char(c.changed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS'), c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}'),
+                      (select coalesce(m.chat_name, m.written_name) from team_member m where m.id = d.confirmed_by and m.status = 'APPROVED')
                from decision d where d.team_id = ? and d.status <> 'DISMISSED' order by d.updated_at desc""",
         ).param(teamId).query { rs, _ ->
             @Suppress("UNCHECKED_CAST")
             LedgerDecision(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), (rs.getArray(6).array as Array<String>).toList(), rs.getString(5),
-                (rs.getArray(7).array as Array<String?>).toList())
+                (rs.getArray(7).array as Array<String?>).toList(), rs.getString(8))
         }.list()
     }
 }
