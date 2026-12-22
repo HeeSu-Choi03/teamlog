@@ -21,8 +21,8 @@ export default function Join() {
   const [err, setErr] = useState<string | null>(null)
   const [loadErr, setLoadErr] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoadErr(false)
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoadErr(false)
     try {
       const p = await api<Preview>(`/invites/${token}`)
       setPre(p)
@@ -33,14 +33,14 @@ export default function Join() {
       const m = await api<Mine>(`/invites/${token}/me`)
       if (m.teamId) { router.replace(`/teams/${m.teamId}`); return }
       setMine(m)
-    } catch { setLoadErr(true) }
+    } catch { if (!quiet) setLoadErr(true) }
   }, [token, router])
-  useEffect(() => { Promise.resolve().then(load) }, [load])
+  useEffect(() => { Promise.resolve().then(() => load()) }, [load])
   // R81: 승인을 기다리는 동안 30초마다 다시 본다(승인되면 팀 화면으로). 화면을 안 볼 때는 쉰다
   const waiting = typeof mine === "object" && mine?.status === "PENDING"
   useEffect(() => {
     if (!waiting) return
-    const id = setInterval(() => { if (document.visibilityState === "visible") load() }, 30000)
+    const id = setInterval(() => { if (document.visibilityState === "visible") load(true) }, 30000)
     return () => clearInterval(id)
   }, [waiting, load])
 
@@ -60,7 +60,7 @@ export default function Join() {
   if (loadErr) return (
     <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>팀 정보를 못 불러왔어요</h1>
-      <button className="btn block mt2" onClick={load}>다시 불러오기</button>
+      <button className="btn block mt2" onClick={() => load()}>다시 불러오기</button>
     </main>
   )
   if (!pre || mine === null && (pre.state === "OPEN" || pre.state === "ENDED")) return <main id="main" className="body plain" style={{ paddingTop: 56 }}><div className="skel" /><div className="skel" /></main>

@@ -528,7 +528,6 @@ class IngestService(
         ).param(teamId).query { rs, _ -> SourceRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getLong(6)) }.list()
     }
 
-    /** P5 미리 보기: 빠질 내 말 수와 그중 결정 근거로 쓰인 인용 수(이름·별칭·연결한 계정 ID 기준, optOut과 같은 대상) */
     /** R80: 나간 사람의 옛 이름을 지금 다른 팀원이 쓰면 그 사람 말과 가를 수 없다. 빼기는 정리 담당이 대신 */
     private fun requireNameFree(teamId: Long, me: kr.teamlog.team.Member) {
         if (me.status == "APPROVED") return
@@ -538,6 +537,7 @@ class IngestService(
         check(!taken) { "지금 다른 팀원이 같은 대화 속 이름을 써요. 정리 담당에게 열람·삭제 요청으로 알려 주세요" }
     }
 
+    /** P5 미리 보기: 빠질 내 말 수와 그중 결정 근거로 쓰인 인용 수(이름·별칭·연결한 계정 ID 기준, optOut과 같은 대상) */
     fun optOutPreview(teamId: Long, userId: Long): Map<String, Any?> {
         val me = members.requireFormerOrCurrent(teamId, userId)
         requireNameFree(teamId, me)

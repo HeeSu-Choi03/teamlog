@@ -283,7 +283,7 @@ export default function Records() {
         </>}
         {chat && up.failed ? <div className="info" role="alert"><span>올릴 수 있는 때를 불러오지 못했어요</span><button type="button" className="btn sm" onClick={up.retry}>다시 불러오기</button></div>
         : wait && (from === null
-          ? <div className="info"><span>{team?.role === "ORGANIZER" ? "단톡방에 먼저 알려 주세요" : "정리 담당이 단톡방에 알린 뒤 올릴 수 있어요. 정리 담당에게 알려 달라고 해 주세요"}</span>
+          ? <div className="info"><span>{team?.role === "ORGANIZER" ? "단톡방에 먼저 알려 주세요" : "정리 담당이 단톡방에 알린 뒤 올릴 수 있어요. 정리 담당에게 부탁해 주세요"}</span>
               {team?.role === "ORGANIZER" && <Link className="btn sm" href={`/teams/${t}/notice`}>알릴 메시지</Link>}</div>
           : <div className="info"><span>단톡방에 알린 지 6시간 뒤({new Date(from!).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })})부터 올릴 수 있어요</span></div>)}
         <div className="list mt">

@@ -264,7 +264,7 @@ export default function TeamTab() {
       {sec === "me" && <>
       <div className="list">
         <Link className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} href={`/me/opt-out?t=${t}`}>내 메시지 빼기</Link>
-        <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => confirm("팀에서 나갈까요?\n\n내 메시지와 정리된 결정은 팀에 남아요. 메시지를 빼려면 먼저 '내 메시지 빼기'를 해 주세요.\n맡은 할 일은 담당자 없음이 되고, 다시 들어오려면 초대 링크로 요청해요") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); router.replace("/start") })}>팀 나가기</button>
+        <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => confirm("팀에서 나갈까요?\n\n내 메시지와 정리된 결정은 팀에 남아요. 메시지는 나간 뒤에도 뺄 수 있지만, 다른 팀원이 같은 대화 속 이름을 쓰면 정리 담당에게 부탁해야 해요.\n맡은 할 일은 담당자 없음이 되고, 다시 들어오려면 초대 링크로 요청해요") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); router.replace("/start") })}>팀 나가기</button>
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).finally(() => router.replace("/login"))}><Icon n="out" />로그아웃</button>
       </div>
       </>}

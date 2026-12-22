@@ -32,7 +32,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
   const fixOnce = useRef(startFix) // R81: '아니에요'로 들어오면 고치기 시트를 바로 연다(한 번만)
   const load = useCallback(() => api<Decision[]>(`/teams/${t}/decisions`).then(all => {
     const x = all.find(y => String(y.id) === d); if (x) setDec(x); else setMissing(true)
-    if (x && fixOnce.current) { fixOnce.current = false; setEdit(x.value) }
+    if (x && fixOnce.current) { fixOnce.current = false; if (x.status !== "CONFIRMED") setEdit(x.value) } // 이미 확인된 결정은 그대로 보여 준다
   }).catch(e => setErr(e.message)), [t, d])
   const [sheetErr, setSheetErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

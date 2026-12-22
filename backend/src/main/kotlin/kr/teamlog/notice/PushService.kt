@@ -49,7 +49,7 @@ class PushService(
         db.sql(
             """insert into push_subscription(user_id, endpoint, p256dh, auth) select ?, ?, ?, ? where exists (select 1 from app_user where id = ? and deleted_at is null)
                on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, created_at = now()""",
-        ).params(userId, endpoint, p256dh, auth, userId).update()
+        ).params(userId, endpoint, p256dh, auth, userId).update().let { check(it == 1) { "계정을 찾지 못했어요. 다시 로그인해 주세요" } }
         // 한 사람 기기는 10대까지(오래 전에 등록한 것부터 지움, 다시 등록하면 새로 등록한 것으로)
         db.sql("delete from push_subscription where user_id = ? and id not in (select id from push_subscription where user_id = ? order by created_at desc, id desc limit 10)").params(userId, userId).update()
     }

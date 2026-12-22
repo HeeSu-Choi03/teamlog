@@ -17,7 +17,7 @@ export default function Withdraw() {
   useEffect(() => { api<{ blockers: Blocker[] }>("/auth/withdraw").then(x => setBlockers(x.blockers)).catch(e => setErr(e.message)) }, [])
 
   async function withdraw() {
-    if (busy) return
+    if (busy || !confirm("탈퇴할까요? 되돌릴 수 없어요")) return
     setBusy(true); setErr(null)
     try { await api("/auth/withdraw", { method: "POST" }); router.replace("/login?bye=1") } catch (x) { setErr((x as Error).message); setBusy(false) }
   }
