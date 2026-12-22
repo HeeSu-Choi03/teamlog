@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { api, arrowKeys, day, isEnded, UPLOAD_CONSENT, type IngestResult, type Plan, type Team } from "@/lib/api"
 import { Check } from "@/components/Check"
-import { useTeam } from "@/components/team"
+import { useTeam, useUploadsFrom } from "@/components/team"
 
 type Source = { id: number; kind: string; uploader: string | null; coveredUntil: string | null; uploadedAt: string; messages: number }
 const KIND: Record<string, string> = { KAKAO_FILE: "카톡 파일", PASTE: "붙여넣기", MEETING: "회의 기록", SLACK: "슬랙", DISCORD: "디스코드", NOTE: "메시지 하나" }
@@ -27,19 +27,10 @@ export default function Records() {
   const [plan, setPlan] = useState<Plan | null>(null)
   // 올리기마다 받는 두 가지 동의(기획안 R11), 단톡 대화는 정리 담당이 단톡방에 알린 지 6시간 뒤부터
   const [told, setTold] = useState(false); const [abroad, setAbroad] = useState(false)
-  const [from, setFrom] = useState<string | null | undefined>(undefined)
-  useEffect(() => { api<Team[]>("/teams").then(ts => setFrom(ts.find(x => String(x.id) === t)?.uploadsFrom ?? null)).catch(() => setFrom(null)) }, [t])
+  const up = useUploadsFrom(t)
+  const from = up.from
   const chat = mode !== "meeting"
-  const [, tick] = useState(0)
-  const wait = chat && from !== undefined && (from === null || new Date(from) > new Date())
-  // 기다리는 시각이 되면 다시 그려 버튼을 푼다(setTimeout 상한 약 24일)
-  useEffect(() => {
-    if (!from) return
-    const ms = new Date(from).getTime() - Date.now()
-    if (ms <= 0 || ms > 2 ** 31 - 1) return
-    const id = setTimeout(() => tick(n => n + 1), ms + 500)
-    return () => clearTimeout(id)
-  }, [from])
+  const wait = chat && (up.waiting || up.failed)
 
   useEffect(() => { api<Plan>(`/teams/${t}/plan`).then(setPlan).catch(() => {}) }, [t, result])
   // C1 올린 기록: 올리거나 정리할 때마다 다시 불러온다
@@ -101,7 +92,8 @@ export default function Records() {
           <div className="field"><label htmlFor="x">팀 밖 참석자 (선택)</label><input id="x" className="input" value={ext} onChange={e => setExt(e.target.value)} placeholder="교수님" /></div>
           <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>
         </>}
-        {wait && (from === null
+        {chat && up.failed ? <div className="info" role="alert"><span>올릴 수 있는 때를 불러오지 못했어요</span><button type="button" className="btn sm" onClick={up.retry}>다시 불러오기</button></div>
+        : wait && (from === null
           ? <div className="info"><span>{team?.role === "ORGANIZER" ? "단톡방에 먼저 알려 주세요" : "정리 담당이 단톡방에 알린 뒤 올릴 수 있어요"}</span>
               {team?.role === "ORGANIZER" && <Link className="btn sm" href={`/teams/${t}/notice`}>알릴 메시지</Link>}</div>
           : <div className="info"><span>단톡방에 알린 지 6시간 뒤({new Date(from!).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })})부터 올릴 수 있어요</span></div>)}

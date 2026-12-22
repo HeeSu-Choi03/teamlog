@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { api, UPLOAD_CONSENT, type Decision, type Member } from "@/lib/api"
 import { Check } from "@/components/Check"
-import { useTeam } from "@/components/team"
+import { useTeam, useUploadsFrom } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
 const NEW = "new"
@@ -29,8 +29,9 @@ export default function Record() {
   const [err, setErr] = useState<string | null>(null)
   // 단톡 메시지를 붙여 넣는 것이라 대화 올리기와 같은 두 가지 동의, 단톡방에 알린 지 6시간 뒤부터
   const [told, setTold] = useState(false); const [abroad, setAbroad] = useState(false)
-  const from = team?.uploadsFrom ?? null
-  const wait = team != null && (from === null || new Date(from) > new Date())
+  const up = useUploadsFrom(t)
+  const from = up.from
+  const wait = up.waiting || up.failed
   useEffect(() => {
     api<Decision[]>(`/teams/${t}/decisions`).then(x => { setDs(x); if (x.length) setPick(String(x[0].id)) }).catch(() => setDs([]))
     api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.map(m => m.chatName ?? m.writtenName))).catch(() => {})
@@ -100,8 +101,9 @@ export default function Record() {
           <input id="val" className="input" required maxLength={200} value={value} onChange={e => setValue(e.target.value)} placeholder="예: 12월 17일(목) 15시" />
           <p className="help">확인 필요로 기록되고, 팀원이 확인하면 확정돼요</p>
         </div>
-        {wait && <div className="info"><span>{from === null ? (team?.role === "ORGANIZER" ? "단톡방에 먼저 알려 주세요" : "정리 담당이 단톡방에 알린 뒤 기록할 수 있어요")
-          : `단톡방에 알린 지 6시간 뒤(${new Date(from).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })})부터 기록할 수 있어요`}</span>
+        {up.failed ? <div className="info" role="alert"><span>기록할 수 있는 때를 불러오지 못했어요</span><button type="button" className="btn sm" onClick={up.retry}>다시 불러오기</button></div>
+        : wait && <div className="info"><span>{from === null ? (team?.role === "ORGANIZER" ? "단톡방에 먼저 알려 주세요" : "정리 담당이 단톡방에 알린 뒤 기록할 수 있어요")
+          : `단톡방에 알린 지 6시간 뒤(${new Date(from!).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })})부터 기록할 수 있어요`}</span>
           {from === null && team?.role === "ORGANIZER" && <Link className="btn sm" href={`/teams/${t}/notice`}>알릴 메시지</Link>}</div>}
         <div className="list mt">
           <Check on={told} onClick={() => setTold(v => !v)}>이 단톡에 참여하고 있고, 단톡에 팀로그를 쓴다고 미리 알렸어요</Check>
