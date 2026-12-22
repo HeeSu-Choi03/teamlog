@@ -41,7 +41,7 @@ export default function Withdraw() {
         <div className="row"><dt>올린 대화·내 메시지</dt><dd>팀 기록에 남아요</dd></div>
         <div className="row"><dt>내가 맡은 안 끝난 할 일</dt><dd>담당자 없음으로</dd></div>
         <div className="row"><dt>계정의 로그인 정보·이름</dt><dd>탈퇴하면 지워요</dd></div>
-        <div className="row"><dt>나만 남은 팀</dt><dd>7일 뒤 삭제, 이미 예약된 팀은 그날</dd></div>
+        <div className="row"><dt>나만 남은 팀</dt><dd>7일 뒤에 지워요, 이미 예약된 팀은 그날</dd></div>
       </dl>
       <div className="acts"><Link className="btn sm" href="/me/opt-out">탈퇴 전에 내 메시지 빼기</Link></div>
       {err && blockers !== null && <p className="err" role="alert">{err}</p>}

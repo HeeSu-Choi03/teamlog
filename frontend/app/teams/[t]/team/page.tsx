@@ -300,7 +300,7 @@ export default function TeamTab() {
           <dl className="list kv">
             <div className="row"><dt>지우는 것</dt><dd>장부·할 일·올린 기록</dd></div>
             <div className="row"><dt>지우는 때</dt><dd>7일 뒤, 지운 뒤엔 되돌릴 수 없음</dd></div>
-            {others > 0 && <div className="row"><dt>그동안</dt><dd>팀원 {others}명에게 알림</dd></div>}
+            {others > 0 && <div className="row"><dt>그동안</dt><dd>팀원 {others}명에게 알려요</dd></div>}
             <div className="row"><dt>취소</dt><dd>정리 담당 누구나</dd></div>
           </dl>
           <p className="mt">먼저 <button type="button" className="link" onClick={exportLedger}>결정 장부 내보내기</button>로 남겨 두세요</p>
@@ -317,8 +317,8 @@ export default function TeamTab() {
       {out && <Sheet label="team-out-title" busy={busy} onClose={() => setOut(null)} fallback={() => head.current}>
         <h2 id="team-out-title" style={{ marginTop: 0 }}>{out.chatName ?? out.writtenName}님을 팀에서 내보낼까요?</h2>
         <dl className="list kv">
-          <div className="row"><dt>결정 장부</dt><dd>바로 볼 수 없음</dd></div>
-          <div className="row"><dt>말·결정</dt><dd>팀 기록에 남음</dd></div>
+          <div className="row"><dt>결정 장부</dt><dd>바로 볼 수 없어요</dd></div>
+          <div className="row"><dt>말·결정</dt><dd>팀 기록에 남아요</dd></div>
           <div className="row"><dt>맡던 할 일</dt><dd>담당자 없음으로</dd></div>
           <div className="row"><dt>그 사람 메시지 빼기</dt><dd>나간 뒤에도 본인이 가능</dd></div>
           <div className="row"><dt>다시 들어오기</dt><dd>하루 뒤 요청, 승인 필요</dd></div>

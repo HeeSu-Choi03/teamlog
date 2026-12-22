@@ -23,7 +23,7 @@ function TeamSheet({ current, onClose }: { current: string; onClose: () => void 
       <Link key={x.id} href={`/teams/${x.id}`} className={`row go pick${on ? " on" : ""}`} aria-current={on ? "page" : undefined} onClick={onClose}>
         <span className={`radio${on ? " on" : ""}`} aria-hidden />
         <span style={{ minWidth: 0 }}><b style={{ overflowWrap: "anywhere" }}>{x.name}</b>
-          <span className="sub" style={{ display: "block", margin: 0 }}>{x.role === "ORGANIZER" ? "정리 담당" : "팀원"}, {day(x.endsOn)} {isEnded(x) ? "끝남" : "종료"}</span></span>
+          <span className="sub" style={{ display: "block", margin: 0 }}>{x.role === "ORGANIZER" ? "정리 담당" : "팀원"}, {isEnded(x) ? `${day(x.endsOn)} 끝남` : `${day(x.endsOn)}까지`}</span></span>
       </Link>
     )
   }
