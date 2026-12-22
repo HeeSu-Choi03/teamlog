@@ -128,15 +128,16 @@ export default function Ledger() {
 
   // B10: 검색어가 있으면 할 일도 함께 찾는다(처음 한 번만 받아 둔다)
   const [todos, setTodos] = useState<Todo[] | null>(null)
-  const wantTodos = q.trim().length > 0 && todos === null
-  useEffect(() => { if (wantTodos) api<Todo[]>(`/teams/${t}/board`).then(setTodos).catch(() => {}) }, [wantTodos, t])
+  const [todoErr, setTodoErr] = useState(false) // CR#90: 할 일을 못 받으면 "없음"이 아니라 실패로 알리고 다시 받을 수 있게
+  const wantTodos = q.trim().length > 0 && todos === null && !todoErr
+  useEffect(() => { if (wantTodos) api<Todo[]>(`/teams/${t}/board`).then(setTodos).catch(() => setTodoErr(true)) }, [wantTodos, t])
   const todoHits = q.trim() ? (todos ?? []).filter(x => q.trim().toLowerCase().split(/\s+/).every(w => x.task.toLowerCase().includes(w))) /* 결정 검색과 같게 낱말마다 */ : []
 
   async function ask(e: React.FormEvent) {
     e.preventDefault(); if (!q.trim()) return
     setAsking(true); setAnswer(null)
     const n = ++askNo.current // 늦게 온 옛 질문의 답이 고친 검색어 위에 뜨지 않게
-    try { const a = await api<Answer>(`/teams/${t}/ask`, { body: { question: q } }); if (n === askNo.current) setAnswer(a) }
+    try { const a = await api<Answer>(`/teams/${t}/ask`, { body: { question: q } }); if (n === askNo.current) { setAnswer(a); if (a.decisionIds.some(id => !ds?.some(d => d.id === id))) load() } } // CR#90: 그사이 생긴 결정이면 장부를 다시 받아 카드에 보인다
     catch (x) { if (n === askNo.current) setAnswer({ text: (x as Error).message, decisionIds: [], error: true }) } finally { if (n === askNo.current) setAsking(false) } // R91: 옛 질문이 끝나도 새 질문의 진행 표시는 그대로
   }
 
@@ -226,8 +227,9 @@ export default function Ledger() {
         {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} />
           <p className="help mt2">목록이나 여기를 누른 뒤 <kbd>J</kbd> <kbd>K</kbd> 위아래 이동, <kbd>Y</kbd> 맞아요, <kbd>E</kbd> 고치기</p></aside>}
       </div>}
+      {todoErr && q.trim() && <div className="info mt"><span>할 일을 불러오지 못했어요</span><button className="btn sm" onClick={() => setTodoErr(false)}>다시 불러오기</button></div>}
       {todoHits.length > 0 && <section><h2>할 일 {todoHits.length}</h2><div className="list">
-        {todoHits.map(x => <Link key={x.id} className="row" href={`/teams/${t}/todos`}><div style={{ overflowWrap: "anywhere" }}><Hi text={x.task} q={q} /></div>
+        {todoHits.map(x => <Link key={x.id} className="row" href={`/teams/${t}/todos?all=1`}><div style={{ overflowWrap: "anywhere" }}><Hi text={x.task} q={q} /></div>
           <div className="sub" style={{ margin: 0 }}>{x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"}, {x.due ? `${day(x.due)}까지` : "날짜 없음"}{x.done ? ", 끝남" : ""}</div></Link>)}
       </div></section>}
       {unsure.length > 0 && !isLocked(team) && !savedAt && <Link className="btn block mt" href={`/teams/${t}/check`}>{hide ? `AI가 확신하지 못한 결정 ${unsure.length}개 보기` : `확인 필요 ${unsure.length}개 한 장씩 보기`}</Link>}

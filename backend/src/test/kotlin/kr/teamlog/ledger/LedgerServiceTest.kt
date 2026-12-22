@@ -543,6 +543,22 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `팀원 물어보기는 끝나지 않은 팀에서 확인 필요 결정을 근거로 쓰지 않는다`() {
+        val seen = mutableListOf<String>()
+        val ask = kr.teamlog.ask.AskService(ledger, kr.teamlog.llm.LlmClient { _, u -> seen += u; """{"answer":"a","decisions":[]}""" }, db)
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자", status = "unsure"))))
+        assertEquals("NEEDS_CHECK", ledger.decisions(team, minjae).single().status)
+        val harin = db.sql("insert into app_user(email, display_name) values (?, '하린') returning id").param("h${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        members.requestJoin(team, harin, "하린")
+        members.approve(team, minjae, db.sql("select id from team_member where team_id = ? and user_id = ?").params(team, harin).query(Long::class.java).single(), "하린")
+        ask.ask(team, harin, "발표 언제?")
+        assertEquals(0, seen.size) // 팀원에게 보이는 결정이 없으니 AI를 부르지 않는다
+        ask.ask(team, minjae, "발표 언제?")
+        assertEquals(1, seen.size) // 정리 담당은 확인 필요도 근거로
+        assert("18일" in seen.single())
+    }
+
+    @Test
     fun `물어보기는 하루 50번까지, AI가 실패하면 횟수를 돌려주고 빈 장부는 세지 않는다`() {
         var fail = false
         val ask = kr.teamlog.ask.AskService(ledger, kr.teamlog.llm.LlmClient { _, _ -> if (fail) throw IllegalStateException("x") else """{"answer":"a","decisions":[]}""" }, db)

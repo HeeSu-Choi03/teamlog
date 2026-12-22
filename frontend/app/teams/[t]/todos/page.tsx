@@ -15,6 +15,7 @@ export default function Todos() {
   const { t } = useParams<{ t: string }>()
   const team = useTeam()
   const [mine, setMine] = useState(true)
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("all")) Promise.resolve().then(() => setMine(false)) }, []) // CR#90: 검색에서 고른 남의 일도 보이게 팀 전체로
   const [items, setItems] = useState<Todo[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
