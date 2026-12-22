@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useParams, usePathname, useRouter } from "next/navigation"
 import { api, ApiError, day, isEnded, ledgerEpoch, saveLedger, useOnline, type Team } from "@/lib/api"
 import { Icon } from "@/components/Icon"
+import { LoadError } from "@/components/LoadError"
 import { TeamCtx } from "@/components/team"
 import { Sheet } from "@/components/Sheet"
 
@@ -56,16 +57,19 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   const [unread, setUnread] = useState(0)
   useEffect(() => { api<{ count: number }>("/notices/unread").then(x => setUnread(x.count)).catch(() => {}) }, [path])
 
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     const pick = (ts: Team[]) => { const mine = ts.find(x => String(x.id) === t); if (!mine) router.replace("/start"); else setTeam(mine) }
     const since = ledgerEpoch()
     api<Team[]>("/teams").then(ts => { saveLedger("ledger:teams", ts, since); pick(ts) }).catch(e => {
-      if (e instanceof ApiError) { router.replace(e.status === 401 ? "/login" : "/start"); return }
+      // 로그인 끊김은 로그인으로, 팀이 없거나 권한이 없으면 시작으로. 서버 오류는 여기서 다시 시도하게(시작 화면도 같은 목록이라 또 실패한다)
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) { router.replace(e.status === 401 ? "/login" : "/start"); return }
       // 서버에 닿지 못하면 이 탭에서 마지막으로 받은 팀 목록으로(로그아웃·401이면 forgetLedger가 지운다)
       try { const c = JSON.parse(sessionStorage.getItem("ledger:teams") ?? "null"); if (c) { pick(c); return } } catch {}
-      router.replace("/start")
+      setFailed(true)
     })
-  }, [t, router, online]) // 다시 이어지면 팀 목록도 새로(끝나는 날 연장 등)
+  }, [t, router, online, tries]) // 다시 이어지면 팀 목록도 새로(끝나는 날 연장 등)
 
   const base = `/teams/${t}`
   const tabs = [
@@ -89,7 +93,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
         {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
       </nav>
       {sw && <TeamSheet current={t} onClose={() => setSw(false)} />}
-      {team ? children : <div className="body"><div className="skel" /><div className="skel" /></div>}
+      {team ? children : failed ? <div className="body"><LoadError what="팀을" retry={() => { setFailed(false); setTries(n => n + 1) }} /></div> : <div className="body"><div className="skel" /><div className="skel" /></div>}
     </TeamCtx.Provider>
   )
 }

@@ -8,6 +8,7 @@ import { Icon } from "@/components/Icon"
 import { disablePush } from "@/lib/push"
 import { useToast } from "@/components/useToast"
 import { Sheet } from "@/components/Sheet"
+import { LoadError } from "@/components/LoadError"
 
 type Channel = { kind: string; channel: string }
 const TITLE: Record<string, string> = { members: "멤버", reports: "들어온 신고", invite: "초대 링크", import: "대화 가져오기", data: "팀 데이터", me: "내 정보" }
@@ -36,16 +37,18 @@ export default function TeamTab() {
   const [kind, setKind] = useState("SLACK"); const [ch, setCh] = useState("")
   const [err, setErr] = useState<string | null>(null)
 
+  const [failed, setFailed] = useState(false) // 하나라도 못 불러오면 0명·없음으로 보이지 않게 알린다
   const load = useCallback(() => {
-    api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {})
+    const fail = () => setFailed(true)
+    api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(fail)
     api<Channel[]>(`/teams/${t}/channels`).then(setChannels).catch(() => {})
     api<{ workspace: string | null }>(`/teams/${t}/slack`).then(r => setSlack(r.workspace)).catch(() => {})
     // D11: 카톡은 마지막으로 올린 대화가 어디까지인지
     api<{ until: string | null }>(`/teams/${t}/sources/kakao`).then(x => setKakaoUntil(x.until ?? "")).catch(() => setKakaoUntil("?"))
     api<{ account: string; name: string }[]>(`/teams/${t}/accounts/unlinked`).then(setAccounts).catch(() => {})
-    api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(() => {})
-    if (org) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(() => {})
-    if (org) api<typeof reports>(`/teams/${t}/reports`).then(setReports).catch(() => {})
+    api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(fail)
+    if (org) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(fail)
+    if (org) api<typeof reports>(`/teams/${t}/reports`).then(setReports).catch(fail)
   }, [t, org])
   useEffect(() => { load() }, [load])
 
@@ -80,7 +83,7 @@ export default function TeamTab() {
         {Object.entries(TITLE).filter(([k]) => (org || !["invite", "reports"].includes(k)) && (k !== "reports" || reports.length > 0 || sec === "reports"))
           .map(([k, v]) => <Link key={k} href={`?s=${k}`} aria-current={sec === k ? "page" : undefined}>{v}
             {k === "members" && org && pending.length > 0 && <span className="meta">승인 대기 {pending.length}</span>}
-            {k === "reports" && <span className="meta">{reports.length}건</span>}</Link>)}
+            {k === "reports" && !failed && <span className="meta">{reports.length}건</span>}</Link>)}
         {team && <p className="sub">{team.name}<br />{org ? "정리 담당" : "팀원"}, {day(team.endsOn)}까지</p>}
       </nav>}
       <div className="setmain">
@@ -91,6 +94,7 @@ export default function TeamTab() {
         <h1 className="mt">팀 설정</h1>
         <p className="sub">{team?.name} · {org ? "정리 담당" : "팀원"} · {team && day(team.endsOn)}까지</p>
       </>}
+      {failed && <LoadError what="팀 정보를" retry={() => { setFailed(false); load() }} />}
       {err && <p className="err" role="alert">{err}</p>}
 
       {deletionAt && <div className="warn mt"><div className="topic">삭제 예약됨</div><p style={{ marginTop: 4 }}>{new Date(deletionAt).toLocaleString("ko-KR")}에 팀의 모든 기록을 지워요</p>
@@ -98,7 +102,7 @@ export default function TeamTab() {
 
       {!sec && <>
         <div className="list mt">
-          <Link className="row go" href="?s=members"><span>멤버</span><span className="meta">{members.length}명{org && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
+          <Link className="row go" href="?s=members"><span>멤버</span><span className="meta">{failed ? "" : `${members.length}명`}{!failed && org && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
           <Link className="row go" href="?s=import"><span>대화 가져오기</span><span className="meta">{[...new Set(channels.map(c => c.kind === "SLACK" ? "슬랙" : "디스코드"))].join(", ") || "연결 없음"}</span><Icon n="chev" /></Link>

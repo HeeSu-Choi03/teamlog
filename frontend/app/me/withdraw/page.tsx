@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { api } from "@/lib/api"
 import { Icon } from "@/components/Icon"
+import { LoadError } from "@/components/LoadError"
 
 type Blocker = { id: number; name: string }
 
@@ -25,7 +26,7 @@ export default function Withdraw() {
     <main className="body plain">
       <Link className="back" href="/me"><Icon n="back" />내 계정</Link>
       <h1 className="mt">탈퇴하기 전에<br />확인해 주세요</h1>
-      {blockers === null && !err && <div className="skel" />}
+      {blockers === null && (err ? <LoadError msg={err} /> : <div className="skel" />)}
       {blockers?.map(b => (
         <div key={b.id} className="warn mt">
           <div className="topic">넘겨야 할 팀이 있어요</div>
@@ -43,7 +44,7 @@ export default function Withdraw() {
         <div className="row"><dt>나만 남은 팀</dt><dd>7일 뒤 삭제, 이미 예약된 팀은 그날</dd></div>
       </dl>
       <div className="acts"><Link className="btn sm" href="/me/opt-out">탈퇴 전에 내 메시지 빼기</Link></div>
-      {err && <p className="err" role="alert">{err}</p>}
+      {err && blockers !== null && <p className="err" role="alert">{err}</p>}
       <button className="btn danger-fill block mt2" disabled={busy || blockers === null || blockers.length > 0} onClick={withdraw}>{busy ? "탈퇴하는 중" : "탈퇴하기"}</button>
     </main>
   )

@@ -5,6 +5,7 @@ import { api, arrowKeys, day, type Decision, type Quote, type Todo, jo, useOnlin
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { useToast } from "@/components/useToast"
+import { LoadError } from "@/components/LoadError"
 
 /** B8 결정 상세 + B9 결정 고치기 + 문제 신고 */
 export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string; d: string; embedded?: boolean; onChange?: () => void }) {
@@ -65,7 +66,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
   }
 
   if (missing) return <W className={embedded ? undefined : "body"}>{!embedded && <button className="back" onClick={() => router.back()}><Icon n="back" />결정 장부</button>}<div className="empty"><p>없는 결정이에요</p></div></W>
-  if (!dec) return <W className={embedded ? undefined : "body"}>{err ? <p className="err" role="alert">{err}</p> : <><div className="skel" /><div className="skel" /></>}</W>
+  if (!dec) return <W className={embedded ? undefined : "body"}>{err ? <LoadError msg={err} /> : <><div className="skel" /><div className="skel" /></>}</W>
   const hist = [...dec.history].reverse()
   const at = [...(dec.historyAt ?? [])].reverse()
 

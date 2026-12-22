@@ -5,6 +5,7 @@ import { useParams } from "next/navigation"
 import { api, ApiError, day, isEnded, type Decision } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 import { useTeam } from "@/components/team"
+import { LoadError } from "@/components/LoadError"
 
 type Quote = { author: string; at: string; body: string }
 
@@ -52,7 +53,7 @@ export default function Check() {
     } finally { setBusy(false) }
   }
 
-  if (!list) return <main className="body">{err ? <p className="err" role="alert">{err}</p> : <div className="skel" style={{ height: 160 }} />}</main>
+  if (!list) return <main className="body">{err ? <LoadError msg={err} /> : <div className="skel" style={{ height: 160 }} />}</main>
 
   if (!d) {
     const skipped = list.length - handled

@@ -114,6 +114,9 @@ class AuthTest {
         val go = mvc.perform(get("/api/auth/kakao")).andExpect(status().isFound).andReturn().response
         val state = assertNotNull(go.getCookie("tl_oauth_state")).value
         mvc.perform(get("/api/auth/kakao/callback").param("code", "good").param("state", "other").cookie(Cookie("tl_oauth_state", state))).andExpect(status().isForbidden)
+        // 카카오에서 취소: code 없이 error만 → 로그인 화면으로 돌아와 안내
+        mvc.perform(get("/api/auth/kakao/callback").param("error", "access_denied").param("state", state).cookie(Cookie("tl_oauth_state", state)))
+            .andExpect(status().isFound).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl("/login?kakao=cancel"))
         val ids = (1..2).map {
             val t = mvc.perform(get("/api/auth/kakao/callback").param("code", "good").param("state", state).cookie(Cookie("tl_oauth_state", state)))
                 .andExpect(status().isFound).andReturn().response.getCookie("tl_session")!!.value
