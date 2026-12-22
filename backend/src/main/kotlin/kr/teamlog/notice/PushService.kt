@@ -155,17 +155,17 @@ class PushService(
     ).param(noticeId).query { rs, _ ->
         // R80: '결정이 아니에요'로 뺀 결정은 목록처럼 푸시에도 주제·값을 싣지 않는다
         if (rs.getBoolean(10) && rs.getString(3) in setOf("PROPOSED", "CONFIRMED", "RECHECK")) return@query null
-        val t = rs.getLong(1); val who = rs.getString(4) ?: "팀원"; val did = rs.getObject(5) as Long?
-        val topic = rs.getString(6) ?: "결정"; val value = rs.getString(7) ?: ""
+        val t = rs.getLong(1); val did = rs.getObject(5) as Long?
         val (body, url) = when (rs.getString(3)) {
-            "JOIN_REQUEST" -> "참여 요청: $who" to "/teams/$t/team?s=members"
-            "JOINED" -> "새 팀원: $who" to "/teams/$t/team?s=members"
-            "SUMMARIZED" -> "정리 끝: 결정 ${rs.getInt(8)}개, 할 일 ${rs.getInt(9)}개" to "/teams/$t"
-            "PROPOSED" -> "확인된 결정과 다른 말이 나왔어요: $topic" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
-            "CONFIRMED" -> "확인된 결정: $topic $value" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
-            "RECHECK" -> "다시 확인할 할 일: $value ($topic 바뀜)" to "/teams/$t/todos"
-            "DUE_SOON" -> "내일 마감: $value" to "/teams/$t/todos"
-            "DELETION" -> "$who 님이 팀 삭제를 예약했어요 ($value)" to "/teams/$t/team"
+            // R86: 잠금 화면에 뜨므로 사람 이름·결정 값·할 일 내용은 싣지 않는다(앱을 열면 목록에 다 있음)
+            "JOIN_REQUEST" -> "승인 요청이 왔어요" to "/teams/$t/team?s=members"
+            "JOINED" -> "새 팀원이 들어왔어요" to "/teams/$t/team?s=members"
+            "SUMMARIZED" -> "정리를 마쳤어요. 결정 ${rs.getInt(8)}개, 할 일 ${rs.getInt(9)}개" to "/teams/$t"
+            "PROPOSED" -> "확인된 결정과 다른 말이 나왔어요" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
+            "CONFIRMED" -> "결정이 확인됐어요" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
+            "RECHECK" -> "다시 확인할 할 일이 있어요" to "/teams/$t/todos"
+            "DUE_SOON" -> "내일 마감인 할 일이 있어요" to "/teams/$t/todos"
+            "DELETION" -> "팀 삭제가 예약됐어요" to "/teams/$t/team"
             else -> return@query null
         }
         mapOf("title" to rs.getString(2).take(60), "body" to body.take(200), "url" to url) // 암호화 한도(3800바이트) 안에

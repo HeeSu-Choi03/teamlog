@@ -7,6 +7,7 @@ import { Icon } from "@/components/Icon"
 import { LoadError } from "@/components/LoadError"
 import { TeamCtx, TeamRefresh } from "@/components/team"
 import { Sheet } from "@/components/Sheet"
+import { dropForeignPush } from "@/lib/push"
 
 /** B11 팀 전환: 지금 팀을 맨 위 표시, 끝난 팀은 접어 둔다 */
 function TeamSheet({ current, onClose }: { current: string; onClose: () => void }) {
@@ -53,7 +54,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   const online = useOnline()
   const [sw, setSw] = useState(false)
   const [me, setMe] = useState<{ name: string } | null>(null)
-  useEffect(() => { api<{ name: string }>("/auth/me").then(setMe).catch(() => {}) }, [])
+  useEffect(() => { api<{ name: string }>("/auth/me").then(setMe).catch(() => {}); dropForeignPush().catch(() => {}) }, [])
   // 탭을 옮길 때마다 새 알림이 있는지 다시 본다
   const [unread, setUnread] = useState(0)
   useEffect(() => { api<{ count: number }>("/notices/unread").then(x => setUnread(x.count)).catch(() => {}) }, [path])

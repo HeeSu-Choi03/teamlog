@@ -46,6 +46,7 @@ class NoticeService(private val db: JdbcClient) {
              and n.created_at >= coalesce(me.decided_at, me.requested_at)
              and (n.kind <> 'JOIN_REQUEST' or me.role = 'ORGANIZER' or (select anyone_approves from team where id = me.team_id))
              and (case when n.kind in $TO_OWNER then n.member_id = me.id
+                       when n.kind = 'SUMMARIZED' then n.actor_id = me.id -- R86: 정리 끝은 올린 사람에게만(푸시·설정 문구와 같게)
                        else n.actor_id is distinct from me.id and n.member_id is distinct from me.id end)"""
 
     fun list(userId: Long): List<Notice> = db.sql(

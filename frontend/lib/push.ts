@@ -16,6 +16,15 @@ export async function pushOn(): Promise<boolean> {
   return api("/notices/push/subscribe", { body: sub.toJSON() }).then(() => true, () => false)
 }
 
+/** R86: 이 기기의 구독이 지금 계정 것이 아니면(로그아웃 없이 계정이 바뀜) 브라우저 구독을 푼다. 다시 받으려면 알림 설정에서 켠다 */
+export async function dropForeignPush(): Promise<void> {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return
+  const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
+  if (!sub) return
+  const { registered } = await api<{ registered: boolean }>("/notices/push/status", { body: { endpoint: sub.endpoint } })
+  if (!registered) await sub.unsubscribe()
+}
+
 /** P6 알림 켜기: 권한을 묻고 구독해 서버에 알린다. 실패하면 이유를 문장으로 */
 export async function enablePush(publicKey: string): Promise<void> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
