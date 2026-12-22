@@ -43,6 +43,14 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
      * - 원문을 이미 지운 팀은 바꿀 수 없다(되살아난 것처럼 보이지 않게)
      */
     @Transactional
+    /** 지금 끝내기: 서버(KST) 어제로. R83: 이미 끝난 팀이면 늘리기로 잘못 가지 않게 막는다 */
+    fun endNow(teamId: Long, organizerUserId: Long) {
+        members.requireOrganizer(teamId, organizerUserId)
+        val cur = db.sql("select ends_on from team where id = ?").param(teamId).query(LocalDate::class.java).single()
+        check(!cur.isBefore(today())) { "이미 끝난 팀이에요" }
+        setEndsOn(teamId, organizerUserId, today().minusDays(1))
+    }
+
     fun setEndsOn(teamId: Long, organizerUserId: Long, endsOn: LocalDate) {
         db.lockTeam(teamId)
         members.requireOrganizer(teamId, organizerUserId)
@@ -95,8 +103,12 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
                     tx.executeWithoutResult {
                         db.lockTeam(id)
                         // 잠금을 기다리는 사이 끝나는 날이 바뀌었으면 건너뛴다
-                        val n = db.sql("update message m set body = null, author_aliases = null from team t where t.id = ? and t.ends_on = ? and m.team_id = t.id and (m.body is not null or m.author_aliases is not null)")
+                        // R83: 대화 속 이름과 파서 키(작성자·본문 해시)도 원문이라 같이 지운다. msg_key는 not null·팀 안 유일이라 id로
+                        val n = db.sql("update message m set body = null, author_aliases = null, author_name = '(지움)', msg_key = 'x' || m.id from team t where t.id = ? and t.ends_on = ? and m.team_id = t.id and (m.body is not null or m.author_aliases is not null or m.author_name <> '(지움)')")
                             .params(id, end).update()
+                        // R83: 읽기만 하는 팀에 외부 서비스 접근권(봇 토큰)과 채널 연결을 남기지 않는다
+                        if (db.sql("select count(*) from team where id = ? and ends_on = ?").params(id, end).query(Long::class.java).single() > 0)
+                            for (tb in listOf("sync_gate", "slack_channel", "discord_channel", "slack_install", "discord_install")) db.sql("delete from $tb where team_id = ?").param(id).update()
                         // 신고 메모도 원문처럼 개인정보가 담길 수 있어 같이 비운다
                         db.sql("update decision_report r set note = '' from team t where t.id = ? and t.ends_on = ? and r.team_id = t.id and r.note <> ''").params(id, end).update()
                         if (n > 0) raw++

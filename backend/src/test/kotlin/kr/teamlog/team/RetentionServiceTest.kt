@@ -51,8 +51,13 @@ class RetentionServiceTest {
         db.sql("update team set ends_on = ? where id = ?").params(end, team).update()
         svc.purge(end.plusDays(30)) // 하루 전: 그대로
         assertEquals(0L, count("select count(*) from message where team_id = ? and body is null"))
+        db.sql("insert into slack_install(team_id, workspace_id, token_enc) values (?, 'W1', 'enc')").param(team).update()
+        db.sql("insert into slack_channel(team_id, channel_id, last_ts) values (?, 'C1', '0')").param(team).update()
         svc.purge(end.plusDays(31))
         assertEquals(0L, count("select count(*) from message where team_id = ? and body is not null"))
+        assertEquals(0L, count("select count(*) from message where team_id = ? and (author_name <> '(지움)' or msg_key not like 'x%')")) // R83: 이름·파서 키도
+        assertEquals(0L, count("select count(*) from slack_install where team_id = ?")) // R83: 봇 토큰도
+        assertEquals(0L, count("select count(*) from slack_channel where team_id = ?"))
         assertEquals(1L, count("select count(*) from decision where team_id = ?")) // 결정 내용은 남는다
         svc.purge(end.plusYears(1).minusDays(1))
         assertEquals(1L, count("select count(*) from team where id = ?"))
@@ -115,5 +120,12 @@ class RetentionServiceTest {
         svc.purge(end.plusDays(31))
         assertEquals(0L, count("select count(*) from message where team_id = ? and body is not null"))
         assertEquals(0L, db.sql("select count(*) from message where team_id = ? and body is null").param(extended).query(Long::class.java).single())
+    }
+
+    @Test
+    fun `지금 끝내기는 어제로, 이미 끝난 팀은 다시 못 끝낸다`() {
+        svc.endNow(team, minjae)
+        assertEquals(1L, count("select count(*) from team where id = ? and ends_on = current_date - 1 and not ends_on_extended"))
+        assertFailsWith<IllegalStateException> { svc.endNow(team, minjae) }
     }
 }

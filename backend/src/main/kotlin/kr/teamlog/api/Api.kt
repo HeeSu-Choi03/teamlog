@@ -179,7 +179,7 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
     @PutMapping("/{t}/name") fun rename(me: Me, @PathVariable t: Long, @RequestBody b: TeamName) = members.rename(t, me.userId, b.name)
     @PutMapping("/{t}/ends-on") fun endsOn(me: Me, @PathVariable t: Long, @RequestBody b: EndsOn) = retention.setEndsOn(t, me.userId, b.endsOn)
     // 지금 끝내기: 어제를 서버(KST) 날짜로 정한다(기기 시계가 틀려도 보관 기간이 맞게)
-    @PostMapping("/{t}/end") fun end(me: Me, @PathVariable t: Long) = retention.setEndsOn(t, me.userId, RetentionService.today().minusDays(1))
+    @PostMapping("/{t}/end") fun end(me: Me, @PathVariable t: Long) = retention.endNow(t, me.userId)
 }
 
 @RestController
