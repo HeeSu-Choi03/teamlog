@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react"
+import { useCallback, useSyncExternalStore } from "react"
 // 백엔드 호출: 같은 출처(/api, next.config의 rewrites)로 보내 세션 쿠키가 따라가게 한다
 export class ApiError extends Error {
   // data: 서버가 준 ProblemDetail 전체(올리기 멈춤 code·기간 같은 값)
@@ -132,5 +132,6 @@ export async function downloadLedger(t: string | number, name?: string) {
 
 /** 화면 너비 조건(미디어 쿼리). 서버 렌더에서는 false */
 export const useMedia = (q: string) => useSyncExternalStore(
-  f => { const m = matchMedia(q); m.addEventListener("change", f); return () => m.removeEventListener("change", f) },
+  // R99: 구독 함수가 렌더마다 바뀌면 매번 풀고 다시 건다
+  useCallback((f: () => void) => { const m = matchMedia(q); m.addEventListener("change", f); return () => m.removeEventListener("change", f) }, [q]),
   () => matchMedia(q).matches, () => false)

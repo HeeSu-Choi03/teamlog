@@ -48,6 +48,8 @@ export default function Records() {
   const [names, setNames] = useState<string[] | null>(null)
   useEffect(() => { api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.flatMap(m => m.chatName ? [m.chatName] : []))).catch(() => setNames([])) }, [t])
   // A7 빈 팀 홈의 '회의 기록 올리기'에서 오면 회의 기록으로
+  // R99: 칸 밖에 파일을 놓아도 브라우저가 그 파일을 열어 적던 것을 날리지 않게
+  useEffect(() => { const stop = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault() }; window.addEventListener("dragover", stop); window.addEventListener("drop", stop); return () => { window.removeEventListener("dragover", stop); window.removeEventListener("drop", stop) } }, [])
   useEffect(() => { if (new URLSearchParams(window.location.search).get("m") === "meeting") Promise.resolve().then(() => setMode("meeting")) }, [])
   const [busy, setBusy] = useState(false)
   const [over, setOver] = useState(false) // W5 파일을 끌어 올리는 중

@@ -300,7 +300,7 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
 }
 /* D6 장부 PDF: 인쇄할 때는 장부만 */
 @media print{
-  .tabs,.apphead,.noprint,.toast{display:none!important}
+  .tabs,.apphead,.noprint,.toast,.ended{display:none!important}
   .app{max-width:none!important;padding:0!important;border:0!important;background:#fff}
   .body.print{max-width:none!important;padding:0!important}
   .print .tbl{font-size:12px}.print .tbl tr{break-inside:avoid}

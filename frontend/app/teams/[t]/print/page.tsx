@@ -19,7 +19,7 @@ export default function PrintLedger() {
       .then(([ds, todos]) => { setData({ ds, todos }); setErr(null) }).catch(e => setErr(e.message))
   }, [t, tries])
   const printed = useRef(false) // 팀 정보가 다시 와도(연결 복구 등) 인쇄 창은 한 번만
-  useEffect(() => { if (data && team && !printed.current) { const id = setTimeout(() => { printed.current = true; window.print() }, 300); return () => clearTimeout(id) } }, [data, team])
+  useEffect(() => { if (data && team && !printed.current) { let live = true; const id = setTimeout(() => document.fonts.ready.then(() => { if (live && !printed.current) { printed.current = true; window.print() } }), 300); return () => { live = false; clearTimeout(id) } /* R99: 글꼴이 다 온 뒤 */ } }, [data, team])
 
   if (err) return <main id="main" className="body"><LoadError what="장부를" retry={() => setTries(n => n + 1)} /></main>
   if (!data || !team) return <main id="main" className="body"><div className="skel" /></main>
