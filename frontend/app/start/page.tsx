@@ -63,7 +63,7 @@ export default function Start() {
       {mode === "new" && <form onSubmit={create}>
         <button type="button" className="back" onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
         {teams?.length === 0 && <ol className="stage" aria-label="시작하는 순서">
-          <li aria-current="step"><span>1</span>팀 만들기</li><li><span>2</span>초대 링크 공유</li><li><span>3</span>대화 올리기</li>
+          <li aria-current="step"><span>1</span>팀 만들기</li><li><span>2</span>단톡방에 알리기</li><li><span>3</span>6시간 뒤 대화 올리기</li>
         </ol>}
         <h1 tabIndex={-1} style={{ outline: "none" }}>팀 만들기</h1>
         <div className="field"><label htmlFor="n">팀 이름</label><input id="n" className="input" required maxLength={50} value={name} onChange={e => setName(e.target.value)} placeholder="도시재생 캡스톤 3조" /></div>

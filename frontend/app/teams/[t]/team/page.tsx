@@ -279,7 +279,7 @@ export default function TeamTab() {
           <Link className="row go" href={`/teams/${t}/print`}><span>PDF로 저장<span className="sub" style={{ display: "block", margin: 0 }}>결정과 할 일 표, 인쇄 창에서 저장</span></span><Icon n="chev" /></Link>
         </div>
         <h2>지우는 때</h2>
-        {deletionAt ? <p className="sub">삭제가 예약돼서 {new Date(deletionAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}에 모두 지워요</p> : <>
+        {deletionAt ? <p className="sub">삭제가 예약돼서 {new Date(deletionAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}에 모두 지워요</p> : <>
         <dl className="list kv">
           <div className="row"><dt>원문·인용문</dt><dd>{y(team.rawPurgeOn)}</dd></div>
           <div className="row"><dt>결정·할 일·팀</dt><dd>{y(team.teamPurgeOn)}</dd></div>

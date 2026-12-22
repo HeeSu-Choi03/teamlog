@@ -411,7 +411,7 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
         </>}
         <div className="list mt">
           <div className="stat"><span>찾은 결정</span><b>{ds.length}개</b></div>
-          {todos !== null && <div className="stat"><span>사람별 할 일</span><b>{todos.length}개</b></div>}
+          {todos !== null && <div className="stat"><span>찾은 할 일</span><b>{todos.length}개</b></div>}
           <div className="stat"><span>확인이 필요한 것</span><b>{check}개</b></div>
         </div>
         {check > 0 && <p className="sub mt">AI가 확신하지 못한 {check}개는 &quot;확인 필요&quot;에 따로 모았어요</p>}

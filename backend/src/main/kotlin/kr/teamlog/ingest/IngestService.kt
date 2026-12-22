@@ -255,7 +255,7 @@ class IngestService(
         db.lockTeam(teamId)
         members.requireOrganizer(teamId, organizerUserId) // 팀원이 아니면 끝난 팀인지도 알 수 없게 먼저
         db.requireOpen(teamId)
-        val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("모르는 채널 종류") }
+        val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("슬랙이나 디스코드 채널을 골라 주세요") }
         // 같은 채널이 다른 글자로 두 번 연결되지 않게 형식을 좁힌다(디스코드: 앞 0 없는 숫자, 슬랙: 대문자 C·G·D로 시작)
         val ok = if (kind == "DISCORD") channel.matches(Regex("""[1-9]\d{16,19}""")) else channel.matches(Regex("""[CGD][A-Z0-9]{8,}"""))
         require(ok) { "채널 ID를 확인해 주세요(슬랙은 C로 시작하고, 디스코드는 숫자예요)" }
@@ -273,7 +273,7 @@ class IngestService(
     fun disconnectChannel(teamId: Long, organizerUserId: Long, kind: String, channel: String) {
         db.lockTeam(teamId)
         members.requireOrganizer(teamId, organizerUserId)
-        val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("모르는 채널 종류") }
+        val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("슬랙이나 디스코드 채널을 골라 주세요") }
         val n = db.sql("delete from $table where team_id = ? and channel_id = ?").params(teamId, channel).update()
         require(n == 1) { "연결된 채널이 아니에요" }
     }
