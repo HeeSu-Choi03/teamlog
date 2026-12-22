@@ -136,7 +136,7 @@ class PushService(
                join push_subscription s on s.user_id = u.id
                where n.id = ?
                  and n.created_at >= coalesce(m.decided_at, m.requested_at)
-                 and (n.kind <> 'JOIN_REQUEST' or m.role = 'ORGANIZER')
+                 and (n.kind <> 'JOIN_REQUEST' or m.role = 'ORGANIZER' or (select anyone_approves from team where id = m.team_id))
                  -- 정리 끝은 올린 사람에게만(시안 '내가 올린 것만'), 나머지는 한 사람·대상이 된 사람을 뺀다
                  and (case when n.kind = 'SUMMARIZED' then n.actor_id = m.id when n.kind in $TO_OWNER then n.member_id = m.id
                            else n.actor_id is distinct from m.id and n.member_id is distinct from m.id end)

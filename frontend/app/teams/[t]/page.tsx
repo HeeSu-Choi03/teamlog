@@ -96,8 +96,8 @@ export default function Ledger() {
   useEffect(() => {
     if (!wide) return
     const key = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement
-      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || el.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return
+      const el = e.target instanceof Element ? e.target : null
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || el?.closest("input, textarea, select, [contenteditable], [role=textbox], [role=combobox], [role=dialog]") || document.querySelector("dialog[open]")) return
       const k = e.key.toLowerCase()
       if (k === "j" || k === "k") {
         const i = shown.findIndex(d => d.id === cur?.id), n = shown[Math.min(shown.length - 1, Math.max(0, i + (k === "j" ? 1 : -1)))]

@@ -44,7 +44,7 @@ class NoticeService(private val db: JdbcClient) {
            left join decision d on d.id = n.decision_id
            where n.created_at > now() - interval '30 days'
              and n.created_at >= coalesce(me.decided_at, me.requested_at)
-             and (n.kind <> 'JOIN_REQUEST' or me.role = 'ORGANIZER')
+             and (n.kind <> 'JOIN_REQUEST' or me.role = 'ORGANIZER' or (select anyone_approves from team where id = me.team_id))
              and (case when n.kind in $TO_OWNER then n.member_id = me.id
                        else n.actor_id is distinct from me.id and n.member_id is distinct from me.id end)"""
 

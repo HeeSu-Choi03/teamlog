@@ -149,7 +149,11 @@ class MembershipServiceTest {
         assertFailsWith<AccessDenied> { svc.setAnyoneApproves(team, harin, true) }
         svc.setAnyoneApproves(team, minjae, true)
         assertEquals(true, svc.myTeams(harin).single { it["id"] == team }["anyoneApproves"])
-        svc.approve(team, harin, svc.pending(team, harin).single().id, "지민")
+        val p = svc.pending(team, harin).single().id
+        assertFailsWith<IllegalArgumentException> { svc.approve(team, harin, p, "지민") } // 팀원은 올린 대화에 있는 이름만
+        val src = db.sql("insert into source(team_id, kind) values (?, 'PASTE') returning id").param(team).query(Long::class.java).single()
+        db.sql("insert into message(team_id, source_id, msg_key, author_name, at, seq, body) values (?, ?, 'k1', '지민', now(), 1, '안녕')").params(team, src).update()
+        svc.approve(team, harin, p, "지민")
         svc.requireApproved(team, third)
     }
 

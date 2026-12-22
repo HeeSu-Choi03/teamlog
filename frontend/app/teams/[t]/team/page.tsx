@@ -2,7 +2,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, useContext } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { addDays, api, day, downloadLedger, isEnded, kstToday, useMedia, type Member } from "@/lib/api"
+import { addDays, api, ApiError, day, downloadLedger, isEnded, kstToday, useMedia, type Member } from "@/lib/api"
 import { useTeam, TeamRefresh } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { disablePush } from "@/lib/push"
@@ -50,7 +50,8 @@ export default function TeamTab() {
     api<{ until: string | null }>(`/teams/${t}/sources/kakao`).then(x => setKakaoUntil(x.until ?? "")).catch(() => setKakaoUntil("?"))
     api<{ account: string; name: string }[]>(`/teams/${t}/accounts/unlinked`).then(setAccounts).catch(() => {})
     api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(fail)
-    if (approver) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(fail)
+    // 정리 담당이 '정리 담당만'으로 되돌린 뒤의 403은 조용히(팀 정보만 다시 받는다)
+    if (approver) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(x => { if (x instanceof ApiError && x.status === 403) { setPending([]); refreshTeam() } else fail() })
     if (org) api<typeof reports>(`/teams/${t}/reports`).then(setReports).catch(fail)
   }, [t, org, approver])
   useEffect(() => { load() }, [load])
@@ -109,7 +110,7 @@ export default function TeamTab() {
           <Link className="row go" href="?s=members"><span>멤버</span><span className="meta">{failed ? "" : `${members.length}명`}{!failed && approver && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
-          {!org && link && !isEnded(team) && <button className="row go" onClick={() => navigator.clipboard.writeText(link).then(() => toast("링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요"))}><span>초대 링크 복사</span><Icon n="chev" /></button>}
+          {!org && link && !isEnded(team) && <button className="row go" onClick={() => navigator.clipboard.writeText(link).then(() => toast(team?.anyoneApproves ? "링크를 복사했어요. 요청이 오면 팀 탭에서 승인할 수 있어요" : "링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요"))}><span>초대 링크 복사</span><Icon n="chev" /></button>}
           <Link className="row go" href="?s=import"><span>대화 가져오기</span><span className="meta">{[...new Set(channels.map(c => c.kind === "SLACK" ? "슬랙" : "디스코드"))].join(", ") || "연결 없음"}</span><Icon n="chev" /></Link>
         </div>
         <div className="list mt">

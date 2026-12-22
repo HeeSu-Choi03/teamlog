@@ -197,8 +197,11 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     fun approve(teamId: Long, organizerUserId: Long, memberId: Long, chatName: String) {
         db.lockTeam(teamId) // 잠금 먼저, 그다음 권한(그사이 나간 정리 담당이 승인하지 못하게)
         val by = requireApprover(teamId, organizerUserId)
+        db.requireOpen(teamId)
         val name = chatName.trim()
         require(name.length in 1..50) { "대화 속 이름을 1~50자로 골라 주세요" }
+        // D4 팀원이 승인할 때는 올린 대화에 있는 이름만: 남의 이름을 붙여 그 사람 메시지를 빼거나 확인하지 못하게(정리 담당은 그대로)
+        if (by.role != "ORGANIZER") require(db.sql("select count(*) from message where team_id = ? and author_name = ?").params(teamId, name).query(Long::class.java).single() > 0) { "올린 대화에 있는 이름으로 골라 주세요. 아직 대화가 없으면 정리 담당이 승인해요" }
         // 같은 대화 속 이름의 승인된 팀원이 이미 있으면 유일 인덱스로 500이 나지 않게 먼저 409
         check(db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "대화 속 이름이 '$name'인 팀원이 이미 있어요" }
         val n = db.sql("update team_member set status = 'APPROVED', chat_name = ?, decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'PENDING'")
@@ -211,6 +214,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     fun reject(teamId: Long, organizerUserId: Long, memberId: Long) {
         db.lockTeam(teamId)
         val by = requireApprover(teamId, organizerUserId)
+        db.requireOpen(teamId)
         val n = db.sql("update team_member set status = 'REJECTED', decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'PENDING'")
             .params(by.id, memberId, teamId).update()
         check(n == 1) { "거절할 요청이 없어요" }
