@@ -598,4 +598,19 @@ class LedgerServiceTest {
         members.approve(team, minjae, mid(dy), "도윤")
         assertEquals(setOf("APPROVED"), db.sql("select status from team_member where id in (?, ?)").params(mid(hr), mid(dy)).query(String::class.java).list().toSet())
     }
+
+    @Test
+    fun `빼기하면 그 사람 말뿐인 결정은 근거가 비고 장부에는 남으며, 섞인 근거는 남의 말만 보인다`() {
+        val sy = person("서연"); members.requestJoin(team, sy, "서연"); members.approve(team, minjae, mid(sy), "서연")
+        ledger.apply(team, Extraction(listOf(
+            Decision("발표일", "17일(목) 15시", status = "confirmed", evidence = listOf(key.getValue("교수님이 발표 17일 목요일 3시로 당기셨대"))),
+            Decision("장소", "도서관", status = "confirmed", evidence = listOf(key.getValue("좋아"), key.getValue("발표는 18일 금요일로 하자"))),
+        )))
+        assertEquals(1L, ingest.optOutPreview(team, sy)["soleDecisions"])
+        ingest.optOut(team, sy)
+        val ds = ledger.decisions(team, minjae).associateBy { it.topic }
+        assertEquals(setOf("발표일", "장소"), ds.keys)
+        assertEquals(emptyList(), ledger.evidence(team, minjae, ds.getValue("발표일").id))
+        assertEquals(listOf("민재"), ledger.evidence(team, minjae, ds.getValue("장소").id).map { it.author })
+    }
 }
