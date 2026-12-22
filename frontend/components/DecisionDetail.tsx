@@ -72,7 +72,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
   }
 
   if (missing) return <W id={embedded ? undefined : "main"} className={embedded ? undefined : "body"}>{!embedded && <button className="back" onClick={() => router.back()}><Icon n="back" />결정 장부</button>}<div className="empty"><p>없는 결정이에요</p></div></W>
-  if (!dec) return <W id={embedded ? undefined : "main"} className={embedded ? undefined : "body"}>{!embedded && <h1 className="sr-only">결정</h1>}{err ? <LoadError msg={err} /> : <><div className="skel" aria-busy="true" /><div className="skel" /></>}</W>
+  if (!dec) return <W id={embedded ? undefined : "main"} className={embedded ? undefined : "body"}>{!embedded && <h1 className="sr-only">결정</h1>}{err ? <LoadError msg={err} retry={() => { setErr(null); load() }} /> : <><div className="skel" aria-busy="true" /><div className="skel" /></>}</W>
   const hist = [...dec.history].reverse()
   const at = [...(dec.historyAt ?? [])].reverse()
   const by = [...(dec.historyBy ?? [])].reverse()

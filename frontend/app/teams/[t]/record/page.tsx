@@ -38,8 +38,9 @@ export default function Record() {
   const wait = up.waiting || up.failed
   useEffect(() => {
     // 못 불러왔는데 '결정 없음·말한 사람은 나'로 보이면 중복 결정·잘못된 작성자가 생긴다: 실패는 따로 알리고 기록을 막는다
-    api<Decision[]>(`/teams/${t}/decisions`).then(x => setDs(x)).catch(() => setFailT(t))
-    api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.map(m => m.chatName ?? m.writtenName))).catch(() => setFailT(t))
+    // CR#94: 둘 다 받은 뒤에야 막기를 푼다(다시 불러오는 동안 기록 버튼이 먼저 열리지 않게)
+    Promise.all([api<Decision[]>(`/teams/${t}/decisions`), api<Member[]>(`/teams/${t}/members`)])
+      .then(([x, ms]) => { setDs(x); setNames(ms.map(m => m.chatName ?? m.writtenName)); setFailT(null) }).catch(() => setFailT(t))
   }, [t, tries])
   useEffect(() => {
     // 공유로 들어오면 ?text= 로 메시지를 채운다
@@ -116,7 +117,7 @@ export default function Record() {
           <Check on={told} onClick={() => setTold(v => !v)}>이 단톡에 참여하고 있고, 단톡에 팀로그를 쓴다고 미리 알렸어요</Check>
           <Check on={abroad} onClick={() => setAbroad(v => !v)}>정리를 위해 대화를 해외 AI 서비스로 보내는 데 동의해요(국외 이전)</Check>
         </div>
-        {loadFail && <LoadError what="결정과 팀원을" retry={() => { setFailT(null); setTries(n => n + 1) }} />}
+        {loadFail && <LoadError what="결정과 팀원을" retry={() => setTries(n => n + 1)} />}
         {err && <p className="err" role="alert">{err}</p>}
         {!busy && !loadFail && !wait && (!told || !abroad || !text.trim() || !name.trim() || !value.trim()) && <p className="help">메시지와 결정을 다 적고 두 가지 동의에 체크하면 기록할 수 있어요</p>}
         <div className="foot">
