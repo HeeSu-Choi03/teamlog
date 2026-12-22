@@ -154,7 +154,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
         <Sheet label="rp" busy={busy} onClose={() => setReport(false)}>
           <form onSubmit={sendReport}>
             <h2 id="rp" style={{ marginTop: 0 }}>무엇이 문제인가요?</h2>
-            <div className="mt" role="radiogroup" onKeyDown={arrowKeys}>
+            <div className="mt" role="radiogroup" aria-label="문제 종류" onKeyDown={arrowKeys}>
               {([["WRONG", "잘못 정리됐어요"], ["PRIVACY", "개인정보가 보여요"]] as const).map(([k, l]) =>
                 <button type="button" key={k} role="radio" aria-checked={kind === k} tabIndex={kind === k ? 0 : -1} data-autofocus={kind === k ? "" : undefined} className={`opt${kind === k ? " on" : ""}`} onClick={() => setKind(k)}><span className="radio" />{l}</button>)}
             </div>

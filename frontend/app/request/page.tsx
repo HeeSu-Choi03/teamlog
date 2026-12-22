@@ -21,7 +21,7 @@ export default function Request() {
       <h1>내 정보 열람·삭제 요청</h1>
       <p className="sub">팀로그를 쓰지 않아도 요청할 수 있어요. 10일 안에 메일로 답해요</p>
       <form onSubmit={send}>
-        <div className="mt" role="radiogroup" onKeyDown={arrowKeys}>
+        <div className="mt" role="radiogroup" aria-label="요청 종류" onKeyDown={arrowKeys}>
           {([["DELETE", "내 메시지를 지워 주세요"], ["ACCESS", "저장된 내 정보를 보여 주세요"]] as const).map(([k, l]) =>
             <button type="button" key={k} role="radio" aria-checked={f.kind === k} tabIndex={f.kind === k ? 0 : -1} className={`opt${f.kind === k ? " on" : ""}`} onClick={() => setF({ ...f, kind: k })}><span className="radio" />{l}</button>)}
         </div>

@@ -70,7 +70,7 @@ export default function Check() {
   return (
     <main id="main" className="body">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <Link className="back" href={`/teams/${t}`} aria-label="결정 장부"><Icon n="back" /><span aria-hidden>확인 필요 {i + 1} / {list.length}</span></Link>
+        <Link className="back" href={`/teams/${t}`} aria-label={`확인 필요 ${i + 1} / ${list.length}, 결정 장부로`}><Icon n="back" /><span aria-hidden>확인 필요 {i + 1} / {list.length}</span></Link>
         <button className="btn ghost sm" onClick={next} disabled={busy}>건너뛰기</button>
       </div>
       <div id="card" tabIndex={-1} aria-label={`확인 필요 ${list.length}개 중 ${i + 1}번째`} role="group">

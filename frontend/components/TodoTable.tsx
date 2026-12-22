@@ -57,7 +57,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
   )
 
   return <>
-    <div className="chips mt">{chip("open", "진행 중")}{chip("recheck", "다시 확인")}{chip("none", "담당자 없음")}{chip("done", "끝난 것")}</div>
+    <div className="chips mt" role="group" aria-label="할 일 거르기">{chip("open", "진행 중")}{chip("recheck", "다시 확인")}{chip("none", "담당자 없음")}{chip("done", "끝난 것")}</div>
     {pickable && picked.length > 0 && (
       <div className="bulk mt" role="toolbar" aria-label={`${picked.length}개 고름`} aria-busy={busy}>
         <span>{picked.length}개 고름</span>

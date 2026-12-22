@@ -184,7 +184,7 @@ export default function TeamTab() {
         {members.map(m => (
           <div key={m.id} className="stat" style={{ flexWrap: "wrap" }}>
             <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: "1 0 auto", maxWidth: "100%" }}><span className="av">{Array.from(m.chatName ?? m.writtenName)[0]}</span>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.chatName ?? m.writtenName}</span>{m.role === "ORGANIZER" && <span className="tag">정리 담당</span>}</span>
+              <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{m.chatName ?? m.writtenName}</span>{m.role === "ORGANIZER" && <span className="tag">정리 담당</span>}</span>
             {live && m.id !== team?.memberId && (
               <span style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
                 <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>

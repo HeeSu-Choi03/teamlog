@@ -17,6 +17,7 @@ button:disabled{opacity:.5;cursor:default}
 .app{max-width:480px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;background:var(--bg)}
 .body{flex:1;padding:0 var(--s4) calc(96px + env(safe-area-inset-bottom))}
 .body.plain{padding-bottom:var(--s6)}
+html{scroll-padding-top:72px;scroll-padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 h1,.h1{font-size:22px;line-height:1.35;font-weight:700;letter-spacing:-.01em}
 h2{font-size:15px;font-weight:700;color:var(--ink-2);margin:var(--s5) 0 var(--s2)}
 p{font-size:16px;line-height:1.6}
@@ -67,10 +68,10 @@ button.row:first-child{border-top:0}
 .foot{position:sticky;bottom:0;padding:var(--s3) 0 calc(var(--s4) + env(safe-area-inset-bottom));background:var(--bg);display:flex;gap:var(--s2);margin-top:var(--s5)}
 .foot .btn{flex:1;white-space:normal;text-align:center}
 /* 아래 고정 탭이 있는 화면: 붙는 자리를 탭 위로(탭에 주 버튼이 가리지 않게). 넓은 화면은 탭이 옆으로 가서 해당 없음 */
-@media (max-width:1023px){.app:has(.tabs)>.body .foot:not(.sheet .foot){bottom:calc(64px + env(safe-area-inset-bottom));padding-bottom:var(--s3)}}
+@media (max-width:1023px){.app:has(.tabs)>.body.plain{padding-bottom:calc(96px + env(safe-area-inset-bottom))}.app:has(.tabs)>.body .foot:not(.sheet .foot){bottom:calc(64px + env(safe-area-inset-bottom));padding-bottom:var(--s3)}}
 .pane .foot{background:var(--surface)}
 ul.plain{list-style:none;margin:0;padding:0}
-.todo{display:flex;gap:var(--s3);padding:var(--s4);border-top:1px solid var(--line);align-items:flex-start}
+.todo{display:flex;flex-wrap:wrap;gap:var(--s3);padding:var(--s4);border-top:1px solid var(--line);align-items:flex-start}
 .todo:first-child{border-top:0}
 .box{width:44px;height:44px;margin:-10px -10px -10px -10px;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;flex:none}
 .box span{width:24px;height:24px;border:2px solid var(--ink-3);border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:#fff}
@@ -117,6 +118,7 @@ dialog.sheet>.sheet-body{padding:20px 16px calc(16px + env(safe-area-inset-botto
 .opt.on .radio,.radio.on{border:7px solid var(--accent)}
 .row.pick{gap:var(--s3)}
 .row.pick.on{background:var(--accent-weak)}
+.row.pick.on .sub,.info .sub{color:var(--ink-2)}
 .sheet .list{overflow:hidden}
 .sheet .list .row:focus-visible{outline-offset:-2px}
 .empty{text-align:center;padding:48px 16px;color:var(--ink-2)}
@@ -124,6 +126,7 @@ dialog.sheet>.sheet-body{padding:20px 16px calc(16px + env(safe-area-inset-botto
 .code6{letter-spacing:.5em;font-size:24px;font-weight:700;text-align:center}
 .muted{color:var(--ink-3)}
 .mt{margin-top:var(--s4)} .mt2{margin-top:var(--s5)}
+body:has(.foot) .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;font-size:15px;z-index:20;max-width:440px;width:calc(100% - 32px)}
 .skel{background:#efebe5;border-radius:12px;height:72px;margin-top:12px}
 @media (prefers-reduced-motion:no-preference){.skel{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.6}}}
@@ -218,7 +221,7 @@ li+li>.row.note{border-top:1px solid var(--line)}
 .tbl tbody tr:first-child td{border-top:0}
 .tbl tr.on{background:var(--accent-weak)}
 .tbl td>.tag,.tbl td>span+.btn,.tbl td>.tag+.btn{margin-right:6px}
-.tbl input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);margin:0}
+.tbl input[type=checkbox]{width:24px;height:24px;accent-color:var(--accent);margin:0}
 .th-sort{background:none;border:0;font:inherit;color:inherit;padding:0;min-height:32px;cursor:pointer}
 .bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:var(--r-lg);background:var(--ink);color:#fff}
 .bulk>span{margin-right:auto;font-weight:500}

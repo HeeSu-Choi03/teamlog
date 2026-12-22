@@ -104,11 +104,12 @@ export default function Ledger() {
     (fe === "all" || (fe === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (fe === "changed" && d.history.length > 1) || (fe === "mine" && myDs.includes(d.id))) &&
     (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, fe, q, hide, myDs])
   const cur = wide ? ((ds ?? []).find(x => x.id === sel) ?? shown[0]) : undefined // 고른 결정은 필터에서 빠져도 그대로 둔다
-  // W3 키보드: J·K 이동, Y 맞아요, E 고치기(입력 중이거나 시트가 열려 있으면 그대로)
+  // W3 키보드: J·K 이동, Y 맞아요, E 고치기. R88: 목록 줄이나 상세에 포커스가 있을 때만(WCAG 2.1.4, 음성 입력이 잘못 누르지 않게)
   useEffect(() => {
     if (!wide) return
     const key = (e: KeyboardEvent) => {
       const el = e.target instanceof Element ? e.target : null
+      if (!el?.closest("a.row, #detail")) return
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || el?.closest("input, textarea, select, [contenteditable], [role=textbox], [role=combobox], [role=dialog]") || document.querySelector("dialog[open]")) return
       const k = e.key.toLowerCase()
       if (k === "j" || k === "k") {
@@ -202,6 +203,7 @@ export default function Ledger() {
           {team?.role === "ORGANIZER" && joined !== null && <p className="sub mt">{joined > 1 ? `들어온 팀원 ${joined - 1}명` : "아직 들어온 팀원이 없어요"}. <Link href={`/teams/${t}/team?s=invite`}>초대 링크 보기</Link></p>}</>}
         </div>
       )}
+      {ds && ds.length > 0 && (q.trim() || fe !== "all") && <p role="status" className="sr-only">결정 {shown.length}개</p>}
       {ds && ds.length > 0 && shown.length === 0 && !answer && <div className="empty"><p>{hide && !q.trim() && fe === "all" ? "아직 확인된 결정이 없어요" : "맞는 결정이 없어요"}</p></div>}
       {hide && shown.length > 0 && <h2>지금 유효한 결정</h2>}
       {shown.length > 0 && <div className={cur ? "split mt" : undefined}>
@@ -221,7 +223,7 @@ export default function Ledger() {
           ))}
         </div>
         {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} />
-          <p className="help mt2" aria-hidden="true"><kbd>J</kbd> <kbd>K</kbd> 위아래 이동, <kbd>Y</kbd> 맞아요, <kbd>E</kbd> 고치기</p></aside>}
+          <p className="help mt2">목록이나 여기를 누른 뒤 <kbd>J</kbd> <kbd>K</kbd> 위아래 이동, <kbd>Y</kbd> 맞아요, <kbd>E</kbd> 고치기</p></aside>}
       </div>}
       {todoHits.length > 0 && <section><h2>할 일 {todoHits.length}</h2><div className="list">
         {todoHits.map(x => <Link key={x.id} className="row" href={`/teams/${t}/todos`}><div style={{ overflowWrap: "anywhere" }}><Hi text={x.task} q={q} /></div>

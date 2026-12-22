@@ -86,7 +86,7 @@ export default function Todos() {
           onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }), x.done ? "끝냄을 풀었어요" : "끝낸 일로 옮겼어요")}>
           <span>{x.done && <Icon n="check" />}</span>
         </button>
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: "1 1 160px", minWidth: 0 }}>
           <div className={x.done ? "done-t" : undefined} style={{ fontSize: 16, lineHeight: 1.5, overflowWrap: "anywhere" }}>{x.task}</div>
           <div className="due">{x.due ? `${day(x.due)}까지` : "날짜 없음"}
             {late && <span className="tag warn" style={{ marginLeft: 6 }}>마감 지남</span>}
