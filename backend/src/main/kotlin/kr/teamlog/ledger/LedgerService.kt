@@ -72,7 +72,7 @@ fun chunks(msgs: List<KakaoMessage>, limit: Int): List<List<KakaoMessage>> {
 }
 
 /** 같은 주제 판단: 공백을 빼고 소문자로 */
-fun normTopic(s: String) = s.filterNot { it.isWhitespace() || Character.getType(it) == Character.FORMAT.toInt() }.lowercase() // 제로폭 등 서식 문자도 무시
+fun normTopic(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC).filterNot { it.isWhitespace() || Character.getType(it) == Character.FORMAT.toInt() }.lowercase() // 제로폭 등 서식 문자도 무시
 
 /** 팀 단위로 장부·업로드·빼기를 한 줄로 세운다(동시 실행 때 중복·누락 방지) */
 fun JdbcClient.lockTeam(teamId: Long) {
