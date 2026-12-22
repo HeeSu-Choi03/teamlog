@@ -2,7 +2,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, useContext } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { addDays, api, ApiError, day, downloadLedger, isEnded, jo, isLocked, kstToday, useMedia, type Member } from "@/lib/api"
+import { addDays, api, ApiError, day, downloadLedger, forgetLedger, isEnded, jo, isLocked, kstToday, useMedia, type Member } from "@/lib/api"
 import { useTeam, TeamRefresh } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { disablePush } from "@/lib/push"
@@ -280,7 +280,7 @@ export default function TeamTab() {
       {sec === "me" && <>
       <div className="list">
         <Link className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} href={`/me/opt-out?t=${t}`}>내 메시지 빼기</Link>
-        <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => confirm("팀에서 나갈까요?\n\n내 메시지와 정리된 결정은 팀에 남아요. 메시지는 나간 뒤에도 뺄 수 있지만, 다른 팀원이 같은 대화 속 이름을 쓰면 정리 담당에게 부탁해야 해요.\n맡은 할 일은 담당자 없음이 되고, 다시 들어오려면 초대 링크로 요청해요") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); router.replace("/start") })}>팀 나가기</button>
+        <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => confirm("팀에서 나갈까요?\n\n내 메시지와 정리된 결정은 팀에 남아요. 메시지는 나간 뒤에도 뺄 수 있지만, 다른 팀원이 같은 대화 속 이름을 쓰면 정리 담당에게 부탁해야 해요.\n맡은 할 일은 담당자 없음이 되고, 다시 들어오려면 초대 링크로 요청해요") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); forgetLedger() /* R144: 나간 팀의 저장본을 남기지 않는다 */; router.replace("/start") })}>팀 나가기</button>
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).then(() => router.replace("/login"), () => alert("로그아웃하지 못했어요. 연결을 확인하고 다시 해 주세요"))}><Icon n="out" />로그아웃</button>
       </div>
       </>}

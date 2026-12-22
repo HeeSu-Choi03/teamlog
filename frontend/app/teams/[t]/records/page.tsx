@@ -251,7 +251,7 @@ export default function Records() {
         </>}
         {mode === "paste" && <>
           <div className="field"><label htmlFor="d">대화한 날</label><input id="d" type="date" className="input" value={date} max={today()} onChange={e => setDate(e.target.value)} /></div>
-          <div className="field"><label htmlFor="p">복사한 대화</label><textarea id="p" className="input" required maxLength={300000} value={text} onChange={e => setText(e.target.value)} placeholder="[민재] [오후 9:31] 발표는 17일로 하자" /></div>
+          <div className="field"><label htmlFor="p">복사한 대화</label><textarea id="p" className="input" required value={text} onChange={e => { if (e.target.value.length > 300_000) { setErr("글이 너무 길어요. 30만 자씩 나눠서 올려 주세요"); return } setText(e.target.value) }} placeholder="[민재] [오후 9:31] 발표는 17일로 하자" /></div>
         </>}
         {mode === "meeting" && <>
           <div className="field"><label htmlFor="s">회의 시작</label><input id="s" type="datetime-local" className="input" value={start} max={today() + "T23:59"} onChange={e => setStart(e.target.value)} /></div>
@@ -284,7 +284,7 @@ export default function Records() {
               try { const x = transcriptText(await readText(f), f.name); if (x.length > 300_000) { setErr("글이 너무 길어요. 30만 자씩 나눠서 올려 주세요"); return }; setText(x) } catch { setErr("파일을 읽지 못했어요. 다시 골라 주세요") }
             }} />
             <p className="help">받아쓰기 앱에서 내보낸 글(.txt, .vtt, .srt)을 고르면 아래 칸에 넣어요</p></div>
-          <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required maxLength={300000} value={text} onChange={e => setText(e.target.value)} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>
+          <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required value={text} onChange={e => { if (e.target.value.length > 300_000) { setErr("글이 너무 길어요. 30만 자씩 나눠서 올려 주세요"); return } setText(e.target.value) }} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>
         </>}
         {chat && up.failed ? <div className="info" role="alert"><span>올릴 수 있는 때를 불러오지 못했어요</span><button type="button" className="btn sm" onClick={up.retry}>다시 불러오기</button></div>
         : wait && (from === null

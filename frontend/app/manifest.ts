@@ -4,7 +4,7 @@ import type { MetadataRoute } from "next"
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "팀로그", short_name: "팀로그", start_url: "/", display: "standalone",
-    background_color: "#f7f4f1", theme_color: "#067070",
+    background_color: "#f8f5f2", theme_color: "#f8f5f2", // R144: 화면 배경(--bg)과 같게
     id: "/", scope: "/", lang: "ko",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
