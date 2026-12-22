@@ -52,6 +52,10 @@ class SlackInstallTest {
         assertEquals("우리 워크스페이스", slack.workspace(team, me))
         var used: String? = null
         slack.slackApi = { t -> used = t; SlackApi { _, _ -> mapOf("ok" to true, "messages" to emptyList<Any>(), "has_more" to false) } }
+        // R92: 연결하지 않은 채널은 밖에 묻지 않고, 한도 행도 만들지 않는다
+        assertFailsWith<kr.teamlog.team.AccessDenied> { slack.syncSlack(team, me, "C9") }
+        assertEquals(null, used)
+        assertEquals(0L, count("select count(*) from sync_gate where team_id = ?", team))
         db.sql("insert into slack_channel(team_id, channel_id) values (?, 'C1')").param(team).update()
         slack.syncSlack(team, me, "C1")
         assertEquals("xoxb-abc", used)
