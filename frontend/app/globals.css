@@ -114,6 +114,7 @@ dialog.sheet>.sheet-body{padding:20px 16px calc(16px + env(safe-area-inset-botto
 .row.pick{gap:var(--s3)}
 .row.pick.on{background:var(--accent-weak)}
 .sheet .list{overflow:hidden}
+.sheet .list .row:focus-visible{outline-offset:-2px}
 .empty{text-align:center;padding:48px 16px;color:var(--ink-2)}
 .empty p{font-size:15px}
 .code6{letter-spacing:.5em;font-size:24px;font-weight:700;text-align:center}
