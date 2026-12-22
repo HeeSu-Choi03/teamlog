@@ -122,7 +122,7 @@ dialog.sheet>.sheet-body{padding:20px 16px calc(16px + env(safe-area-inset-botto
 .radio{width:22px;height:22px;border-radius:50%;border:2px solid var(--ink-3);flex:none}
 .opt.on .radio,.radio.on{border:7px solid var(--accent)}
 .row.pick{gap:var(--s3)}
-.row.pick.on{background:var(--accent-weak)}
+.row.pick.on{background:var(--accent-weak)}.row.pick.on .meta,.tbl tr.on .meta,.tbl tr.on .sub{color:var(--ink-2)} /* R143: 연한 강조 배경 위 흐린 글씨 대비 */
 .row.pick.on .sub,.info .sub{color:var(--ink-2)}
 .sheet .list{overflow:hidden}
 .sheet .list .row:focus-visible{outline-offset:-2px}
@@ -228,7 +228,7 @@ li+li>.row.note{border-top:1px solid var(--line)}
 .tbl tr.on{background:var(--accent-weak)}
 .tbl td>.tag,.tbl td>span+.btn,.tbl td>.tag+.btn{margin-right:6px}
 .tbl input[type=checkbox]{width:24px;height:24px;accent-color:var(--accent);margin:0}
-.th-sort{background:none;border:0;font:inherit;color:inherit;padding:0;min-height:32px;cursor:pointer}
+.th-sort{background:none;border:0;font:inherit;color:inherit;padding:0;min-height:44px;cursor:pointer} /* R143 */
 .bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:var(--r-lg);background:var(--ink);color:#fff}
 .bulk>span{margin-right:auto;font-weight:500}
 .bulk .input{width:auto;min-height:44px;margin:0}
