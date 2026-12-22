@@ -143,7 +143,7 @@ export default function Ledger() {
         <p style={{ margin: "4px 0 0", overflowWrap: "anywhere" }}>{q1.topic}: {q1.value} <span style={{ color: "var(--ink-2)", fontSize: 14 }}>(AI 추정)</span></p>
         <div className="acts">
           <button className="btn primary sm" disabled={qBusy} onClick={() => sure(q1)}>맞아요</button>
-          <Link className="btn sm" href={`/teams/${t}/d/${q1.id}`}>아니에요</Link>
+          <Link className="btn sm" href={`/teams/${t}/d/${q1.id}?fix=1`}>아니에요</Link>
           <button className="btn ghost sm" onClick={() => later(q1.id)}>모르겠어요</button>
         </div>
       </section>}
@@ -215,7 +215,7 @@ export default function Ledger() {
         {todoHits.map(x => <Link key={x.id} className="row" href={`/teams/${t}/todos`}><div style={{ overflowWrap: "anywhere" }}><Hi text={x.task} q={q} /></div>
           <div className="sub" style={{ margin: 0 }}>{x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"}, {x.due ? `${day(x.due)}까지` : "날짜 없음"}{x.done ? ", 끝남" : ""}</div></Link>)}
       </div></section>}
-      {hide && unsure.length > 0 && <Link className="btn block mt" href={`/teams/${t}/check`}>AI가 확신하지 못한 결정 {unsure.length}개 보기</Link>}
+      {unsure.length > 0 && !isEnded(team) && !savedAt && <Link className="btn block mt" href={`/teams/${t}/check`}>{hide ? `AI가 확신하지 못한 결정 ${unsure.length}개 보기` : `확인 필요 ${unsure.length}개 한 장씩 보기`}</Link>}
       {member && mine > 0 && <p className="sub mt">내 할 일 {mine}개는 <Link href={`/teams/${t}/todos`}>할 일 탭</Link>에 있어요</p>}
       {isEnded(team) && <Retention />}
     </main>

@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { api, arrowKeys, day, type Decision, type Quote, type Todo, jo, useOnline } from "@/lib/api"
 import { useTeam } from "@/components/team"
@@ -9,7 +9,7 @@ import { LoadError } from "@/components/LoadError"
 import { Sheet } from "@/components/Sheet"
 
 /** B8 결정 상세 + B9 결정 고치기 + 문제 신고 */
-export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string; d: string; embedded?: boolean; onChange?: () => void }) {
+export function DecisionDetail({ t, d, embedded = false, onChange, startFix = false }: { t: string; d: string; embedded?: boolean; onChange?: () => void; startFix?: boolean }) {
   const W = embedded ? "section" : "main" // 넓은 화면 장부 오른쪽 칸에서는 뒤로 가기 없이
   const router = useRouter()
   const team = useTeam()
@@ -29,8 +29,10 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
   const [note, setNote] = useState("")
   const [err, setErr] = useState<string | null>(null)
 
+  const fixOnce = useRef(startFix) // R81: '아니에요'로 들어오면 고치기 시트를 바로 연다(한 번만)
   const load = useCallback(() => api<Decision[]>(`/teams/${t}/decisions`).then(all => {
     const x = all.find(y => String(y.id) === d); if (x) setDec(x); else setMissing(true)
+    if (x && fixOnce.current) { fixOnce.current = false; setEdit(x.value) }
   }).catch(e => setErr(e.message)), [t, d])
   const [sheetErr, setSheetErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
