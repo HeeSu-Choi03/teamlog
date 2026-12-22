@@ -24,7 +24,7 @@ data class LedgerDecision(
     val proposed: String? = null, // 확정 값과 다른 AI 후보
     val historyAt: List<String?> = emptyList(), // history와 같은 순서의 바뀐 시각(KST, 첫 이전 값은 모름 = null)
     val confirmedBy: String? = null, // 확인한 팀원의 단톡 이름(나간 사람은 null)
-    val historyBy: List<String?> = emptyList(), // history와 같은 순서의 바꾼 사람(AI 정리면 "AI 정리", 첫 이전 값·나간 사람은 null)
+    val historyBy: List<String?> = emptyList(), // history와 같은 순서의 바꾼 사람(AI 정리면 "AI 정리", 첫 이전 값·나간 사람·V30 이전 기록은 null)
 )
 
 private val log = org.slf4j.LoggerFactory.getLogger(LedgerService::class.java)
@@ -204,7 +204,7 @@ class LedgerService(
                 added[0]++
                 id = db.sql("insert into decision(team_id, topic, topic_norm, value, status, evidence_at) values (?, ?, ?, ?, ?, ?) returning id")
                     .params(teamId, topic, normTopic(topic), d.value, status, evAt).query(Long::class.java).single()
-                db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)")
+                db.sql("insert into decision_change(decision_id, old_value, new_value, by_ai) values (?, ?, ?, true)")
                     .params(listOf<Any?>(id, d.previous, d.value)).update()
             } else {
                 id = cur[0] as Long
@@ -221,7 +221,7 @@ class LedgerService(
                         if (proposed != null) db.notice(teamId, "PROPOSED", actorId = actorId, decisionId = id, value = proposed)
                     }
                 } else if (value != d.value) {
-                    db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(id, value, d.value).update()
+                    db.sql("insert into decision_change(decision_id, old_value, new_value, by_ai) values (?, ?, ?, true)").params(id, value, d.value).update()
                     // 결정 아님으로 뺀 주제가 다른 값으로 돌아오면 사람이 다시 보게 확인 필요로
                     db.sql("update decision set value = ?, status = ?, updated_at = now() where id = ?").params(d.value, if (cur[2] == "DISMISSED") "NEEDS_CHECK" else status, id).update()
                     if (cur[2] == "DISMISSED") added[0]++
@@ -372,7 +372,7 @@ class LedgerService(
                             where c.decision_id = d.id and c.old_value is not null
                               and c.id = (select min(id) from decision_change where decision_id = d.id)
                           union all
-                          select case when c.changed_by is null then 'AI 정리' else (select coalesce(m.chat_name, m.written_name) from team_member m where m.id = c.changed_by and m.status = 'APPROVED') end,
+                          select case when c.by_ai then 'AI 정리' else (select coalesce(m.chat_name, m.written_name) from team_member m where m.id = c.changed_by and m.status = 'APPROVED') end,
                                  c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}'),
                       (select coalesce(m.chat_name, m.written_name) from team_member m where m.id = d.confirmed_by and m.status = 'APPROVED')
                from decision d where d.team_id = ? and d.status <> 'DISMISSED' order by d.updated_at desc""",
