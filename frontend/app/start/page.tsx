@@ -65,7 +65,7 @@ export default function Start() {
       </>}
 
       {mode === "new" && <form onSubmit={create}>
-        <button type="button" className="back" onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
+        <button type="button" className="back" disabled={busy} onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
         {teams?.length === 0 && <ol className="stage" aria-label="시작하는 순서">
           <li aria-current="step"><span>1</span>팀 만들기</li><li><span>2</span>단톡방에 알리기</li><li><span>3</span>6시간 뒤 대화 올리기</li>
         </ol>}
@@ -85,7 +85,7 @@ export default function Start() {
       </form>}
 
       {mode === "link" && <form onSubmit={go}>
-        <button type="button" className="back" onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
+        <button type="button" className="back" disabled={busy} onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
         <h1 tabIndex={-1} style={{ outline: "none" }}>초대 링크 붙여넣기</h1>
         <div className="field"><label htmlFor="l">받은 초대 링크</label><input id="l" className="input" required value={link} onChange={e => setLink(e.target.value)} /></div>
         {err && <p className="err" role="alert">{err}</p>}

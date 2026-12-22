@@ -1,5 +1,5 @@
 "use client"
-import { Fragment, useEffect, useState, useCallback } from "react"
+import { Fragment, useEffect, useState, useCallback, useRef } from "react"
 import Link from "next/link"
 import { useParams, usePathname, useRouter } from "next/navigation"
 import { api, ApiError, day, isEnded, ledgerEpoch, saveLedger, useOnline, type Team } from "@/lib/api"
@@ -62,9 +62,10 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   const [failT, setFailT] = useState<string | null>(null) // 실패한 팀(다른 팀으로 가면 저절로 풀림)
   const failed = failT === t
   // 다시 받기는 조용히: 실패해도 지금 팀 정보를 그대로 둔다(옛 저장본이나 실패 화면으로 바꾸지 않게)
+  const refreshNo = useRef(0) // CR#96: 겹친 다시 받기 중 늦게 온 옛 응답이 새 초대 링크를 옛 것으로 되돌리지 않게
   const refreshTeam = useCallback(() => {
-    const since = ledgerEpoch()
-    api<Team[]>("/teams").then(ts => { saveLedger("ledger:teams", ts, since); const mine = ts.find(x => String(x.id) === t); if (mine) setTeam(cur => cur && cur.id !== mine.id ? cur : mine) }).catch(() => {}) // R118: 그사이 팀을 바꿨으면 옛 응답을 쓰지 않는다
+    const since = ledgerEpoch(); const n = ++refreshNo.current
+    api<Team[]>("/teams").then(ts => { if (n !== refreshNo.current) return; saveLedger("ledger:teams", ts, since); const mine = ts.find(x => String(x.id) === t); if (mine) setTeam(cur => cur && cur.id !== mine.id ? cur : mine) }).catch(() => {}) // R118: 그사이 팀을 바꿨으면 옛 응답을 쓰지 않는다
   }, [t])
   const [tries, setTries] = useState(0)
   useEffect(() => {

@@ -6,9 +6,10 @@ type Filter = "open" | "recheck" | "none" | "done"
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000)
 
 /** W4 넓은 화면 팀 전체 할 일 표: 거르기, 담당·마감 정렬, 정리 담당은 여러 개 골라 담당·마감 한 번에 바꾸기 */
-export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
+export function TodoTable({ t, items, members, ds, me, org, ro, act, reload }: {
   t: string; items: Todo[]; members: Member[]; ds: Decision[]; me?: number; org: boolean; ro: boolean
   act: (fn: () => Promise<unknown>, msg?: string) => Promise<boolean>
+  reload: () => Promise<unknown>
 }) {
   const [f, setF] = useState<Filter>("open")
   const [sort, setSort] = useState<{ k: "owner" | "due"; up: boolean }>({ k: "due", up: true })
@@ -42,7 +43,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
     setBusy(true); setBulkErr(null)
     const left = new Set<number>(); let why = ""
     for (const [i, x] of picked.entries()) { setProg(i + 1); try { await api(path(x), { method: "PUT", body }) } catch (e) { left.add(x.id); why = (e as Error).message } } // 실패해도 나머지는 계속
-    await act(() => Promise.resolve()) // 다시 불러오기는 끝에 한 번
+    await reload() // 다시 불러오기는 끝에 한 번. CR#96: 다른 줄 동작이 진행 중이어도 건너뛰지 않게 act를 거치지 않는다
     setBusy(false)
     setSel(left) // 못 바꾼 일만 골라 둔 채로 남긴다
     if (left.size) { setBulkErr(`${picked.length}개 중 ${picked.length - left.size}개만 바꿨어요. ${why}`); return false }

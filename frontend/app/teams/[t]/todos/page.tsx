@@ -143,7 +143,7 @@ export default function Todos() {
       {items && view.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p>{mine && myName && !myName.chatName && <p className="sub">정리 담당이 내 대화 속 이름을 이으면 대화에서 맡은 일이 여기 보여요</p>}{mine && org && items.length > 0 && <button className="btn mt" onClick={() => { setMine(false); setAdding(false); requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus()) }}>팀 전체 할 일 {items.length}개 보기</button>}</div>} {/* R94: 정리 담당은 여기서 담당을 정하러 간다 */}
       {mine ? mineGroups.filter(([, xs]) => xs.length > 0).map(([name, xs, reason]) => (
         <section key={name}><h2>{name}</h2><div className="list">{xs.map(x => row(x, reason))}</div></section>
-      )) : wide ? items && <TodoTable t={t} items={all} members={members} ds={ds ?? []} me={me} org={org} ro={ro} act={act} /> : teamGroups().map(([k, name, xs]) => (
+      )) : wide ? items && <TodoTable t={t} items={all} members={members} ds={ds ?? []} me={me} org={org} ro={ro} act={act} reload={load} /> : teamGroups().map(([k, name, xs]) => (
         <section key={k}><h2>{name}</h2><div className="list">{xs.map(x => row(x))}</div></section>
       ))}
 

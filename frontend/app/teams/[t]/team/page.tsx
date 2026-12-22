@@ -22,7 +22,7 @@ export default function TeamTab() {
   const org = team?.role === "ORGANIZER"
   const refreshTeam = useContext(TeamRefresh)
   const dflt = (p: Member) => (!org && p.chatName) || p.writtenName
-  const live = org && !isEnded(team) // 끝난 팀은 읽기 전용: 바꾸는 버튼을 숨긴다(나가기·내 메시지 빼기는 남김)
+  const live = org && !isEnded(team) // 끝난 팀은 읽기 전용: 바꾸는 버튼을 숨긴다(나가기·내 메시지 빼기, 그리고 CR#96: 권한 회수·연결 끊기·계정 연결은 남김)
   const open = live && !team?.deletionAt // R95: 삭제가 예약되면 서버가 막는 것(승인 방식·초대 링크·연결·채널 추가·이름)만 숨긴다. 끊기·역할·내보내기는 남김
   const approver = org || !!team?.anyoneApproves // D4: 팀이 '누구나'로 두면 팀원도 승인
   const raw = useSearchParams().get("s") // D1: 없으면 메뉴, 있으면 그 하위 화면
@@ -240,12 +240,12 @@ export default function TeamTab() {
         <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>슬랙<span className="sub" style={{ display: "block", margin: 0 }}>{slack === undefined ? "불러오는 중" : slack === "?" ? "연결 상태를 불러오지 못했어요" : slack ? `${slack} 워크스페이스` : (org ? "채널에 봇을 넣으면 새 메시지를 가져와요" : "정리 담당이 연결해요")}</span></span>
           <span style={{ display: "flex", gap: 4, alignItems: "center", flex: "none" }}>
             {slack && slack !== "?" && <span className="tag ok"><Icon n="check" />연결됨</span>}
-            {live && slack !== undefined && slack !== "?" && (slack ? <button className="btn ghost sm" onClick={() => confirm("슬랙 연결을 끊을까요? 연결한 슬랙 채널 목록도 지워지고, 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/slack`, { method: "DELETE" }), "슬랙 연결을 끊었어요")}>끊기</button>
+            {org && slack !== undefined && slack !== "?" && (slack ? <button className="btn ghost sm" onClick={() => confirm("슬랙 연결을 끊을까요? 연결한 슬랙 채널 목록도 지워지고, 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/slack`, { method: "DELETE" }), "슬랙 연결을 끊었어요")}>끊기</button>
               : open && <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/slack/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>)}
           </span></div>
         <div className="stat"><span>디스코드<span className="sub" style={{ display: "block", margin: 0 }}>{org ? "디스코드 서버 관리 권한이 있어야 해요" : "정리 담당이 연결해요"}</span></span>
           {discord && <span className="tag ok"><Icon n="check" />연결됨</span>}
-          {live && discord && <button className="btn ghost sm" onClick={() => confirm("디스코드 연결을 끊을까요? 연결한 디스코드 채널 목록도 지워지고, 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/discord`, { method: "DELETE" }), "디스코드 연결을 끊었어요")}>끊기</button>}
+          {org && discord && <button className="btn ghost sm" onClick={() => confirm("디스코드 연결을 끊을까요? 연결한 디스코드 채널 목록도 지워지고, 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/discord`, { method: "DELETE" }), "디스코드 연결을 끊었어요")}>끊기</button>}
           {open && discord === false && <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/discord/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>}</div>
       </div>
       {channels.length > 0 && <><h2>가져오는 채널</h2>
@@ -255,7 +255,7 @@ export default function TeamTab() {
             <span className="sub" style={{ marginTop: 0 }}>{c.kind === "SLACK" ? "슬랙" : "디스코드"} 채널 {c.channel}</span>
             <span style={{ display: "flex", gap: 4 }}>
               <button className="btn sm" disabled={isLocked(team)} onClick={() => confirm("채널에 팀로그를 쓴다고 미리 알렸고, 정리를 위해 대화를 해외 AI 서비스로 보내는 데 동의할까요?") && act(async () => { const r = await api<{ added: number } | null>(`/teams/${t}/channels/${c.kind}/${c.channel}/sync?consent=${UPLOAD_CONSENT}`, { method: "POST" }); toast(r ? `새 메시지 ${r.added}개를 가져왔어요` : "새 메시지가 없어요") })}>가져오기</button>
-              {live && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/channels/${c.kind}/${c.channel}`, { method: "DELETE" }), "채널 연결을 풀었어요")} aria-label={`${c.channel} 연결 해제`}><Icon n="x" /></button>}
+              {org && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/channels/${c.kind}/${c.channel}`, { method: "DELETE" }), "채널 연결을 풀었어요")} aria-label={`${c.channel} 연결 해제`}><Icon n="x" /></button>}
             </span>
           </div>
         ))}
@@ -274,9 +274,9 @@ export default function TeamTab() {
         <div className="list">
           {mineAcc.map(a => (
             <div key={a.account} className="stat"><span>{a.name} <span className="sub">{a.account.startsWith("slack") ? "슬랙" : "디스코드"}</span></span>
-              {org ? <select className="btn sm" aria-label={`${a.name} 계정을 연결할 팀원`} disabled={isLocked(team) || busy} value="" onChange={e => { const id = e.target.value; if (id) act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link?member=${id}`, { method: "POST" }), "계정을 연결했어요") }}>
+              {org ? <select className="btn sm" aria-label={`${a.name} 계정을 연결할 팀원`} disabled={busy} value="" onChange={e => { const id = e.target.value; if (id) act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link?member=${id}`, { method: "POST" }), "계정을 연결했어요") }}>
                 <option value="">연결할 팀원</option>{members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}</select>
-                : <button className="btn sm" disabled={isLocked(team)} onClick={() => act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "POST" }), "내 계정으로 연결했어요")}>이건 나예요</button>}</div>
+                : <button className="btn sm" disabled={busy} onClick={() => act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "POST" }), "내 계정으로 연결했어요")}>이건 나예요</button>}</div>
           ))}
         </div>
       </>}
@@ -285,7 +285,7 @@ export default function TeamTab() {
         <div className="list">
           {linked.map(a => (
             <div key={a.account} className="stat"><span>{a.name} <span className="sub">{a.account.startsWith("slack") ? "슬랙" : "디스코드"}, {a.member}에게 연결</span></span>
-              <button className="btn ghost sm" disabled={isLocked(team) || busy} onClick={() => confirm(`${a.name} 계정 연결을 풀까요? 이미 뺀 메시지는 그대로 빠져 있어요`) && act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "DELETE" }), "연결을 풀었어요")}>연결 풀기</button></div>
+              <button className="btn ghost sm" disabled={busy} onClick={() => confirm(`${a.name} 계정 연결을 풀까요? 이미 뺀 메시지는 그대로 빠져 있어요`) && act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "DELETE" }), "연결을 풀었어요")}>연결 풀기</button></div>
           ))}
         </div>
       </>}
