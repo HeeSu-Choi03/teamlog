@@ -9,7 +9,8 @@ export function Hi({ text, q }: { text: string; q: string }) {
   const k = q.trim()
   if (!k) return <>{text}</>
   // 원문에서 바로 찾는다(소문자로 바꾸면 길이가 달라지는 글자가 있어 위치가 어긋난다)
-  const parts = text.split(new RegExp(`(${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"))
+  const alt = k.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") // 낱말마다(검색과 같게)
+  const parts = text.split(new RegExp(`(${alt})`, "gi"))
   return <>{parts.map((x, i) => i % 2 ? <mark key={i}>{x}</mark> : x)}</>
 }
 

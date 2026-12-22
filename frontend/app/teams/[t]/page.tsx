@@ -130,7 +130,7 @@ export default function Ledger() {
   const [todos, setTodos] = useState<Todo[] | null>(null)
   const wantTodos = q.trim().length > 0 && todos === null
   useEffect(() => { if (wantTodos) api<Todo[]>(`/teams/${t}/board`).then(setTodos).catch(() => {}) }, [wantTodos, t])
-  const todoHits = q.trim() ? (todos ?? []).filter(x => x.task.toLowerCase().includes(q.trim().toLowerCase())) : []
+  const todoHits = q.trim() ? (todos ?? []).filter(x => q.trim().toLowerCase().split(/\s+/).every(w => x.task.toLowerCase().includes(w))) /* 결정 검색과 같게 낱말마다 */ : []
 
   async function ask(e: React.FormEvent) {
     e.preventDefault(); if (!q.trim()) return
@@ -205,7 +205,7 @@ export default function Ledger() {
         </div>
       )}
       {ds && ds.length > 0 && (q.trim() || fe !== "all") && <p role="status" className="sr-only">결정 {shown.length}개</p>}
-      {ds && ds.length > 0 && shown.length === 0 && !answer && <div className="empty"><p>{hide && !q.trim() && fe === "all" ? "아직 확인된 결정이 없어요" : "맞는 결정이 없어요"}</p></div>}
+      {ds && ds.length > 0 && shown.length === 0 && !answer && <div className="empty"><p>{hide && !q.trim() && fe === "all" ? "아직 확인된 결정이 없어요" : todoHits.length > 0 ? "맞는 결정은 없고, 아래 할 일이 맞아요" : "맞는 결정이 없어요"}</p></div>}
       {hide && shown.length > 0 && <h2>지금 유효한 결정</h2>}
       {shown.length > 0 && <div className={cur ? "split mt" : undefined}>
         <div className={cur ? "list" : "list mt"}>
