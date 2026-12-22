@@ -248,6 +248,16 @@ export default function Records() {
               : <div className="chips" style={{ flexWrap: "wrap", overflow: "visible" }}>{names.map(n => <button key={n} type="button" aria-pressed={att.includes(n)} className={`chip${att.includes(n) ? " on" : ""}`} onClick={() => setAtt(a => a.includes(n) ? a.filter(x => x !== n) : [...a, n])}>{n}</button>)}</div>}
           </fieldset>
           <div className="field"><label htmlFor="x">팀 밖 참석자 (선택)</label><input id="x" className="input" value={ext} onChange={e => setExt(e.target.value)} placeholder="교수님" /></div>
+          <div className="field"><label htmlFor="mf">받아쓰기 파일 (선택)</label>
+            <input id="mf" type="file" accept=".txt,.vtt,.srt,text/plain,text/vtt" className="input" style={{ paddingTop: 10 }} onChange={async e => {
+              const f = e.target.files?.[0]
+              if (!f) return
+              if (f.size > 2_000_000) { setErr("2MB보다 작은 받아쓰기 파일만 올릴 수 있어요"); return }
+              // C2 자막 파일(vtt·srt)은 번호·시각 줄을 빼고 말만 남긴다
+              const lines = (await f.text()).replace(/^\uFEFF/, "").split(/\r?\n/)
+              setText(lines.filter(l => !/^WEBVTT/.test(l) && !/^\d+$/.test(l.trim()) && !/-->/.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim())
+            }} />
+            <p className="help">받아쓰기 앱에서 내보낸 글(.txt, .vtt, .srt)을 고르면 아래 칸에 넣어요</p></div>
           <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>
         </>}
         {chat && up.failed ? <div className="info" role="alert"><span>올릴 수 있는 때를 불러오지 못했어요</span><button type="button" className="btn sm" onClick={up.retry}>다시 불러오기</button></div>
