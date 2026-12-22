@@ -111,17 +111,20 @@ class LedgerService(
         for (planned in parts) {
             // 조각마다 다시 확인한다: 정리 도중 삭제 예약·끝남·내보내짐이면 더 보내지 않는다
             requireSummarizable(teamId, userId)
+            progress(p) // 작업이 실패로 바뀌었으면 여기서 멈춘다(보내기 전)
             // 보내기 직전에 다시 읽는다: 그사이 빼기된 메시지는 보내지 않는다
             val keys = planned.map { it.key }
             val chunk = read(teamId, "msg_key in (:k)", mapOf("k" to keys))
-            if (chunk.isEmpty()) { apply(teamId, Extraction(), keys); continue }
+            if (chunk.isEmpty()) { apply(teamId, Extraction(), keys); p = p.copy(done = p.done + planned.size); progress(p); continue }
             val known = db.sql("select topic, value, evidence_at from decision where team_id = ? order by updated_at desc").param(teamId)
                 // 값을 먼저 자르고 기준 시각을 붙인다(긴 값에 기준 시각이 잘려 사라지지 않게)
                 .query { rs, _ -> rs.getString(1) to (DecisionExtractor.clean(rs.getString(2), 200) + (rs.getTimestamp(3)?.let { " (기준 ${it.toLocalDateTime().toString().take(16)})" } ?: "")) }
                 .list().toMap()
             // 한 조각이 계속 실패해도 뒤 조각은 간다(AI 응답·연결·저장 실패 모두). 실패 조각은 표시하지 않아 다음 정리에서 다시 보낸다
             val ok = try {
-                apply(teamId, extractor.extract(chunk, known), keys); true
+                val ex = extractor.extract(chunk, known)
+                progress(p) // AI를 기다리는 사이 실패로 바뀌었으면 저장하지 않는다
+                apply(teamId, ex, keys); true
             } catch (e: ExtractionFailed) {
                 failed++; false
             } catch (e: org.springframework.web.client.RestClientException) {

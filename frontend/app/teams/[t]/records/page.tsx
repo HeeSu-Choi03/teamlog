@@ -92,23 +92,24 @@ export default function Records() {
   const [job, setJob] = useState<Job | null>(null)
   const [watch, setWatch] = useState(false)
   // 팀이 바뀌면 그 팀의 작업만(다른 팀 진행이 남지 않게)
-  useEffect(() => { api<Job | Record<string, never>>(`/teams/${t}/summarize`).then(j => { setWatch(false); setJob("id" in j && j.status === "RUNNING" ? j as Job : null) }).catch(() => {}) }, [t])
+  useEffect(() => { api<Job | Record<string, never>>(`/teams/${t}/summarize`).then(j => { setWatch(false); setJob("id" in j && j.status !== "DONE" ? j as Job : null) }).catch(() => {}) }, [t])
   useEffect(() => {
     if (job?.status !== "RUNNING") return
-    const id = setInterval(() => api<Job>(`/teams/${t}/summarize`).then(j => {
-      setJob(j)
-      if (j.status === "DONE") { setWatch(false); setResult(j.total ? "정리를 마쳤어요. 결정 탭에서 확인해 주세요" : "새로 정리할 대화가 없어요") }
-    }).catch(x => {
+    const id = setInterval(() => api<Job>(`/teams/${t}/summarize`).then(got).catch(x => {
       // 권한이 없어졌거나(내보내짐 등) 요청이 잘못되면 더 묻지 않는다. 서버·연결 오류는 다음 차례에 다시
       if (x instanceof ApiError && x.status < 500) { setJob(null); setWatch(false); setErr(x.message) }
     }), 2000)
     return () => clearInterval(id)
   }, [t, job?.status])
+  function got(j: Job) {
+    setJob(j)
+    if (j.status === "DONE") { setWatch(false); setResult(j.total ? "정리를 마쳤어요. 결정 탭에서 확인해 주세요" : "새로 정리할 대화가 없어요") }
+  }
   useEffect(() => { if (stop || watch) document.getElementById("stop")?.focus() }, [stop, watch, job?.status])
   async function summarize() {
     setBusy(true); setErr(null); setResult(null)
-    try { setJob(await api<Job>(`/teams/${t}/summarize`, { method: "POST" })); setWatch(true) }
-    catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try { setWatch(true); got(await api<Job>(`/teams/${t}/summarize`, { method: "POST" })) } // 바로 끝났으면(정리할 것 없음) 완료 안내
+    catch (x) { setWatch(false); setErr((x as Error).message) } finally { setBusy(false) }
   }
 
   if (job && watch && job.status !== "DONE") {

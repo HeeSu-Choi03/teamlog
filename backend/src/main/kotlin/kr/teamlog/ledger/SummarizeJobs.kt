@@ -58,8 +58,11 @@ class SummarizeJobs(private val db: JdbcClient, private val ledger: LedgerServic
     /** 이 팀의 마지막 정리 작업(없으면 null) */
     fun latest(teamId: Long, userId: Long): Map<String, Any?>? {
         members.requireApproved(teamId, userId)
+        // 10분 넘게 멈춘 작업은 실제로 실패로 바꾼다(그래야 돌던 쪽도 다음 진행에서 멈춘다)
+        db.sql("update summarize_job set status = 'FAILED', finished_at = now() where team_id = ? and status = 'RUNNING' and beat < now() - interval '10 minutes'")
+            .param(teamId).update()
         return db.sql(
-            """select id, case when status = 'RUNNING' and beat < now() - interval '10 minutes' then 'FAILED' else status end,
+            """select id, status,
                       step, total, done, authors, first_at, last_at, started_at
                from summarize_job where team_id = ? order by id desc limit 1""",
         ).param(teamId).query { rs, _ ->
