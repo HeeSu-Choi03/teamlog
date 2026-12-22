@@ -87,7 +87,7 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
             db.sql("delete from data_request where done_at < now() - interval '1 year'").update()
             db.sql("delete from login_code where created_at < now() - interval '1 day'").update()
             db.sql("delete from login_fail where at < now() - interval '1 day'").update()
-            db.sql("delete from ask_use where day < ?").param(today().minusDays(1)).update() // R112: 하루 한도엔 오늘 줄만 쓴다
+            db.sql("delete from ask_use where day < ?").param(today.minusDays(1)).update() // R112: 하루 한도엔 오늘 줄만 쓴다
             db.sql("delete from login_session where expires_at < now()").update()
         }
             .onFailure { log.error("요청 기록 삭제 실패 {}", it.javaClass.simpleName) }
