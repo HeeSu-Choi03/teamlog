@@ -160,6 +160,10 @@ class DiscordSyncTest {
         assertEquals(listOf("새이름" to null, "하린" to "좋아요"), bodies())
         svc.syncDiscord(team, me, ch, FakeDiscord(listOf(dmsg(102, mapOf("id" to "1", "username" to "x", "global_name" to "또다른이름"), "17일로"))))
         assertNull(db.sql("select body from message where team_id = ? and author_name = '또다른이름'").param(team).query { rs, _ -> rs.getString(1) }.list().first())
+        // R93: 정리 담당이 연결을 풀어도 그 ID의 빼기는 남는다
+        svc.unlinkAccount(team, me, "discord:1")
+        svc.syncDiscord(team, me, ch, FakeDiscord(listOf(dmsg(103, mapOf("id" to "1", "username" to "x", "global_name" to "세번째이름"), "16일로"))))
+        assertNull(db.sql("select body from message where team_id = ? and author_name = '세번째이름'").param(team).query { rs, _ -> rs.getString(1) }.list().firstOrNull())
     }
     @Test
     fun `빼기한 팀원 이름에 계정을 연결하면 그 계정의 기존 글도 빠지고, 이미 연결된 계정은 다른 팀원이 못 가져간다`() {

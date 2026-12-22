@@ -463,7 +463,7 @@ class IngestService(
         if (optedOut) excludeAccount(teamId, account)
     }
 
-    /** 정리 담당이 잘못된 연결을 푼다. 빼기 목록의 그 ID도 지운다(이미 지운 본문은 되돌릴 수 없음) */
+    /** 정리 담당이 잘못된 연결을 푼다. R93: 그 ID의 빼기는 그대로 둔다(본인 동의 없이 앞으로의 글이 다시 들어오지 않게) */
     @Transactional
     fun unlinkAccount(teamId: Long, organizer: Long, account: String) {
         db.lockTeam(teamId)
@@ -471,7 +471,6 @@ class IngestService(
         val (provider, ext) = account.split(":", limit = 2).takeIf { it.size == 2 } ?: throw IllegalArgumentException("연결을 골라 주세요")
         val n = db.sql("delete from member_account where team_id = ? and provider = ? and ext_id = ?").params(teamId, provider, ext).update()
         require(n == 1) { "연결되지 않은 계정이에요" }
-        db.sql("delete from opt_out where team_id = ? and chat_name = ?").params(teamId, account).update()
     }
 
     /** 본인 대화 속 이름의 메시지를 지금부터 계속 빼고, 이미 저장된 본문도 지운다(슬랙·디스코드의 다른 이름으로 저장된 것까지) */
