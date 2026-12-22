@@ -86,14 +86,16 @@ function Landing() {
       </section>
 
       <section className="land-more" aria-label="쓰는 법">
-        <ol>
+        <ol role="list">
           <li><b>단톡 대화 내보내기</b><span>카톡 대화방 메뉴에서 대화를 내보내 팀로그에 올려요</span></li>
           <li><b>결정 장부 받기</b><span>몇 분 뒤 결정, 바뀐 과정, 할 일이 나와요</span></li>
           <li><b>단톡 공지에 링크 고정</b><span>팀원은 승인받은 뒤 결정과 내 할 일을 봐요</span></li>
         </ol>
-        <ul>
+      </section>
+      <section className="land-more" aria-label="알아 둘 것">
+        <ul role="list">
           <li><b>팀 안에서는 승인된 팀원만 봐요</b><span>누구나 내 메시지를 뺄 수 있어요. 정리는 해외 AI로 해요(국외 이전)</span></li>
-          <li><b>원문은 팀이 끝나고 30일 뒤 지워요</b><span>결정과 할 일은 팀이 끝나고 1년 뒤 지워요</span></li>
+          <li><b>원문은 팀이 끝난 다음 날부터 30일 뒤 지워요</b><span>결정과 할 일은 팀이 끝나고 1년 뒤 지워요</span></li>
           <li><b>열람·삭제는 가입 없이도</b><span><Link className="link" href="/request">요청하기</Link></span></li>
         </ul>
       </section>

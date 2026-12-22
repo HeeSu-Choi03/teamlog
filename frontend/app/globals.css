@@ -258,7 +258,7 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
 .wide-only{display:none}
 @media (min-width:1024px){
   .wide-only{display:inline}
-  .field.drop{border:1.5px dashed var(--line-2,#c9c4bc);border-radius:16px;padding:var(--s5);text-align:center;background:var(--surface)}
+  .field.drop{border:1.5px dashed var(--ink-3);border-radius:16px;padding:var(--s5);text-align:center;background:var(--surface)}
   .field.drop.over{border-color:var(--accent);background:var(--accent-weak)}
   .field.drop .input{max-width:420px;margin:var(--s3) auto 0}
 }

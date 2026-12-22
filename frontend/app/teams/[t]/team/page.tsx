@@ -23,7 +23,7 @@ export default function TeamTab() {
   const wide = useMedia("(min-width:1024px)") // W7: 넓은 화면은 왼쪽 메뉴 + 오른쪽 하위 화면(기본 멤버)
   const sec = (raw && raw in TITLE && (org || !["invite", "reports"].includes(raw)) ? raw : null) ?? (wide ? "members" : null)
   const head = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { if (raw && sec) head.current?.focus() }, [raw, sec]) // 하위 화면으로 가면 제목에서 읽기 시작
+  useEffect(() => { if (raw && sec && !wide) head.current?.focus() }, [raw, sec, wide]) // 넓은 화면은 메뉴에 포커스를 둔다 // 하위 화면으로 가면 제목에서 읽기 시작
   const [members, setMembers] = useState<Member[]>([])
   const [pending, setPending] = useState<Member[]>([])
   const [names, setNames] = useState<Record<number, string>>({})
