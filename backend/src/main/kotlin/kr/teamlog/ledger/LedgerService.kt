@@ -24,6 +24,7 @@ data class LedgerDecision(
     val proposed: String? = null, // 확정 값과 다른 AI 후보
     val historyAt: List<String?> = emptyList(), // history와 같은 순서의 바뀐 시각(KST, 첫 이전 값은 모름 = null)
     val confirmedBy: String? = null, // 확인한 팀원의 단톡 이름(나간 사람은 null)
+    val historyBy: List<String?> = emptyList(), // history와 같은 순서의 바꾼 사람(AI 정리면 "AI 정리", 첫 이전 값·나간 사람은 null)
 )
 
 private val log = org.slf4j.LoggerFactory.getLogger(LedgerService::class.java)
@@ -281,7 +282,7 @@ class LedgerService(
                 return@executeWithoutResult
             }
             if (cur != v) {
-                db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(decisionId, cur, v).update()
+                db.sql("insert into decision_change(decision_id, old_value, new_value, changed_by) values (?, ?, ?, ?)").params(decisionId, cur, v, me.id).update()
                 db.recheckTodos(teamId, decisionId, me.id)
             }
             db.sql("update decision set value = ?, status = 'CONFIRMED', confirmed_by = ?, proposed = null, updated_at = now() where id = ? and team_id = ?")
@@ -366,12 +367,19 @@ class LedgerService(
                               and c.id = (select min(id) from decision_change where decision_id = d.id)
                           union all
                           select to_char(c.changed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS'), c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}'),
+                      coalesce((select array_agg(a order by o) from (
+                          select null::text a, c.id * 2 o from decision_change c
+                            where c.decision_id = d.id and c.old_value is not null
+                              and c.id = (select min(id) from decision_change where decision_id = d.id)
+                          union all
+                          select case when c.changed_by is null then 'AI 정리' else (select coalesce(m.chat_name, m.written_name) from team_member m where m.id = c.changed_by and m.status = 'APPROVED') end,
+                                 c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}'),
                       (select coalesce(m.chat_name, m.written_name) from team_member m where m.id = d.confirmed_by and m.status = 'APPROVED')
                from decision d where d.team_id = ? and d.status <> 'DISMISSED' order by d.updated_at desc""",
         ).param(teamId).query { rs, _ ->
             @Suppress("UNCHECKED_CAST")
             LedgerDecision(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), (rs.getArray(6).array as Array<String>).toList(), rs.getString(5),
-                (rs.getArray(7).array as Array<String?>).toList(), rs.getString(8))
+                (rs.getArray(7).array as Array<String?>).toList(), rs.getString(9), (rs.getArray(8).array as Array<String?>).toList())
         }.list()
     }
 }

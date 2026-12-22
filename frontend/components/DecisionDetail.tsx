@@ -57,11 +57,12 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
   if (!dec) return <W className={embedded ? undefined : "body"}>{err ? <LoadError msg={err} /> : <><div className="skel" /><div className="skel" /></>}</W>
   const hist = [...dec.history].reverse()
   const at = [...(dec.historyAt ?? [])].reverse()
+  const by = [...(dec.historyBy ?? [])].reverse()
 
   return (
     <W className={embedded ? undefined : "body"}>
       {!embedded && <button className="back" onClick={() => router.push(`/teams/${t}`)}><Icon n="back" />결정 장부</button>}
-      <div className="topic mt"><span>{dec.topic}</span>{dec.status === "CONFIRMED" && <span className="tag ok"><Icon n="check" />확인됨</span>}</div>
+      <div className="topic mt"><span>{dec.topic}</span>{dec.status === "CONFIRMED" && <span className="tag ok"><Icon n="check" />{dec.confirmedBy ? `${dec.confirmedBy} 확인` : "확인됨"}</span>}</div>
       {/* 장부 옆 패널이면 페이지 제목(h1)이 따로 있으니 h2 */}
       {embedded ? <h2 className="h1" style={{ marginTop: 4, overflowWrap: "anywhere" }}>{dec.value}</h2> : <h1 style={{ marginTop: 4, overflowWrap: "anywhere" }}>{dec.value}</h1>}
 
@@ -77,7 +78,8 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
         <h2>바뀐 과정</h2>
         <div className="tl">
           {hist.map((h, i) => <div key={i} className={`step${i === 0 ? " cur" : ""}`}>
-            {at[i] && <div className="sub" style={{ margin: "0 0 4px" }}>{day(at[i]!)} {at[i]!.slice(11, 16)}</div>}<div className="quote" style={i ? { color: "var(--ink-2)" } : undefined}>{h}</div></div>)}
+            {at[i] && <div className="sub" style={{ margin: "0 0 4px" }}>{day(at[i]!)} {at[i]!.slice(11, 16)}{by[i] && `, ${by[i]}`}</div>}
+            <div className="quote" style={i ? { color: "var(--ink-2)" } : undefined}>{h}{i > 0 && <span className="tag" style={{ marginLeft: 6 }}>이전</span>}</div></div>)}
         </div>
       </>}
 

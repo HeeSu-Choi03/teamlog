@@ -351,12 +351,15 @@ class LedgerServiceTest {
         var d = ledger.decisions(team, minjae).single()
         assertEquals(listOf("17일(목) 15시", "CONFIRMED", null), listOf(d.value, d.status, d.proposed))
         assertEquals(listOf("18일(금)", "17일(목) 15시"), d.history)
+        assertEquals(d.history.size, d.historyBy.size)
+        assertEquals("민재", d.historyBy.last()) // B8: 팀원이 받은 후보는 그 팀원이 바꾼 것으로
         assertEquals(true, db.sql("select recheck from todo where team_id = ?").param(team).query(Boolean::class.java).single())
 
         ledger.unconfirm(team, minjae, id)
         ledger.apply(team, Extraction(listOf(dec("16일(수)", "교수님이 발표 17일 목요일 3시로 당기셨대"))))
         d = ledger.decisions(team, minjae).single()
         assertEquals(listOf("16일(수)", "AI_CONFIDENT"), listOf(d.value, d.status))
+        assertEquals("AI 정리", d.historyBy.last())
     }
 
     @Test
