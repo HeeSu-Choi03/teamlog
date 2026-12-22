@@ -27,7 +27,7 @@ export default function Check() {
   }, [t])
   const d = list?.[i]
   useEffect(() => {
-    if (!d) return
+    if (!d) { document.getElementById("card")?.focus(); return } // R146: 다 본 화면 제목으로도 옮긴다
     let live = true // 카드를 넘긴 뒤 늦게 온 앞 카드의 근거는 버린다
     api<Quote[]>(`/teams/${t}/decisions/${d.id}/evidence`).then(q => { if (live) setQuotes([...q].reverse()) }, () => { if (live) setQuotes([]) })
     document.getElementById("card")?.focus()
@@ -60,7 +60,7 @@ export default function Check() {
     return (
       <main id="main" className="body">
         <h1 className="mt" id="card" tabIndex={-1}>{list.length ? "확인할 결정을 다 봤어요" : "확인할 결정이 없어요"}</h1>
-        {skipped > 0 && <p className="sub">건너뛴 {skipped}개는 장부에 &quot;확인 필요&quot;로 남아 있어요</p>}
+        {skipped > 0 && <p className="sub">건너뛴 {skipped}개는 아직 확인 전이에요</p>}
         <div className="foot"><Link className="btn primary block" href={`/teams/${t}`}>결정 장부 보기</Link></div>
       </main>
     )

@@ -104,7 +104,7 @@ export default function Ledger() {
   const fe = f === "mine" && !myShown ? "all" : hide && f === "check" && !(ds ?? []).some(d => d.status === "CONFIRMED" && d.proposed) ? "all" : f
   const shown = useMemo(() => (ds ?? []).filter(d => !(hide && d.status === "NEEDS_CHECK") &&
     (fe === "all" || (fe === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (fe === "changed" && d.history.length > 1) || (fe === "mine" && myDs.includes(d.id))) &&
-    (!q.trim() || q.trim().toLowerCase().split(/\s+/).every(w => `${d.topic} ${d.value}`.toLowerCase().includes(w))) /* R96: 낱말마다 따로 찾는다 */), [ds, fe, q, hide, myDs])
+    (!q.trim() || q.trim().toLowerCase().split(/\s+/).every(w => `${d.topic} ${d.value} ${d.history.at(-2) ?? ""}`.toLowerCase().includes(w))) /* R96: 낱말마다 따로 찾는다 */), [ds, fe, q, hide, myDs])
   const cur = wide ? ((ds ?? []).find(x => x.id === sel) ?? shown[0]) : undefined // 고른 결정은 필터에서 빠져도 그대로 둔다
   // W3 키보드: J·K 이동, Y 맞아요, E 고치기. R88: 목록 줄이나 상세에 포커스가 있을 때만(WCAG 2.1.4, 음성 입력이 잘못 누르지 않게)
   useEffect(() => {
@@ -208,7 +208,7 @@ export default function Ledger() {
         </div>
       )}
       {ds && ds.length > 0 && (q.trim() || fe !== "all") && <p role="status" className="sr-only">결정 {shown.length}개</p>}
-      {ds && ds.length > 0 && shown.length === 0 && !answer && <div className="empty"><p>{hide && !q.trim() && fe === "all" ? "아직 확인된 결정이 없어요" : todoHits.length > 0 ? "맞는 결정은 없고, 아래 할 일이 맞아요" : "맞는 결정이 없어요"}</p></div>}
+      {ds && ds.length > 0 && shown.length === 0 && !answer && <div className="empty"><p>{hide && !q.trim() && fe === "all" ? "아직 확인된 결정이 없어요" : todoHits.length > 0 ? "맞는 결정은 없고, 아래 할 일이 맞아요" : "맞는 결정이 없어요"}</p>{q.trim() ? <button className="btn sm" onClick={() => setQ("")}>검색어 지우기</button> : fe !== "all" && <button className="btn sm" onClick={() => setF("all")}>전체 보기</button>}</div>}
       {hide && shown.length > 0 && <h2>지금 유효한 결정</h2>}
       {shown.length > 0 && <div className={cur ? "split mt" : undefined}>
         <div className={cur ? "list" : "list mt"}>
