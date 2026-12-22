@@ -92,26 +92,36 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         check(recent < 5 && fromIp < 20) { "인증 코드를 너무 자주 요청했어요. 잠시 뒤 다시 해 주세요" }
         val code = "%06d".format(random.nextInt(1_000_000))
         db.sql("insert into login_code(email, code_hash, expires_at, ip) values (?, ?, now() + interval '10 minutes', ?)").params(to, sha("$to:$code"), ip).update()
-        mail.send(to, "팀로그 인증 코드", "인증 코드: $code\n10분 안에 입력해 주세요. 요청한 적이 없으면 이 메일은 무시해 주세요.")
+        // R70: 메일은 커밋 뒤에(메일 서버가 느려도 잠금·DB 연결을 쥐고 있지 않게)
+        val send = { mail.send(to, "팀로그 인증 코드", "인증 코드: $code\n10분 안에 입력해 주세요. 요청한 적이 없으면 이 메일은 무시해 주세요.") }
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive())
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(object : org.springframework.transaction.support.TransactionSynchronization {
+                override fun afterCommit() = send()
+            })
+        else send()
     }
 
     /**
      * 아직 유효한 코드 중 하나와 맞으면 세션 토큰(남이 새 코드를 요청해도 내가 받은 코드가 죽지 않게).
-     * 틀린 횟수는 메일 기준으로 15분에 5번까지(코드를 여러 개 받아 추측 횟수를 늘리지 못하게)
+     * 틀린 횟수: 같은 메일·같은 IP 15분에 5번, 메일 전체 한 시간에 20번(R70: 남이 일부러 틀려도 나는 대개 들어오게,
+     * 추측은 하루 480번 안쪽이라 6자리 코드에 충분히 작다). ponytail: IP가 많은 공격자는 메일 전체 한도로 잠글 수 있다, 막으려면 캡차
      */
     @Transactional(noRollbackFor = [IllegalArgumentException::class])
-    fun verifyEmail(address: String, code: String): String {
+    fun verifyEmail(address: String, code: String, ip: String = ""): String {
         val to = norm(address)
         db.sql("select pg_advisory_xact_lock(hashtext(?))").param("login:$to").query { _, _ -> 1 }.list()
         val rows = db.sql("select id, code_hash from login_code where email = ? and used_at is null and expires_at > now() order by created_at desc")
             .param(to).query { rs, _ -> rs.getLong(1) to rs.getString(2) }.list()
-        val wrong = db.sql("select coalesce(sum(attempts), 0) from login_code where email = ? and created_at > now() - interval '15 minutes'").param(to).query(Long::class.java).single()
-        require(wrong < 5) { "코드를 너무 많이 틀렸어요. 15분 뒤 새 코드를 받아 주세요" }
+        val mine = db.sql("select count(*) from login_fail where email = ? and ip = ? and at > now() - interval '15 minutes'").params(to, ip).query(Long::class.java).single()
+        require(mine < 5) { "코드를 너무 많이 틀렸어요. 15분 뒤 새 코드를 받아 주세요" }
+        val all = db.sql("select count(*) from login_fail where email = ? and at > now() - interval '1 hour'").param(to).query(Long::class.java).single()
+        require(all < 20) { "이 메일로 코드를 너무 많이 틀렸어요. 한 시간 뒤 새 코드를 받아 주세요" }
         require(rows.isNotEmpty()) { "인증 코드가 만료됐어요. 새 코드를 받아 주세요" }
         val given = sha("$to:${code.trim()}").toByteArray()
         val hit = rows.firstOrNull { MessageDigest.isEqual(it.second.toByteArray(), given) }
         if (hit == null) {
             db.sql("update login_code set attempts = attempts + 1 where id = ?").param(rows.first().first).update()
+            db.sql("insert into login_fail(email, ip) values (?, ?)").params(to, ip).update()
             throw IllegalArgumentException("인증 코드가 맞지 않아요")
         }
         db.sql("update login_code set used_at = now() where email = ? and used_at is null").param(to).update() // 남은 코드도 끝
@@ -121,8 +131,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         return newSession(user)
     }
 
-    /** 카카오 인가 코드로 로그인. 처음이면 계정을 만든다 */
-    @Transactional
+    /** 카카오 인가 코드로 로그인. 처음이면 계정을 만든다. 카카오 호출 동안 트랜잭션을 잡지 않는다(R70) */
     fun kakaoLogin(code: String, redirectUri: String): String {
         val (id, nick) = kakao.user(code, redirectUri)
         val user = db.sql("""insert into app_user(kakao_id, display_name, agreed_at) values (?, ?, null)
@@ -186,8 +195,11 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
                 db.sql("update team_member set status = 'REJECTED', decided_at = now() where team_id = ? and status = 'PENDING'").param(teamId).update()
             }
         }
+        // R70: 먼저 나갔거나 거절·내보내진 팀에 남은 내가 적은 이름·계정 연결도 지운다(대화 속 이름은 빼기와 맞물려 그대로)
+        db.sql("update team_member set written_name = '탈퇴한 사용자' where user_id = ?").param(user).update()
+        db.sql("delete from member_account where member_id in (select id from team_member where user_id = ?)").param(user).update()
         val mail = db.sql("select email from app_user where id = ?").param(user).query(String::class.java).list().firstOrNull()
-        if (mail != null) db.sql("delete from login_code where email = ?").param(mail).update()
+        if (mail != null) { db.sql("delete from login_code where email = ?").param(mail).update(); db.sql("delete from login_fail where email = ?").param(mail).update() }
         db.sql("delete from login_session where user_id = ?").param(user).update()
         db.sql("update app_user set email = null, kakao_id = null, display_name = '탈퇴한 사용자', marketing = false, deleted_at = now() where id = ?").param(user).update()
     }

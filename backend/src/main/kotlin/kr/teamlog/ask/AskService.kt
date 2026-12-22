@@ -35,7 +35,7 @@ class AskService(private val ledger: LedgerService, private val llm: LlmClient, 
     fun answer(decisions: List<LedgerDecision>, question: String): Answer {
         if (decisions.isEmpty()) return NOT_FOUND
         // 장부 값·질문은 팀원이 쓴 글에서 온다: 구분자(<>)와 줄바꿈을 지워 프롬프트 구조를 못 깨게
-        fun clean(s: String) = s.replace(Regex("[<>\r\n  ]"), " ").trim()
+        fun clean(s: String) = kr.teamlog.extract.DecisionExtractor.clean(s).trim() // R70: 꺾쇠·줄 구분·제어 문자는 추출기와 같은 기준으로
         val book = decisions.joinToString("\n") { d ->
             val hist = if (d.history.size > 1) " (바뀐 과정: ${d.history.joinToString(" → ") { clean(it) }})" else ""
             "#${d.id} ${clean(d.topic)}: ${clean(d.value)} [${d.status}]$hist"

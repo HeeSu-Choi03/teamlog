@@ -220,6 +220,8 @@ class LedgerApi(private val ledger: LedgerService, private val jobs: kr.teamlog.
         val topic = b.topic.trim(); val value = b.value.trim()
         require(topic.length in 1..100 && kr.teamlog.ledger.normTopic(topic).isNotEmpty()) { "어떤 결정인지 적어 주세요" }
         require(value.length in 1..200) { "바뀐 내용은 1~200자로 적어 주세요" }
+        // R70: 확인 값·할 일과 같은 기준(제어·서식·줄 구분 문자 거절). 장부와 물어보기 프롬프트를 깨지 못하게
+        require(kr.teamlog.ledger.cleanText(topic) && kr.teamlog.ledger.cleanText(value)) { "보이지 않는 글자나 줄바꿈은 빼고 적어 주세요" }
         // 메시지 넣기와 반영을 한 트랜잭션으로(반영이 실패하면 메시지도 남기지 않는다)
         // 반영 결과는 팀 잠금이 걸린 이 트랜잭션 안에서 정한다(뒤이은 요청이 같은 결정을 바꿔도 이 요청의 결과는 그대로)
         return tx.execute {
@@ -315,7 +317,7 @@ class AuthApi(
         return org.springframework.http.ResponseEntity.noContent().header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie(SESSION_COOKIE, "", java.time.Duration.ZERO)).build()
     }
     @PostMapping("/email/start") fun start(@RequestBody b: EmailStart, req: HttpServletRequest) = auth.startEmail(b.email, req.remoteAddr ?: "")
-    @PostMapping("/email/verify") fun verify(@RequestBody b: EmailVerify) = loggedIn(auth.verifyEmail(b.email, b.code))
+    @PostMapping("/email/verify") fun verify(@RequestBody b: EmailVerify, req: jakarta.servlet.http.HttpServletRequest) = loggedIn(auth.verifyEmail(b.email, b.code, req.remoteAddr ?: ""))
 
     /** 카카오 로그인 화면으로. 돌아올 때 맞춰 볼 state를 쿠키에 둔다 */
     @GetMapping("/kakao") fun kakao(): org.springframework.http.ResponseEntity<Void> {

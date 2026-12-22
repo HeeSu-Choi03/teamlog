@@ -188,6 +188,8 @@ class IngestService(
         require(text.isNotBlank()) { "회의 내용이 비어 있어요" }
         require(text.length <= 300_000) { "회의 기록이 너무 길어요. 나눠서 올려 주세요" }
         require(!isFuture(startedAt)) { "회의 날짜가 미래예요" }
+        // R70: 이름 목록이 길면 본문을 이름마다 훑어 CPU를 오래 잡는다
+        require(attendees.size + externals.size <= 50 && (attendees + externals).all { it.length <= 50 }) { "참석자는 50명, 이름은 50자까지 적어 주세요" }
         val team = db.sql("select chat_name from team_member where team_id = ? and status = 'APPROVED' and chat_name is not null").param(teamId)
             .query { rs, _ -> rs.getString(1) }.list().associateBy { normName(it) } - ""
         val outside = externals.map { normName(it) }.filter { it.isNotEmpty() }.toSet()

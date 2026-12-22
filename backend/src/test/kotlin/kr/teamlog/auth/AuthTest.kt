@@ -110,6 +110,17 @@ class AuthTest {
     }
 
     @Test
+    fun `다른 IP에서 남이 다섯 번 틀려도 메일 주인은 맞는 코드로 들어온다`() {
+        val mail = "v${System.nanoTime()}@ex.test"
+        mvc.perform(post("/api/auth/email/start").contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail"}""")).andExpect(status().isOk)
+        val code = Regex("\\d{6}").find(sent.last { it.first == mail }.second)!!.value
+        val bad = if (code == "000000") "111111" else "000000"
+        repeat(5) { mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.9.9.9"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$bad"}""")).andExpect(status().isBadRequest) }
+        mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.9.9.9"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isBadRequest)
+        mvc.perform(post("/api/auth/email/verify").contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isOk)
+    }
+
+    @Test
     fun `카카오는 state가 맞아야 하고, 같은 회원번호는 같은 계정`() {
         val go = mvc.perform(get("/api/auth/kakao")).andExpect(status().isFound).andReturn().response
         val state = assertNotNull(go.getCookie("tl_oauth_state")).value
