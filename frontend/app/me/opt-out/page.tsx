@@ -75,7 +75,7 @@ function OptOut() {
         </>}
         {err && teams !== null && <p className="err" role="alert">{err}</p>}
         <div className="acts mt2">
-          <button className="btn" style={{ flex: 1 }} onClick={() => router.back()}>취소</button>
+          <button className="btn" style={{ flex: 1 }} onClick={() => router.back()}>{ok || (p?.done && p.messages === 0) ? "닫기" : "취소"}</button>
           <button className="btn danger-fill" style={{ flex: 1 }} disabled={busy || !p || p.team !== pick || (p.done && p.messages === 0)} onClick={run}>{busy ? "빼는 중" : "내 메시지 빼기"}</button>
         </div>
       </>}

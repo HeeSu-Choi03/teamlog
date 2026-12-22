@@ -134,7 +134,7 @@ export default function Join() {
     <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>{m.status === "REJECTED" ? "승인 요청이 거절됐어요" : "팀에서 내보내졌어요"}</h1>
       <p className="sub">{team}{m.writtenName ? `, 대화 속 이름 "${m.writtenName}"` : ""}</p>
-      <p className="mt">{m.status === "REJECTED" ? "정리 담당이 단톡의 그 사람과 다르다고 봤어요" : "다시 요청하면 정리 담당이 승인해야 들어갈 수 있어요"}</p>
+      <p className="mt">{m.status === "REJECTED" ? "정리 담당이 단톡의 그 사람과 다르다고 봤어요. 다시 요청은 하루 뒤부터 할 수 있어요" : "다시 요청은 하루 뒤부터 할 수 있고, 정리 담당이 승인해야 들어갈 수 있어요"}</p>
       <div className="foot">
         <button className="btn" onClick={close}>닫기</button>
         <button className="btn primary" onClick={() => { setName(m.writtenName ?? ""); setAgain(true) }}>다시 요청하기</button>
