@@ -22,6 +22,7 @@ export default function TeamTab() {
   const org = team?.role === "ORGANIZER"
   const refreshTeam = useContext(TeamRefresh)
   const live = org && !isEnded(team) // 끝난 팀은 읽기 전용: 바꾸는 버튼을 숨긴다(나가기·내 메시지 빼기는 남김)
+  const open = live && !team?.deletionAt // R95: 삭제가 예약되면 서버가 막는 것(승인 방식·초대 링크·연결·채널 추가·이름)만 숨긴다. 끊기·역할·내보내기는 남김
   const approver = org || !!team?.anyoneApproves // D4: 팀이 '누구나'로 두면 팀원도 승인
   const raw = useSearchParams().get("s") // D1: 없으면 메뉴, 있으면 그 하위 화면
   const wide = useMedia("(min-width:1024px)") // W7: 넓은 화면은 왼쪽 메뉴 + 오른쪽 하위 화면(기본 멤버)
@@ -209,11 +210,11 @@ export default function TeamTab() {
           <div className="list">
             {([[false, "정리 담당만", members.filter(m => m.role === "ORGANIZER").map(m => m.chatName ?? m.writtenName).join(", ")], [true, "들어온 팀원 누구나", null]] as const).map(([v, l, sub]) =>
               <label key={l} className="row" style={{ display: "flex", gap: 12, alignItems: "center", cursor: "pointer" }}>
-                <input type="radio" name="appr" value={String(v)} checked={!!team?.anyoneApproves === v} disabled={busy || !live} style={{ width: 20, height: 20, accentColor: "var(--accent)" }}
+                <input type="radio" name="appr" value={String(v)} checked={!!team?.anyoneApproves === v} disabled={busy || !open} style={{ width: 20, height: 20, accentColor: "var(--accent)" }}
                   onChange={() => act(async () => { await api(`/teams/${t}/approvers`, { method: "PUT", body: { anyone: v } }); refreshTeam() }, "승인할 수 있는 사람을 바꿨어요")} />
                 <span>{l}{sub && <span className="sub" style={{ display: "block", margin: 0 }}>{sub}</span>}</span></label>)}
           </div></fieldset>
-        <button className="btn block mt" disabled={busy || !live} onClick={() => confirm("초대 링크를 새로 만들까요? 지금 초대 링크로는 더 들어올 수 없어요") &&
+        <button className="btn block mt" disabled={busy || !open} onClick={() => confirm("초대 링크를 새로 만들까요? 지금 초대 링크로는 더 들어올 수 없어요") &&
           act(async () => { const r = await api<{ invite: string }>(`/teams/${t}/invite/reset`, { method: "POST" }); setInvite(r.invite); refreshTeam() }, "새 초대 링크를 만들었어요. 단톡 공지도 바꿔 주세요")}>새 링크 만들기</button>
       </>}
 
@@ -226,10 +227,10 @@ export default function TeamTab() {
           <span style={{ display: "flex", gap: 4, alignItems: "center", flex: "none" }}>
             {slack && <span className="tag ok"><Icon n="check" />연결됨</span>}
             {live && (slack ? <button className="btn ghost sm" onClick={() => confirm("슬랙 연결을 끊을까요? 연결한 슬랙 채널 목록도 지워지고, 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/slack`, { method: "DELETE" }), "슬랙 연결을 끊었어요")}>끊기</button>
-              : <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/slack/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>)}
+              : open && <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/slack/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>)}
           </span></div>
         <div className="stat"><span>디스코드<span className="sub" style={{ display: "block", margin: 0 }}>{org ? "디스코드 서버 관리 권한이 있어야 해요" : "정리 담당이 연결해요"}</span></span>
-          {live && <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/discord/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>}</div>
+          {open && <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/discord/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>}</div>
       </div>
       {channels.length > 0 && <><h2>가져오는 채널</h2>
       <div className="list">
@@ -243,8 +244,8 @@ export default function TeamTab() {
           </div>
         ))}
       </div></>}
-      {live && <h2>채널 ID로 추가</h2>}
-      {live && (
+      {open && <h2>채널 ID로 추가</h2>}
+      {open && (
         <form className="acts" style={{ marginTop: 0 }} onSubmit={e => { e.preventDefault(); act(() => api(`/teams/${t}/channels`, { body: { kind, channel: ch.trim() } }), "채널을 연결했어요").then(ok => { if (ok) setCh("") }) }}>
           <select className="input" style={{ width: 120 }} value={kind} onChange={e => setKind(e.target.value)} aria-label="종류"><option value="SLACK">슬랙</option><option value="DISCORD">디스코드</option></select>
           <input className="input" style={{ flex: 1, minWidth: 140 }} value={ch} onChange={e => setCh(e.target.value)} placeholder="채널 ID" aria-label="채널 ID" />
@@ -350,7 +351,7 @@ function TeamInfo() {
   const [ends, setEnds] = useState(team.endsOn)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const ro = isEnded(team)
+  const ro = isLocked(team)
   const max = team.extended ? team.endsOn : addDays(team.endsOn, 30)
   const changed = name.trim() !== team.name || ends !== team.endsOn
   async function save(e: React.FormEvent) {

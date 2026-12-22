@@ -46,7 +46,7 @@ export default function Join() {
   }, [waiting, load])
 
   async function send(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setErr(null)
+    e.preventDefault(); setBusy(true); setErr(null); setCanceled(false)
     try { await api(`/invites/${token}/join`, { body: { writtenName: name } }); setAgain(false); await load() }
     catch (x) { if (!(x instanceof ApiError && x.status === 401)) setErr((x as Error).message) } finally { setBusy(false) }
   }

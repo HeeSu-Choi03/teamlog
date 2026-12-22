@@ -69,7 +69,7 @@ export default function Record() {
       <Link className="btn primary block mt" href={`/teams/${t}/d/${onlyEvidence}`}>결정 보기</Link>
     </main>
   )
-  if (team?.ended) return <main id="main" className="body"><p className="sub mt">끝난 팀이라 기록할 수 없어요</p></main>
+  if (team?.ended || team?.deletionAt) return <main id="main" className="body"><p className="sub mt">{team.ended ? "끝난 팀이라 기록할 수 없어요" : "삭제가 예약된 팀이라 기록할 수 없어요"}</p></main>
   return (
     <main id="main" className="body plain">
       <button className="back" onClick={close}><Icon n="back" />닫기</button>

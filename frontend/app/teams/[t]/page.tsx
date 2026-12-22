@@ -61,7 +61,7 @@ export default function Ledger() {
   useEffect(() => { if (online) api<{ from: string; to: string }[]>(`/teams/${t}/gaps`).then(setGaps).catch(() => {}) }, [t, online]) // 받지 못하면 전에 받은 것을 그대로
   // B6m 팀원: 확인 필요는 목록에서 빼고 '이거 맞아요?' 카드 한 장으로(모르겠어요는 이 탭에서만 넘김)
   const member = !!team && team.role !== "ORGANIZER"
-  const hide = member && !isEnded(team) // 끝난 팀은 확인할 수 없으니 팀원에게도 모두 보인다
+  const hide = member && !isLocked(team) // 끝난 팀은 확인할 수 없으니 팀원에게도 모두 보인다
   const [until, setUntil] = useState<string | null>(null)
   const [mine, setMine] = useState(0)
   const [myDs, setMyDs] = useState<number[]>([]) // '내 관련': 내 할 일이 걸린 결정

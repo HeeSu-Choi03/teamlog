@@ -95,7 +95,7 @@ export default function Check() {
       </form>}
       {err && <p className="err" role="alert">{err}</p>}
 
-      {ro && <p className="sub mt">끝난 팀이라 읽기만 할 수 있어요</p>}
+      {ro && <p className="sub mt">{team?.ended ? "끝난 팀이라 읽기만 할 수 있어요" : "삭제가 예약된 팀이라 읽기만 할 수 있어요"}</p>}
       {!ro && edit === null && <div className="foot col">
         <button className="btn primary" disabled={busy} onClick={() => act("confirm", { value: d.value, expected: d.value })}>맞아요</button>
         <div style={{ display: "flex", gap: "var(--s2)" }}>
