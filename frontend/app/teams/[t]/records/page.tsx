@@ -121,7 +121,7 @@ export default function Records() {
     setJob(j)
     // 보고 있던 정리가 끝나면 결과 화면(B4), 정리할 게 없었으면 한 줄
     if (j.status === "DONE" && !j.total) { setWatch(false); setResult("새로 정리할 대화가 없어요") }
-    else if (j.status === "DONE") setResult("정리를 마쳤어요. 결정 탭에서 확인해 주세요")
+    else if (j.status === "DONE") setResult("정리를 마쳤어요")
   }
   useEffect(() => { if (stop || watch) document.getElementById("stop")?.focus() }, [stop, watch, job?.status])
   async function summarize() {
@@ -293,7 +293,7 @@ export default function Records() {
         {!busy && !wait && (!text || !told || !abroad) && <p className="help mt">{!text ? (mode === "file" ? (!told || !abroad ? "파일을 고르고 위 두 가지에 체크하면" : "파일을 고르면") : (!told || !abroad ? "내용을 넣고 위 두 가지에 체크하면" : "내용을 넣으면")) : "위 두 가지에 체크하면"} 올릴 수 있어요</p>}
         <button className="btn primary block mt" disabled={busy || !text || !told || !abroad || wait}><Icon n="up" />{busy ? "올리는 중" : "올리기"}</button>
       </form>
-      {result && <div className="info" role="status"><span>{result}</span></div>}
+      {result && <div className="info" role="status"><span>{result}</span>{job?.status === "DONE" && !!job.total && !watch && <button className="btn sm" onClick={() => setWatch(true)}>결과 보기</button>}</div>}
       <h2>정리</h2>
       <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 몇십 초 걸릴 수 있어요</p>
       {job?.status === "RUNNING" && !watch
