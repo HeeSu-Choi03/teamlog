@@ -20,7 +20,7 @@ fun JdbcClient.recheckTodos(teamId: Long, decisionId: Long, actorId: Long?) {
 }
 
 /** 담당 한 사람에게만 가는 알림 */
-const val TO_OWNER = "('RECHECK', 'DUE_SOON')"
+const val TO_OWNER = "('RECHECK', 'DUE_SOON', 'PURGE_SOON')"
 
 data class Notice(
     val id: Long, val teamId: Long, val team: String, val kind: String,
@@ -74,7 +74,19 @@ class NoticeService(private val db: JdbcClient) {
 
     /** 9시가 지나면 10분마다 확인한다(9시에 서버가 꺼져 있었어도 그날 보내게) */
     @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 600_000, initialDelay = 60_000)
-    fun dueSoonTick() { if (java.time.LocalTime.now(java.time.ZoneId.of("Asia/Seoul")).hour >= 9) dueSoon() }
+    fun dueSoonTick() { if (java.time.LocalTime.now(java.time.ZoneId.of("Asia/Seoul")).hour >= 9) { dueSoon(); purgeSoon() } }
+
+    /** R162: 팀 기록이 지워지는 날 30일 전부터 그날 전까지, 승인된 팀원 모두에게 한 번(서버가 꺼져 있던 날이 있어도) */
+    fun purgeSoon(today: java.time.LocalDate = kr.teamlog.team.RetentionService.today()) {
+        db.sql(
+            """insert into notice(team_id, kind, member_id, value, on_date)
+               select t.id, 'PURGE_SOON', m.id, p.day::text, p.day from team t
+               cross join lateral (select (t.ends_on + make_interval(years => ?))::date as day) p
+               join team_member m on m.team_id = t.id and m.status = 'APPROVED'
+               where t.deletion_scheduled_at is null and p.day - 30 <= ? and ? < p.day
+               on conflict (team_id, member_id, on_date) where kind = 'PURGE_SOON' do nothing""",
+        ).params(kr.teamlog.team.RetentionService.TEAM_YEARS.toInt(), today, today).update()
+    }
 
     /** 마감 하루 전: 내일 마감인 안 끝난 할 일을 담당에게(진행 중인 팀만), 할 일·마감일마다 한 번 */
     fun dueSoon(today: java.time.LocalDate = kr.teamlog.team.RetentionService.today()) {

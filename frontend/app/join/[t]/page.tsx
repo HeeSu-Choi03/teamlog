@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation"
 import { api, ApiError, forgetLedger, jo } from "@/lib/api"
 
 type Preview = { state: "OPEN" | "ENDED" | "CHANGED" | "NONE"; name?: string; organizer?: string | null }
-type Mine = { status: "PENDING" | "APPROVED" | "REJECTED" | "REMOVED" | "LEFT" | null; writtenName: string | null; requestedAt: string | null; teamId: number | null }
+type Mine = { status: "PENDING" | "APPROVED" | "REJECTED" | "REMOVED" | "LEFT" | null; writtenName: string | null; requestedAt: string | null; retryAt?: string | null; teamId: number | null }
 
 const when = (s: string) => new Date(s).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 
@@ -145,7 +145,8 @@ export default function Join() {
       <p className="mt">{m.status === "REJECTED" ? "정리 담당이 단톡의 그 사람과 다르다고 봤어요. 다시 요청은 하루 뒤부터 할 수 있어요" : "다시 요청은 하루 뒤부터 할 수 있고, 정리 담당이 승인해야 들어갈 수 있어요"}</p>
       <div className="foot">
         <button className="btn" onClick={close}>닫기</button>
-        <button className="btn primary" onClick={() => { setName(m.writtenName ?? ""); setAgain(true) }}>다시 요청하기</button>
+        {m.retryAt && <p className="sub">{when(m.retryAt)}부터 다시 요청할 수 있어요</p>}
+        <button className="btn primary" disabled={!!m.retryAt} onClick={() => { setName(m.writtenName ?? ""); setAgain(true) }}>다시 요청하기</button>
       </div>
     </main>
   )
@@ -160,8 +161,9 @@ export default function Join() {
           <input id="w" className="input" required maxLength={30} value={name} onChange={e => setName(e.target.value)} autoComplete="nickname" placeholder="예: 김민재" />
           <p className="help">다른 팀원 이름은 승인 뒤에 보여요</p></div>
         {canceled && <p className="sub" role="status">요청을 취소했어요. 다시 요청은 한 시간 뒤에 할 수 있어요</p>}
+        {!canceled && m.retryAt && <p className="sub">{when(m.retryAt)}부터 다시 요청할 수 있어요</p>}
         {err && <p className="err" role="alert">{err}</p>}
-        <button className="btn primary block mt2" disabled={busy || !name.trim()}>{busy ? "보내는 중" : "승인 요청 보내기"}</button>
+        <button className="btn primary block mt2" disabled={busy || !name.trim() || (!!m.retryAt && !canceled)}>{busy ? "보내는 중" : "승인 요청 보내기"}</button>
       </form>
     </main>
   )

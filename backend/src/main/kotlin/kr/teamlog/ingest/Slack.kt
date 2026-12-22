@@ -22,6 +22,17 @@ internal fun timeouts() = org.springframework.http.client.SimpleClientHttpReques
     setConnectTimeout(java.time.Duration.ofSeconds(5)); setReadTimeout(java.time.Duration.ofSeconds(30))
 }
 
+/** R161: 호출 한도(429)면 Retry-After(최대 30초)만큼 기다렸다 3번까지 다시. 그래도 안 되면 알아들을 수 있는 오류로 */
+internal fun <T> withRetry(call: () -> T): T {
+    repeat(3) {
+        try { return call() } catch (e: org.springframework.web.client.HttpClientErrorException.TooManyRequests) {
+            val wait = e.responseHeaders?.getFirst("Retry-After")?.toDoubleOrNull() ?: 5.0
+            Thread.sleep((wait.coerceIn(1.0, 30.0) * 1000).toLong())
+        }
+    }
+    try { return call() } catch (e: org.springframework.web.client.HttpClientErrorException.TooManyRequests) { throw SlackError("ratelimited") }
+}
+
 /** 지워졌거나 볼 수 없는 사용자: 그 사람 글은 건너뛰고 가져오기는 계속 */
 private val GONE = setOf("user_not_found", "user_not_visible")
 
@@ -29,8 +40,9 @@ private val GONE = setOf("user_not_found", "user_not_visible")
 class SlackWebApi(private val token: String, baseUrl: String = "https://slack.com/api") : SlackApi {
     private val http = RestClient.builder().baseUrl(baseUrl.trimEnd('/')).requestFactory(timeouts()).build()
 
-    // ponytail: 429(호출 한도)는 예외로 끝난다. 큰 채널을 자주 가져오게 되면 Retry-After를 따라 기다리기
-    override fun call(method: String, params: Map<String, String>): Map<String, Any?> {
+    override fun call(method: String, params: Map<String, String>): Map<String, Any?> = withRetry { send(method, params) }
+
+    private fun send(method: String, params: Map<String, String>): Map<String, Any?> {
         val form = LinkedMultiValueMap<String, String>().apply { params.forEach { (k, v) -> add(k, v) } }
         @Suppress("UNCHECKED_CAST")
         val res = http.post().uri("/$method")

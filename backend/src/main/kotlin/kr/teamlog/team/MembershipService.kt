@@ -67,7 +67,13 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         val teamId = teamOfAny(token)
         val m = db.sql("select status, written_name, requested_at from team_member where team_id = ? and user_id = ?").params(teamId, userId)
             .query { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getObject(3, java.time.OffsetDateTime::class.java)) }.list().firstOrNull()
-        return mapOf("status" to m?.first, "writtenName" to m?.second, "requestedAt" to m?.third, "teamId" to if (m?.first == "APPROVED") teamId else null)
+        // R153: 다시 요청할 수 있는 때(requestJoin의 기다림과 같은 규칙). 지났으면 null
+        val retryAt = db.sql(
+            """select x from (select case when status in ('REJECTED', 'REMOVED') then decided_at + interval '1 day'
+                                          when status = 'LEFT' and decided_at is null then requested_at + interval '1 hour' end x
+                              from team_member where team_id = ? and user_id = ?) s where x > now()""",
+        ).params(teamId, userId).query(java.time.OffsetDateTime::class.java).list().firstOrNull()
+        return mapOf("status" to m?.first, "writtenName" to m?.second, "requestedAt" to m?.third, "retryAt" to retryAt, "teamId" to if (m?.first == "APPROVED") teamId else null)
     }
 
     /** 링크로 승인 요청. 끝난 팀·삭제 예약 팀은 받지 않는다 */

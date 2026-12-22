@@ -169,6 +169,7 @@ class PushService(
             "UNCONFIRMED" -> "확인된 결정의 확인이 풀렸어요" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
             "RECHECK" -> "다시 확인할 할 일이 있어요" to "/teams/$t/todos"
             "DUE_SOON" -> "내일 마감인 할 일이 있어요" to "/teams/$t/todos"
+            "PURGE_SOON" -> "30일 안에 팀 기록이 지워져요" to "/teams/$t/team"
             "DELETION" -> (if (rs.getString(7) == "CANCELED") "팀 삭제 예약이 취소됐어요" else "팀 삭제가 예약됐어요") to "/teams/$t/team"
             else -> return@query null
         }

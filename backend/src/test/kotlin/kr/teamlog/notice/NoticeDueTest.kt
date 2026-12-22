@@ -33,6 +33,21 @@ class NoticeDueTest {
         db.sql("insert into todo(team_id, task, owner_id, due, done) values (?, ?, ?, ?, ?) returning id").params(listOf<Any?>(team, task, owner, due, done)).query(Long::class.java).single()
 
     @Test
+    fun `R162 - 팀 기록 삭제 30일 전부터 팀원마다 한 번 알린다`() {
+        val today = RetentionService.today()
+        val mj = user("민재")
+        val soon = members.createTeam("곧", mj, "민재", today.plusMonths(4))
+        db.sql("update team set ends_on = ? where id = ?").params(today.minusYears(1).plusDays(20), soon).update() // 지우는 날이 20일 뒤
+        val far = members.createTeam("멀다", mj, "민재", today.plusMonths(4))
+        db.sql("update team set ends_on = ? where id = ?").params(today.minusYears(1).plusDays(40), far).update()
+        notices.purgeSoon(today); notices.purgeSoon(today)
+        val rows = db.sql("select team_id, on_date from notice where kind = 'PURGE_SOON' and team_id in (?, ?)").params(soon, far)
+            .query { rs, _ -> rs.getLong(1) to rs.getObject(2, java.time.LocalDate::class.java) }.list()
+        assertEquals(listOf(soon to today.minusYears(1).plusDays(20).plusYears(1)), rows)
+        assertEquals(1, notices.list(mj).count { it.kind == "PURGE_SOON" })
+    }
+
+    @Test
     fun `마감 하루 전 알림은 끝난·삭제 예약 팀과 나간 담당에게는 만들지 않는다`() {
         val today = RetentionService.today()
         val tomorrow = today.plusDays(1)

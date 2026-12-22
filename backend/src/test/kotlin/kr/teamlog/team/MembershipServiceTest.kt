@@ -117,7 +117,9 @@ class MembershipServiceTest {
         svc.cancelRequest(token, harin)
         assertEquals("LEFT", svc.myRequest(token, harin)["status"])
         assertFailsWith<IllegalStateException> { svc.joinByInvite(token, harin, "하린") } // 취소하고 바로 다시는 못 한다
+        kotlin.test.assertNotNull(svc.myRequest(token, harin)["retryAt"]) // R153: 언제부터 되는지 미리 알려 준다
         db.sql("update team_member set requested_at = now() - interval '2 hours' where user_id = ?").param(harin).update()
+        assertEquals(null, svc.myRequest(token, harin)["retryAt"])
         assertEquals(0, svc.pending(team, minjae).size)
         assertFailsWith<AccessDenied> { svc.resetInvite(team, harin) } // 정리 담당만
         val fresh = svc.resetInvite(team, minjae)

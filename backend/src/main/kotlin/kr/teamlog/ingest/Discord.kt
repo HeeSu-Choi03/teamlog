@@ -30,10 +30,10 @@ class DiscordWebApi(private val token: String, baseUrl: String = "https://discor
     override fun guildOf(channel: String): String? =
         http.get().uri("/channels/{id}", channel).header("Authorization", "Bot $token").retrieve().body(Map::class.java)?.get("guild_id") as? String
 
-    // ponytail: 429(호출 한도)는 예외로 끝난다. 큰 채널을 자주 가져오게 되면 retry_after를 따라 기다리기
-    override fun messages(channel: String, after: Long): List<Map<String, Any?>> {
+    // R161: 호출 한도(429)는 Retry-After를 따라 기다렸다 다시(슬랙과 같은 withRetry)
+    override fun messages(channel: String, after: Long): List<Map<String, Any?>> = withRetry {
         @Suppress("UNCHECKED_CAST")
-        return http.get().uri("/channels/{c}/messages?limit=100&after={a}", channel, after)
+        http.get().uri("/channels/{c}/messages?limit=100&after={a}", channel, after)
             .header("Authorization", "Bot $token")
             .retrieve()
             .body(List::class.java) as List<Map<String, Any?>>? ?: emptyList()

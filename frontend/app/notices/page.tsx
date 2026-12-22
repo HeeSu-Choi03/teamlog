@@ -26,6 +26,7 @@ function line(n: Notice): React.ReactNode {
     case "PROPOSED": return n.topic == null ? <>장부에서 뺀 결정에 새 값이 나왔어요</> : <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} <b>바뀌었을 수 있어요</b>(확인 필요)</>
     case "RECHECK": return n.topic == null ? <>결정이 바뀌어서 내 할 일 &ldquo;{n.value}&rdquo;{jo(n.value ?? "", "을", "를")} <b>다시 확인</b>해야 해요</> : <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} 바뀌어서 내 할 일 &ldquo;{n.value}&rdquo;{jo(n.value ?? "", "을", "를")} <b>다시 확인</b>해야 해요</>
     case "DELETION": return n.value === "CANCELED" ? <>{who} 팀 삭제 예약을 취소했어요. 기록은 그대로 남아요</> : <>{who} 팀 삭제를 예약했어요. {n.value ? day(n.value) : "7일 뒤"}에 모든 기록을 지워요</>
+    case "PURGE_SOON": return <>팀 기록이 <b>{n.value ? day(n.value) : "곧"}</b>에 지워져요. 남겨 둘 것은 팀 탭에서 내보내 주세요</>
     case "DUE_SOON": return <>내 할 일 &ldquo;{n.value}&rdquo; <b>내일 마감</b>이에요</>
     case "CONFIRMED": { if (n.topic == null) return <>{who} 결정을 확인했어요. 지금은 장부에서 뺀 결정이에요</>; const q = `${n.topic}: ${n.value}`; return <>{who} &ldquo;{q}&rdquo;{jo(n.value ?? "", "을", "를")} 맞다고 확인했어요</> }
     case "UNCONFIRMED": return n.topic == null ? <>{who} 확인된 결정의 확인을 풀었어요. 지금은 장부에서 뺀 결정이에요</> : <>{who} <b>{n.topic}</b>의 확인을 풀었어요. 다시 확인 필요로 돌아갔어요</>
@@ -38,7 +39,7 @@ function href(n: Notice) {
   if (n.kind === "RECHECK" || n.kind === "DUE_SOON") return `${b}/todos`
   if (n.decisionId) return `${b}/d/${n.decisionId}`
   if (n.kind === "JOIN_REQUEST" || n.kind === "JOINED") return `${b}/team?s=members`
-  if (n.kind === "DELETION") return `${b}/team`
+  if (n.kind === "DELETION" || n.kind === "PURGE_SOON") return `${b}/team`
   return b
 }
 
