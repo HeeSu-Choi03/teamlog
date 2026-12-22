@@ -181,6 +181,13 @@ class IngestServiceTest {
         assertEquals(listOf("14:00", "14:00", "14:01", "14:02"), rows.map { it.second })
         assertFailsWith<UploadStop> { svc.uploadMeeting(team, harin, text, meetAt, listOf("민재", "하린"), listOf("김교수")) } // 같은 회의를 다시 올리면 새 메시지 없음
         assertFailsWith<IllegalArgumentException> { svc.uploadMeeting(team, minjae, text, meetAt, listOf("모르는사람"), emptyList()) }
+        // R68: 고쳐 다시 올려도 참석자 머리 줄은 하나, 본문은 새 참석자로. 빼기하면 머리 줄의 이름도 '팀원'으로
+        assertEquals(1, svc.uploadMeeting(team, minjae, "$text\n\n민재 03:00\n끝", meetAt, listOf("민재"), listOf("김교수")).added)
+        val heads = { db.sql("select body from message where team_id = ? and author_name = '회의' order by at").param(team).query(String::class.java).list() }
+        assertEquals(listOf("참석자: 민재, 외부 참석자 1명"), heads())
+        svc.uploadMeeting(team, minjae, "민재: 다음 회의", meetAt.plusDays(1), listOf("민재", "하린"), emptyList())
+        svc.optOut(team, harin)
+        assertEquals(listOf("참석자: 민재, 외부 참석자 1명", "참석자: 민재, 팀원"), heads())
     }
 
     @Test

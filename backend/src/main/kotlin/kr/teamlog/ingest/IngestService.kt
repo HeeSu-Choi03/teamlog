@@ -230,12 +230,15 @@ class IngestService(
             val at = start.plusSeconds(t.offsetSec).withSecond(0)
             val body = scrub(t.text)
             // 키는 덩어리 번호 대신 (시각, 사람, 본문, 같은 것 중 몇 번째): 중간에 덩어리가 늘어도 뒤가 모두 새 키가 되지 않게
-            val base = "meeting\u0001$start\u0001${t.offsetSec}\u0001$a\u0001$body"
+            // R68: 참석자 머리 줄은 회의마다 하나(참석자·빼기 인원이 바뀌어도 같은 키, 본문은 아래에서 새것으로)
+            val base = if (t === rows.first().second) "meeting\u0001$start\u0001head" else "meeting\u0001$start\u0001${t.offsetSec}\u0001$a\u0001$body"
             val n = seen.merge(base, 1, Int::plus)!!
             val digest = java.security.MessageDigest.getInstance("SHA-256").digest("$base\u0001$n".toByteArray(Charsets.UTF_8))
             KakaoMessage(a, at.toString().take(16), seqs.merge(at, 1, Int::plus)!! - 1, body, java.util.HexFormat.of().formatHex(digest).take(16))
         }
-        return insert(teamId, me.id, "MEETING", msgs, synthetic = setOf(msgs.first().key)) // 참석자 머리 줄은 새 메시지로 세지 않는다
+        val r = insert(teamId, me.id, "MEETING", msgs, synthetic = setOf(msgs.first().key)) // 참석자 머리 줄은 새 메시지로 세지 않는다
+        db.sql("update message set body = ? where team_id = ? and msg_key = ? and body is not null").params(msgs.first().body, teamId, msgs.first().key).update()
+        return r
     }
 
     /**
@@ -567,5 +570,14 @@ class IngestService(
             db.sql("update message set body = null, excluded = true, author_aliases = null where team_id = ? and author_aliases && ?::text[]")
                 .params(teamId, aliases.toTypedArray()).update()
         }
+        // R68: 이미 올린 회의의 참석자 머리 줄에서도 이름을 '팀원'으로(작성자가 '회의'라 위에서 걸리지 않음)
+        db.sql("select m.id, m.body from message m join source s on s.id = m.source_id where m.team_id = ? and s.kind = 'MEETING' and m.author_name = '회의' and m.body like '참석자: %'")
+            .param(teamId).query { rs, _ -> rs.getLong(1) to rs.getString(2) }.list().forEach { (id, body) ->
+                val parts = body.removePrefix("참석자: ").split(", ")
+                if (parts.any { normName(it) == target }) {
+                    val fixed = "참석자: " + parts.joinToString(", ") { if (normName(it) == target) "팀원" else it }
+                    db.sql("update message set body = ? where id = ?").params(fixed, id).update()
+                }
+            }
     }
 }
