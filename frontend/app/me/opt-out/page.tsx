@@ -58,7 +58,7 @@ function OptOut() {
           : !p || p.team !== pick ? (!err && <div className="skel" />) : <>
           {ok && <p className="info mt" role="status">뺐어요. 앞으로 올리는 대화에서도 &lsquo;{p.chatName}&rsquo;의 말은 넣지 않아요</p>}
           {!ok && p.done && <p className="info mt">이 팀에서는 이미 뺐어요{p.messages > 0 ? `. 그 뒤 연결된 말 ${p.messages}개가 남아 있어요` : ""}</p>}
-          <h2>빠지는 것 (되돌릴 수 없음)</h2>
+          <h2>빠지는 것(되돌릴 수 없어요)</h2>
           <ul className="list" style={{ margin: 0, padding: 0, listStyle: "none" }}>
             <li className="row">내가 보낸 말 원문 {p.messages}개</li>
             <li className="row">그중 결정의 근거로 쓰인 인용 {p.quotes}개</li>
@@ -69,7 +69,7 @@ function OptOut() {
             <div className="row"><dt>결정과 할 일</dt><dd>남고, 근거에서 내 말만 빠져요</dd></div>
             <div className="row"><dt>다음에 올린 대화</dt><dd>같은 이름은 계속 빼요</dd></div>
             <div className="row"><dt>대화 속 이름을 바꾸면</dt><dd>다시 요청</dd></div>
-            <div className="row"><dt>처리</dt><dd>누르면 바로</dd></div>
+            <div className="row"><dt>처리</dt><dd>누르면 바로 빠져요</dd></div>
           </dl>
         </>}
         {err && teams !== null && <p className="err" role="alert">{err}</p>}

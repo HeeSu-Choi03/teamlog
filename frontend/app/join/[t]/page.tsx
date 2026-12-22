@@ -88,7 +88,7 @@ export default function Join() {
       <dl className="list kv">
         <div className="stat"><dt>볼 수 있는 사람</dt><dd>승인된 팀원만</dd></div>
         <div className="stat"><dt>정리하는 곳</dt><dd>해외 AI(국외 이전)</dd></div>
-        <div className="stat"><dt>내 메시지</dt><dd>언제든 빼기</dd></div>
+        <div className="stat"><dt>내 메시지</dt><dd>언제든 뺄 수 있어요</dd></div>
       </dl>
       <p className="help">카톡에서 로그인이 풀리면 다른 브라우저로 열어 주세요</p>
       <div className="foot col">

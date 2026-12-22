@@ -301,7 +301,7 @@ export default function TeamTab() {
           <h2 id="team-del-title" style={{ marginTop: 0 }}>팀 삭제를 예약할까요?</h2>
           <dl className="list kv">
             <div className="row"><dt>지우는 것</dt><dd>장부·할 일·올린 기록</dd></div>
-            <div className="row"><dt>지우는 때</dt><dd>7일 뒤, 지운 뒤엔 되돌릴 수 없음</dd></div>
+            <div className="row"><dt>지우는 때</dt><dd>7일 뒤예요. 지우면 되돌릴 수 없어요</dd></div>
             {others > 0 && <div className="row"><dt>그동안</dt><dd>팀원 {others}명에게 알려요</dd></div>}
             <div className="row"><dt>취소</dt><dd>정리 담당 누구나</dd></div>
           </dl>

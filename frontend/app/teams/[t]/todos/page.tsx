@@ -38,7 +38,7 @@ export default function Todos() {
   async function act(fn: () => Promise<unknown>) {
     if (acting.current) return false
     acting.current = true; setBusy(true); setErr(null)
-    try { await fn(); await load(); return true } catch (x) { setErr((x as Error).message); return false } finally { acting.current = false; setBusy(false) }
+    try { await fn(); await load(); return true } catch (x) { setErr((x as Error).message); window.scrollTo({ top: 0 }); return false } finally { acting.current = false; setBusy(false) }
   }
   const me = team?.memberId
   const wide = useMedia("(min-width:1024px)")

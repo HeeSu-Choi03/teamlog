@@ -1,5 +1,6 @@
 "use client"
 import { useState } from "react"
+import Link from "next/link"
 import { api, arrowKeys } from "@/lib/api"
 
 /** P7 가입 없이 삭제·열람 요청 */
@@ -14,7 +15,7 @@ export default function Request() {
     e.preventDefault(); if (busy) return; setErr(null); setBusy(true)
     try { setDue((await api<{ dueOn: string }>("/data-requests", { body: f })).dueOn) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
-  if (due) return <main id="main" className="body plain" style={{ paddingTop: 56 }}><h1>요청을 받았어요</h1><p className="sub">{due}까지 적어 주신 메일로 답을 드려요</p></main>
+  if (due) return <main id="main" className="body plain" style={{ paddingTop: 56 }}><h1>요청을 받았어요</h1><p className="sub">{due}까지 적어 주신 메일로 답을 드려요</p><Link className="btn mt" href="/">처음으로</Link></main>
   return (
     <main id="main" className="body plain" style={{ paddingTop: 32 }}>
       <h1>내 정보 열람·삭제 요청</h1>
