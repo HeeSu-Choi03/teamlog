@@ -38,9 +38,9 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
 
     @Transactional
     fun setDone(teamId: Long, userId: Long, todoId: Long, done: Boolean) {
-        db.requireOpen(teamId)
         db.lockTeam(teamId) // 나가기와 겹칠 때 나간 사람이 체크하지 못하게
         val me = members.requireApproved(teamId, userId)
+        db.requireOpen(teamId) // 잠금·권한 다음(팀원이 아니면 끝났는지도 모르게)
         val n = db.sql("update todo set done = ?, recheck = false where id = ? and team_id = ? and owner_id = ?").params(done, todoId, teamId, me.id).update()
         if (n != 1) throw AccessDenied("내가 맡은 일만 체크할 수 있어요")
     }
@@ -53,7 +53,7 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
     fun add(teamId: Long, userId: Long, task: String, due: LocalDate?, memberId: Long?): Long {
         db.lockTeam(teamId)
         val me = members.requireApproved(teamId, userId)
-        db.requireOpen(teamId) // 잠금 뒤에 본다(끝내기와 겹쳐도 끝난 팀에 들어가지 않게)
+        db.requireOpen(teamId) // 잠금·권한 다음(팀원이 아니면 끝났는지도 모르게)
         val t = kr.teamlog.ledger.sameTask(task)
         require(kr.teamlog.ledger.cleanText(t)) { "할 일은 1~200자로 써 주세요" }
         val today = kr.teamlog.team.RetentionService.today()
@@ -75,7 +75,7 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
     fun setDue(teamId: Long, userId: Long, todoId: Long, due: LocalDate?) {
         db.lockTeam(teamId)
         val me = members.requireApproved(teamId, userId)
-        db.requireOpen(teamId)
+        db.requireOpen(teamId) // 잠금·권한 다음(팀원이 아니면 끝났는지도 모르게)
         val today = kr.teamlog.team.RetentionService.today()
         require(due == null || due in today.minusYears(1)..today.plusYears(5)) { "마감일은 1년 전부터 5년 뒤 사이로 정해 주세요" }
         val n = db.sql("update todo set due = ? where id = ? and team_id = ? and (? or owner_id = ?)")
@@ -85,9 +85,9 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
 
     @Transactional
     fun claim(teamId: Long, userId: Long, todoId: Long) {
-        db.requireOpen(teamId)
         db.lockTeam(teamId) // 나가기와 겹칠 때 나간 사람이 담당으로 남지 않게
         val me = members.requireApproved(teamId, userId)
+        db.requireOpen(teamId) // 잠금·권한 다음(팀원이 아니면 끝났는지도 모르게)
         val n = db.sql("update todo set owner_id = ? where id = ? and team_id = ? and owner_id is null").params(me.id, todoId, teamId).update()
         check(n == 1) { "이미 담당자가 있어요" }
     }
@@ -98,9 +98,9 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
      */
     @Transactional
     fun assign(teamId: Long, organizerUserId: Long, todoId: Long, memberId: Long?) {
-        db.requireOpen(teamId)
         db.lockTeam(teamId)
         val org = members.requireOrganizer(teamId, organizerUserId)
+        db.requireOpen(teamId) // 잠금·권한 다음(팀원이 아니면 끝났는지도 모르게)
         if (memberId != null) {
             val ok = db.sql("select count(*) from team_member where id = ? and team_id = ? and status = 'APPROVED'").params(memberId, teamId).query(Long::class.java).single() == 1L
             require(ok) { "팀원을 찾지 못했어요" }

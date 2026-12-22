@@ -102,8 +102,9 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     /** 정리 담당이 링크를 새로 만든다(A12b): 옛 링크로는 더 요청할 수 없다 */
     @Transactional
     fun resetInvite(teamId: Long, userId: Long): String {
-        db.lockTeam(teamId)
+        db.lockTeam(teamId) // 잠금 먼저, 그다음 권한(그사이 해임된 정리 담당이 새 링크를 받지 못하게)
         requireOrganizer(teamId, userId)
+        db.requireOpen(teamId)
         return db.sql("update team set invite_prev = invite_token, invite_token = replace(gen_random_uuid()::text, '-', '') where id = ? returning invite_token")
             .param(teamId).query(String::class.java).single()
     }
@@ -160,6 +161,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     /** A6 단톡 고지: 처음 복사한 때만 남긴다(다시 복사해도 기다리는 시간이 늘지 않게) */
     @Transactional
     fun noticed(teamId: Long, userId: Long) {
+        db.lockTeam(teamId)
         requireOrganizer(teamId, userId)
         db.requireOpen(teamId)
         db.sql("update team set noticed_at = coalesce(noticed_at, now()) where id = ?").param(teamId).update()
@@ -201,7 +203,13 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         val name = chatName.trim()
         require(name.length in 1..50) { "대화 속 이름을 1~50자로 골라 주세요" }
         // D4 팀원이 승인할 때는 올린 대화에 있는 이름만: 남의 이름을 붙여 그 사람 메시지를 빼거나 확인하지 못하게(정리 담당은 그대로)
-        if (by.role != "ORGANIZER") require(db.sql("select count(*) from message where team_id = ? and author_name = ?").params(teamId, name).query(Long::class.java).single() > 0) { "올린 대화에 있는 이름으로 골라 주세요. 아직 대화가 없으면 정리 담당이 승인해요" }
+        if (by.role != "ORGANIZER") {
+            require(db.sql("select count(*) from message where team_id = ? and author_name = ?").params(teamId, name).query(Long::class.java).single() > 0) { "올린 대화에 있는 이름으로 골라 주세요. 아직 대화가 없으면 정리 담당이 승인해요" }
+            // R65: 요청한 사람이 적은 이름과 같을 때만(부계정에 남의 이름을 붙이지 못하게). 다르면 정리 담당이 승인
+            val written = db.sql("select written_name from team_member where id = ? and team_id = ?").params(memberId, teamId).query(String::class.java).list().firstOrNull() ?: ""
+            require(kr.teamlog.ingest.normName(written) == kr.teamlog.ingest.normName(name)) { "요청한 사람이 적은 이름과 다른 이름은 정리 담당이 승인해요" }
+            require(db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "메시지를 뺀 이름이라 정리 담당이 승인해요" }
+        }
         // 같은 대화 속 이름의 승인된 팀원이 이미 있으면 유일 인덱스로 500이 나지 않게 먼저 409
         check(db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "대화 속 이름이 '$name'인 팀원이 이미 있어요" }
         val n = db.sql("update team_member set status = 'APPROVED', chat_name = ?, decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'PENDING'")

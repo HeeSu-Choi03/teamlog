@@ -242,13 +242,16 @@ class IngestService(
      * 정리 담당이 슬랙·디스코드 채널을 팀에 연결한다. 가져오기는 연결된 채널만 된다.
      * ponytail: 봇이 들어간 채널이면 어느 팀 담당이든 연결할 수 있다. 팀마다 슬랙 앱을 설치(OAuth)하게 되면 그 설치의 채널만 받기
      */
+    @Transactional
     fun connectChannel(teamId: Long, organizerUserId: Long, kind: String, channel: String) {
+        db.lockTeam(teamId)
         members.requireOrganizer(teamId, organizerUserId) // 팀원이 아니면 끝난 팀인지도 알 수 없게 먼저
         db.requireOpen(teamId)
         val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("모르는 채널 종류") }
         // 같은 채널이 다른 글자로 두 번 연결되지 않게 형식을 좁힌다(디스코드: 앞 0 없는 숫자, 슬랙: 대문자 C·G·D로 시작)
         val ok = if (kind == "DISCORD") channel.matches(Regex("""[1-9]\d{16,19}""")) else channel.matches(Regex("""[CGD][A-Z0-9]{8,}"""))
         require(ok) { "채널 ID를 확인해 주세요(슬랙은 C로 시작하고, 디스코드는 숫자예요)" }
+        check(db.sql("select count(*) from $table where channel_id = ? and team_id <> ?").params(channel, teamId).query(Long::class.java).single() == 0L) { "다른 팀에 연결된 채널이에요" }
         db.sql("insert into $table(team_id, channel_id) values (?, ?) on conflict do nothing").params(teamId, channel).update()
     }
 
@@ -353,6 +356,7 @@ class IngestService(
         val ms = all.filter { !isFuture(LocalDateTime.parse(it.at)) }
         require(ms.isNotEmpty()) { "메시지 시각이 모두 미래예요. 기기 시간을 확인해 주세요" }
         db.lockTeam(teamId) // 빼기와 동시에 돌 때 빼기가 새지 않게
+        check(db.sql("select count(*) from team_member where id = ? and team_id = ? and status = 'APPROVED'").params(memberId, teamId).query(Long::class.java).single() == 1L) { "팀에서 나가 올릴 수 없어요" } // R65: 잠금을 기다리는 사이 내보내졌으면
         requireWritable(teamId)
         val optedOut = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - "" // 빈 이름은 아무와도 맞추지 않는다
         val coveredUntil = ms.maxOf { LocalDateTime.parse(it.at) }

@@ -12,6 +12,9 @@ import java.time.ZoneId
 fun JdbcClient.requireOpen(teamId: Long) {
     val ended = sql("select ends_on < ? from team where id = ?").params(RetentionService.today(), teamId).query(Boolean::class.java).list().firstOrNull() ?: false
     check(!ended) { "끝난 팀이라 읽기만 할 수 있어요. 정리 담당이 끝나는 날을 늘리면 다시 쓸 수 있어요" }
+    // R65: 삭제가 예약된 팀도 바꾸지 않는다(지워질 팀에 변경·알림을 만들지 않게). 취소하면 다시 쓸 수 있다
+    val doomed = sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).list().firstOrNull() ?: false
+    check(!doomed) { "삭제가 예약된 팀이에요. 삭제를 취소하면 다시 쓸 수 있어요" }
 }
 
 /**
@@ -47,7 +50,7 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
         check(today().isBefore(rawPurgeDay(cur))) { "보관 기간이 지나 원문을 지운 팀이라 끝나는 날을 바꿀 수 없어요" }
         when {
             endsOn == cur -> return
-            endsOn.isBefore(cur) -> require(!rawPurgeDay(endsOn).isBefore(today().plusDays(7))) { "원문을 지우는 날이 7일 이상 남도록 정해 주세요" }
+            endsOn.isBefore(cur) -> require(!rawPurgeDay(endsOn).isBefore(today().plusDays(7))) { "원문을 지우는 날이 7일 이상 남도록 정해 주세요" } // 어제로 당기기는 D9 '지금 끝내기'(정리 담당만)
             else -> {
                 check(!extended) { "끝나는 날은 한 번만 늘릴 수 있어요" }
                 require(!endsOn.isAfter(cur.plusDays(30))) { "끝나는 날은 최대 30일까지 늘릴 수 있어요" }

@@ -157,6 +157,10 @@ class MembershipServiceTest {
         svc.approve(team, harin, p, "지민")
         svc.requireApproved(team, third)
         assertEquals(0, svc.chatNames(team, harin).size) // 승인할 요청이 없으면 이름도 내주지 않는다
+        val alt = user("부계정")
+        svc.requestJoin(team, alt, "아무개")
+        db.sql("insert into message(team_id, source_id, msg_key, author_name, at, seq, body) values (?, ?, 'k2', '서연', now(), 2, '안녕')").params(team, src).update()
+        assertFailsWith<IllegalArgumentException> { svc.approve(team, harin, svc.pending(team, harin).single().id, "서연") } // R65: 적은 이름과 다른 이름은 정리 담당만
     }
 
     private fun joinHarin(): Long {

@@ -55,7 +55,7 @@ export default function TeamTab() {
     if (approver) api<typeof chat>(`/teams/${t}/chat-names`).then(setChat).catch(() => setChat([]))
     if (approver) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(x => { if (x instanceof ApiError && x.status === 403) { setPending([]); refreshTeam() } else fail() })
     if (org) api<typeof reports>(`/teams/${t}/reports`).then(setReports).catch(fail)
-  }, [t, org, approver])
+  }, [t, org, approver, refreshTeam])
   useEffect(() => { load() }, [load])
 
   const [busy, setBusy] = useState(false)
