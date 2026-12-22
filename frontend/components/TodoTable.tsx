@@ -8,7 +8,7 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.p
 /** W4 넓은 화면 팀 전체 할 일 표: 거르기, 담당·마감 정렬, 정리 담당은 여러 개 골라 담당·마감 한 번에 바꾸기 */
 export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
   t: string; items: Todo[]; members: Member[]; ds: Decision[]; me?: number; org: boolean; ro: boolean
-  act: (fn: () => Promise<unknown>) => Promise<boolean>
+  act: (fn: () => Promise<unknown>, msg?: string) => Promise<boolean>
 }) {
   const [f, setF] = useState<Filter>("open")
   const [sort, setSort] = useState<{ k: "owner" | "due"; up: boolean }>({ k: "due", up: true })
@@ -95,7 +95,9 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
                   {x.recheck && !x.done && <span className="tag warn">다시 확인</span>}
                   {own && !ro && <button className="btn ghost sm" aria-label={`${x.task} ${x.done ? "끝냄 풀기" : "끝냄"}`} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }))}>{x.done ? "끝냄 풀기" : "끝냄"}</button>}
                   {(!own || ro) && x.done && <span className="sub">끝남</span>}
-                  {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" aria-label={`${x.task} 내가 할게요`} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
+                  {/* R84: 넓은 화면에서도 맡기·돌려놓기 */}
+                  {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" aria-label={`${x.task} 내가 할게요`} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }), "내 할 일에 넣었어요")}>내가 할게요</button>}
+                  {own && !ro && !x.done && <button className="btn ghost sm" aria-label={`${x.task} 내 일이 아니에요`} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/release`, { method: "POST" }), "담당자 없음으로 옮겼어요")}>내 일이 아니에요</button>}
                 </td>
               </tr>
             )

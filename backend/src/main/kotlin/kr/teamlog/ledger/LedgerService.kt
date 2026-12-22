@@ -328,7 +328,7 @@ class LedgerService(
             // 사람이 확인한 값은 한 번에 빼지 않는다: 먼저 확인을 풀어야(누구나 지우는 일을 막고 기록을 남기게)
             check(db.sql("select status <> 'CONFIRMED' from decision where id = ?").param(decisionId).query { rs, _ -> rs.getBoolean(1) }.single()) { "확인된 결정은 먼저 확인을 풀어 주세요" }
             db.sql("update decision set status = 'DISMISSED', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ?").params(decisionId, teamId).update()
-            db.sql("update todo set decision_id = null where decision_id = ? and team_id = ?").params(decisionId, teamId).update()
+            db.sql("update todo set decision_id = null, recheck = false where decision_id = ? and team_id = ?").params(decisionId, teamId).update()
         }
     }
 

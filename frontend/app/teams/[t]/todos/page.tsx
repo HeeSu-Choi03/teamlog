@@ -19,7 +19,7 @@ export default function Todos() {
   const [err, setErr] = useState<string | null>(null)
 
   const [members, setMembers] = useState<Member[]>([])
-  const ro = !!team?.ended // 끝난 팀은 읽기만
+  const ro = !!team?.ended || !!team?.deletionAt // 끝난 팀·삭제 예약된 팀은 읽기만(서버 requireOpen과 같게)
   const org = team?.role === "ORGANIZER" && !ro
   useEffect(() => { api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {}) }, [t])
   const load = useCallback(() => api<Todo[]>(`/teams/${t}/board`).then(setItems).catch(e => setErr(e.message)), [t])
@@ -35,10 +35,16 @@ export default function Todos() {
 
   // 한 번에 하나만(끝냄·내가 할게요·담당 지정 연타로 두 번째가 오류 나지 않게)
   const acting = useRef(false); const [busy, setBusy] = useState(false)
-  async function act(fn: () => Promise<unknown>) {
+  // R84: 누른 줄이 다른 칸으로 옮겨지면 결과를 읽어 주고, 사라진 버튼 대신 제목으로 포커스
+  const [said, setSaid] = useState("")
+  async function act(fn: () => Promise<unknown>, msg = "") {
     if (acting.current) return false
-    acting.current = true; setBusy(true); setErr(null)
-    try { await fn(); await load(); return true } catch (x) { setErr((x as Error).message); window.scrollTo({ top: 0 }); return false } finally { acting.current = false; setBusy(false) }
+    acting.current = true; setBusy(true); setErr(null); setSaid("")
+    try {
+      await fn(); await load(); setSaid(msg)
+      requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>("main h1")?.focus() })
+      return true
+    } catch (x) { setErr((x as Error).message); window.scrollTo({ top: 0 }); return false } finally { acting.current = false; setBusy(false) }
   }
   const me = team?.memberId
   const wide = useMedia("(min-width:1024px)")
@@ -77,7 +83,7 @@ export default function Todos() {
     return (
       <div key={x.id} className="todo">
         <button className={`box${x.done ? " on" : ""}`} role="checkbox" aria-checked={x.done} aria-label={`${x.task} 끝냄`} disabled={!own || ro} aria-busy={busy || undefined}
-          onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }))}>
+          onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }), x.done ? "끝냄을 풀었어요" : "끝낸 일로 옮겼어요")}>
           <span>{x.done && <Icon n="check" />}</span>
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -94,8 +100,8 @@ export default function Todos() {
             </select>
           )}
         </div>
-        {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
-        {mine && own && !ro && !x.done && <button className="btn ghost sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/release`, { method: "POST" }))}>내 일이 아니에요</button>}
+        {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }), "내 할 일에 넣었어요")}>내가 할게요</button>}
+        {mine && own && !ro && !x.done && <button className="btn ghost sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/release`, { method: "POST" }), "담당자 없음으로 옮겼어요")}>내 일이 아니에요</button>}
       </div>
     )
   }
@@ -121,9 +127,11 @@ export default function Todos() {
   return (
     <main id="main" className={`body${wide && !mine ? " wide-todos" : ""}`}>
       {mine ? <>
-        <h1 className="mt">{myName ? `${myName.chatName ?? myName.writtenName}님 할 일` : "내 할 일"}</h1>
+        <h1 className="mt" tabIndex={-1}>{myName ? `${myName.chatName ?? myName.writtenName}님 할 일` : "내 할 일"}</h1>
         {until && <p className="sub">{day(until)} {until.slice(11, 16)} 대화까지</p>}
-      </> : <h1 className="mt">할 일</h1>}
+      </> : <h1 className="mt" tabIndex={-1}>할 일</h1>}
+      <p role="status" className="sr-only">{said}</p>
+      {team?.deletionAt && !team.ended && <p className="sub mt">삭제가 예약된 팀이라 읽기만 할 수 있어요</p>}
       <div className="seg" role="tablist" aria-label="할 일 보기" onKeyDown={arrowKeys}>
         <button role="tab" aria-selected={mine} tabIndex={mine ? 0 : -1} className={mine ? "on" : ""} onClick={() => { setMine(true); setAdding(false) }}>내 할 일</button>
         <button role="tab" aria-selected={!mine} tabIndex={mine ? -1 : 0} className={!mine ? "on" : ""} onClick={() => { setMine(false); setAdding(false) }}>팀 전체</button>
