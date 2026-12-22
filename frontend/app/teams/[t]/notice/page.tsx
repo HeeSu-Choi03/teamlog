@@ -46,7 +46,7 @@ export default function Notice() {
       </ol>
       {err && <p className="err" role="alert">{err}</p>}
       <div role="status">{done && <p className="sub">{org ? "복사했어요. 단톡방에 올리고 6시간이 지나면 대화를 올릴 수 있어요" : "복사했어요. 대화 올리기는 정리 담당이 단톡방에 알린 뒤부터 돼요"}</p>}</div>
-      {invite === null && <p className="sub">참여 링크는 정리 담당만 볼 수 있어요. 단톡방 알림은 정리 담당에게 부탁해 주세요</p>}
+      {invite === null && <p className="sub">초대 링크는 정리 담당만 볼 수 있어요. 단톡방 알림은 정리 담당에게 부탁해 주세요</p>}
       {invite === "" && <p className="err" role="alert">링크를 받지 못했어요. <button className="btn sm" onClick={load}>다시 받기</button></p>}
       <div className="foot">
         {done ? <Link className="btn primary" href={`/teams/${t}`}>다 올렸어요</Link>
