@@ -143,7 +143,7 @@ class RetentionServiceTest {
     @Test
     fun `지금 끝내기는 어제로, 이미 끝난 팀은 다시 못 끝낸다`() {
         svc.endNow(team, minjae)
-        assertEquals(1L, count("select count(*) from team where id = ? and ends_on = current_date - 1 and not ends_on_extended"))
+        assertEquals(listOf(RetentionService.today().minusDays(1) to false), db.sql("select ends_on, ends_on_extended from team where id = ?").param(team).query { rs, _ -> rs.getObject(1, java.time.LocalDate::class.java) to rs.getBoolean(2) }.list()) // 서버와 같은 한국 날짜(DB current_date는 UTC)
         assertFailsWith<IllegalStateException> { svc.endNow(team, minjae) }
     }
 }
