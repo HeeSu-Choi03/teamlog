@@ -213,7 +213,15 @@ export default function Records() {
           <button key={k} role="tab" aria-selected={mode === k} tabIndex={mode === k ? 0 : -1} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null); setTold(false); setAbroad(false) }}>{l}</button>)}
       </div>
       <form onSubmit={upload}>
-        {mode === "file" && (
+        {mode === "file" && <>
+          {/* B1 누가 보는지·원문을 얼마나 두는지, 내보내는 순서 */}
+          <div className="list mt">
+            <div className="stat"><span>볼 수 있는 사람</span><b>승인된 팀원만</b></div>
+            {team && <div className="stat"><span>원문 보관</span><b>{day(team.rawPurgeOn)}까지</b></div>}
+          </div>
+          <h2>카카오톡에서</h2>
+          <ol className="steps"><li>단톡방 오른쪽 위 메뉴, 설정</li><li>대화 내보내기, 텍스트만 보내기</li><li>공유할 앱에서 팀로그 고르기</li></ol>
+          <p className="help">아이폰은 &lsquo;파일에 저장&rsquo; 뒤 아래에서 파일을 골라요</p>
           <div className={"field drop" + (over ? " over" : "")}
             onDragOver={e => { e.preventDefault(); if (busy) e.dataTransfer.dropEffect = "none"; else setOver(true) }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false) }}
             onDrop={e => {
@@ -226,9 +234,9 @@ export default function Records() {
             }}>
             <label htmlFor="f">카톡에서 내보낸 대화 파일(.txt)<span className="wide-only">을 여기에 끌어다 놓거나 고르세요</span></label>
             <input id="f" type="file" accept=".txt,text/plain" className="input" style={{ paddingTop: 10 }} onChange={e => pick(e.target.files?.[0])} />
-            <p className="help">단톡방 설정에서 대화 내보내기를 누르면 받을 수 있어요{fileName && `. 고른 파일: ${fileName}`}</p>
+            <p className="help">{fileName ? `고른 파일: ${fileName}` : "내보낸 .txt 파일을 골라요"}</p>
           </div>
-        )}
+        </>}
         {mode === "paste" && <>
           <div className="field"><label htmlFor="d">대화한 날</label><input id="d" type="date" className="input" value={date} max={today()} onChange={e => setDate(e.target.value)} /></div>
           <div className="field"><label htmlFor="p">복사한 대화</label><textarea id="p" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder="[민재] [오후 9:31] 발표는 17일로 하자" /></div>
