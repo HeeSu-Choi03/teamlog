@@ -1,8 +1,8 @@
 "use client"
-import { useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api } from "@/lib/api"
+import { api, type Team } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
@@ -13,7 +13,14 @@ export default function Notice() {
   const [done, setDone] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [manual, setManual] = useState(false) // 클립보드가 막힌 기기: 길게 눌러 직접 복사한 뒤 알린 것으로 남긴다
-  const link = typeof window !== "undefined" ? `${window.location.origin}/join/${t}` : ""
+  // 링크를 새로 만들었을 수 있어 팀 정보를 다시 받는다(팀 머리의 저장본은 옛 링크일 수 있음)
+  // undefined: 받는 중, null: 링크 없음(팀원), "": 받지 못함. 지금 링크를 받은 뒤에만 복사한다(옛 링크를 퍼뜨리지 않게)
+  const [invite, setInvite] = useState<string | null | undefined>(undefined)
+  const fetchInvite = useCallback(() => api<Team[]>("/teams").then(ts => setInvite(ts.find(x => String(x.id) === t)?.invite ?? null)).catch(() => setInvite("")), [t])
+  useEffect(() => { fetchInvite() }, [fetchInvite])
+  const load = () => { setInvite(undefined); fetchInvite() }
+  const token = invite
+  const link = typeof window !== "undefined" && token ? `${window.location.origin}/join/${token}` : ""
   const msg = `[팀로그] 이 대화를 해외 AI로 정리해요. 승인된 팀원만 보고, 빼기는 가입 없이 돼요. 원문은 팀이 끝난 다음 날부터 30일 뒤 삭제. 6시간 뒤 올려요. 참여·빼기는 아래 링크에서.\n${link}`
 
   const org = team?.role === "ORGANIZER"
@@ -39,9 +46,11 @@ export default function Notice() {
       </ol>
       {err && <p className="err" role="alert">{err}</p>}
       <div role="status">{done && <p className="sub">{org ? "복사했어요. 단톡방에 올리고 6시간이 지나면 대화를 올릴 수 있어요" : "복사했어요. 대화 올리기는 정리 담당이 단톡방에 알린 뒤부터 돼요"}</p>}</div>
+      {invite === null && <p className="sub">참여 링크는 정리 담당만 볼 수 있어요. 단톡방 알림은 정리 담당에게 부탁해 주세요</p>}
+      {invite === "" && <p className="err" role="alert">링크를 받지 못했어요. <button className="btn sm" onClick={load}>다시 받기</button></p>}
       <div className="foot">
         {done ? <Link className="btn primary" href={`/teams/${t}`}>다 올렸어요</Link>
-          : <button className="btn primary" onClick={copy} disabled={!team}><Icon n="copy" />{manual ? "직접 복사했어요" : "메시지 복사"}</button>}
+          : <button className="btn primary" onClick={copy} disabled={!team || !token}><Icon n="copy" />{manual ? "직접 복사했어요" : "메시지 복사"}</button>}
       </div>
     </main>
   )

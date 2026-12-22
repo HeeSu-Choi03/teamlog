@@ -34,22 +34,90 @@ class MembershipService(private val db: JdbcClient) {
         return teamId
     }
 
-    /** 팀원이 링크로 들어와 자기 이름을 적는다 */
+    /**
+     * 참여 링크(A8): 로그인 전에도 팀 이름과 정리 담당 이름만 보인다.
+     * state: OPEN 들어갈 수 있음, ENDED 끝났거나 삭제 예약, CHANGED 정리 담당이 링크를 새로 만듦(A12b), NONE 없는 링크
+     */
+    fun invite(token: String): Map<String, Any?> {
+        val row = db.sql(
+            """select t.name, t.ends_on < ? or t.deletion_scheduled_at is not null,
+                      (select coalesce(o.chat_name, o.written_name) from team_member o where o.team_id = t.id and o.role = 'ORGANIZER' and o.status = 'APPROVED' order by o.decided_at limit 1)
+               from team t where t.invite_token = ?""",
+        ).params(RetentionService.today(), token).query { rs, _ -> Triple(rs.getString(1), rs.getBoolean(2), rs.getString(3)) }.list().firstOrNull()
+        if (row != null) return mapOf("state" to if (row.second) "ENDED" else "OPEN", "name" to row.first, "organizer" to row.third)
+        val changed = db.sql("select count(*) from team where invite_prev = ?").param(token).query(Long::class.java).single() > 0
+        return mapOf("state" to if (changed) "CHANGED" else "NONE")
+    }
+
+    private fun teamOf(token: String) = db.sql("select id from team where invite_token = ?").param(token).query(Long::class.java).list().firstOrNull()
+        ?: throw AccessDenied("이 링크는 더 쓸 수 없어요")
+
+    /** 링크로 들어온 사람의 요청 상태(A11 기다리는 중, A12 거절·내보내짐). 승인됐을 때만 팀 번호를 준다 */
+    fun myRequest(token: String, userId: Long): Map<String, Any?> {
+        val teamId = teamOf(token)
+        val m = db.sql("select status, written_name, requested_at from team_member where team_id = ? and user_id = ?").params(teamId, userId)
+            .query { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getObject(3, java.time.OffsetDateTime::class.java)) }.list().firstOrNull()
+        return mapOf("status" to m?.first, "writtenName" to m?.second, "requestedAt" to m?.third, "teamId" to if (m?.first == "APPROVED") teamId else null)
+    }
+
+    /** 링크로 승인 요청. 끝난 팀·삭제 예약 팀은 받지 않는다 */
+    @Transactional
+    fun joinByInvite(token: String, userId: Long, writtenName: String) {
+        val teamId = teamOf(token)
+        db.lockTeam(teamId)
+        teamOf(token) // 잠금을 기다리는 사이 링크를 새로 만들었으면 옛 링크로는 받지 않는다(resetInvite도 같은 잠금)
+        db.requireOpen(teamId)
+        check(db.sql("select deletion_scheduled_at is null from team where id = ?").param(teamId).query(Boolean::class.java).single()) { "지우기로 한 팀이라 들어갈 수 없어요" }
+        // 링크가 퍼져 요청이 쏟아져도 정리 담당 화면이 묻히지 않게
+        val pending = db.sql("select count(*) from team_member where team_id = ? and status = 'PENDING' and user_id <> ?").params(teamId, userId).query(Long::class.java).single()
+        check(pending < 30) { "승인을 기다리는 사람이 너무 많아요. 정리 담당에게 알려 주세요" }
+        requestJoin(teamId, userId, writtenName)
+    }
+
+    /** A11 요청 취소: 기다리는 요청만 */
+    @Transactional
+    fun cancelRequest(token: String, userId: Long) {
+        val teamId = teamOf(token)
+        // 취소 시각을 requested_at에 남겨 '취소한 뒤 한 시간'을 그때부터 센다
+        db.sql("update team_member set status = 'LEFT', requested_at = now() where team_id = ? and user_id = ? and status = 'PENDING' returning id").params(teamId, userId)
+            .query(Long::class.java).list().forEach { db.sql("delete from notice where member_id = ? and kind = 'JOIN_REQUEST'").param(it).update() }
+    }
+
+    /** 정리 담당이 링크를 새로 만든다(A12b): 옛 링크로는 더 요청할 수 없다 */
+    @Transactional
+    fun resetInvite(teamId: Long, userId: Long): String {
+        db.lockTeam(teamId)
+        requireOrganizer(teamId, userId)
+        return db.sql("update team set invite_prev = invite_token, invite_token = replace(gen_random_uuid()::text, '-', '') where id = ? returning invite_token")
+            .param(teamId).query(String::class.java).single()
+    }
+
+    /** 팀원이 링크로 들어와 자기 이름을 적는다. 거절됐거나 내보내진 사람도 다시 요청할 수 있다(다시 승인 필요) */
     @Transactional
     fun requestJoin(teamId: Long, userId: Long, writtenName: String) {
         require(writtenName.isNotBlank()) { "이름을 적어 주세요" }
+        require(writtenName.trim().length <= 30) { "이름은 30자까지 적어 주세요" }
         val existing = find(teamId, userId)
         if (existing != null && existing.status in setOf("APPROVED", "PENDING")) return
-        if (existing != null && existing.status in setOf("REJECTED", "REMOVED")) throw AccessDenied("들어갈 수 없는 팀이에요")
-        if (existing == null && db.sql("select count(*) from team where id = ?").param(teamId).query(Long::class.java).single() == 0L) {
-            throw AccessDenied("들어갈 수 없는 팀이에요") // 없는 팀도 같은 말로(팀 존재 여부를 드러내지 않음)
+        // 다시 요청 도배 막기(정리 담당에게 알림이 쏟아지지 않게): 거절·내보내진 뒤 하루, 요청을 취소한 뒤 한 시간
+        if (existing != null) {
+            val wait = db.sql(
+                """select case when status in ('REJECTED', 'REMOVED') and decided_at > now() - interval '1 day' then '거절되거나 내보내진 뒤 하루가 지나야 다시 요청할 수 있어요'
+                               when status = 'LEFT' and decided_at is null and requested_at > now() - interval '1 hour' then '요청을 취소한 뒤 한 시간이 지나야 다시 요청할 수 있어요' end
+                   from team_member where team_id = ? and user_id = ?""",
+            ).params(teamId, userId).query(String::class.java).list().firstOrNull()
+            check(wait == null) { wait!! }
         }
-        // 나갔다(LEFT) 다시 오는 사람만 되살린다. 역할·대화 속 이름은 초기화해서 다시 승인받게 한다
+        if (existing == null && db.sql("select count(*) from team where id = ?").param(teamId).query(Long::class.java).single() == 0L) {
+            throw AccessDenied("들어갈 수 없는 팀이에요")
+        }
+        // 나갔거나(LEFT) 거절·내보내진 사람은 같은 행을 되살린다. 역할은 초기화해 다시 승인받게 하고,
+        // 대화 속 이름은 남긴다(승인 때 새로 정하고, 그 전에도 '내 메시지 빼기'·삭제 요청이 되게)
         db.sql(
             """insert into team_member(team_id, user_id, written_name) values (?, ?, ?)
-               on conflict (team_id, user_id) do update set status = 'PENDING', role = 'MEMBER', chat_name = null,
+               on conflict (team_id, user_id) do update set status = 'PENDING', role = 'MEMBER',
                    written_name = excluded.written_name, requested_at = now(), decided_by = null, decided_at = null
-               where team_member.status = 'LEFT' returning id""",
+               where team_member.status in ('LEFT', 'REJECTED', 'REMOVED') returning id""",
         ).params(teamId, userId, writtenName.trim()).query(Long::class.java).optional().ifPresent {
             // 나갔다 다시 오면 같은 행이라 옛 요청·입장 알림은 지운다(두 줄로 보이지 않게)
             db.sql("delete from notice where member_id = ? and kind in ('JOIN_REQUEST', 'JOINED')").param(it).update()
@@ -59,7 +127,8 @@ class MembershipService(private val db: JdbcClient) {
 
     /** 내가 승인된 팀 목록(로그인 직후 어느 팀으로 갈지): id, 이름, 내 역할, 끝나는 날, 삭제 예약 시각, 내 팀원 id */
     fun myTeams(userId: Long): List<Map<String, Any?>> =
-        db.sql("""select t.id, t.name, m.role, t.ends_on, t.deletion_scheduled_at, m.id, t.ends_on_extended, t.noticed_at + interval '6 hours' from team t join team_member m on m.team_id = t.id
+        db.sql("""select t.id, t.name, m.role, t.ends_on, t.deletion_scheduled_at, m.id, t.ends_on_extended, t.noticed_at + interval '6 hours',
+                         case when m.role = 'ORGANIZER' then t.invite_token end from team t join team_member m on m.team_id = t.id
                   where m.user_id = ? and m.status = 'APPROVED' order by t.ends_on desc, t.id""").param(userId)
             .query { rs, _ -> mapOf("id" to rs.getLong(1), "name" to rs.getString(2), "role" to rs.getString(3),
                 "endsOn" to rs.getObject(4, java.time.LocalDate::class.java), "deletionAt" to rs.getObject(5, java.time.OffsetDateTime::class.java), "memberId" to rs.getLong(6)).let { m ->
@@ -67,6 +136,7 @@ class MembershipService(private val db: JdbcClient) {
                     val ends = m["endsOn"] as java.time.LocalDate
                     m + mapOf("ended" to ends.isBefore(RetentionService.today()), "extended" to rs.getBoolean(7),
                         "uploadsFrom" to rs.getObject(8, java.time.OffsetDateTime::class.java), // 단톡에 알린 뒤 대화를 올릴 수 있는 때(알리기 전이면 null)
+                        "invite" to rs.getString(9), // 참여 링크 토큰(정리 담당에게만)
                         "rawPurgeOn" to RetentionService.rawPurgeDay(ends), "teamPurgeOn" to RetentionService.teamPurgeDay(ends))
                 } }.list()
 
@@ -194,7 +264,7 @@ class MembershipService(private val db: JdbcClient) {
             ?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED") && it.chatName != null } ?: throw IllegalArgumentException("없는 팀원이에요")
 
     fun requireFormerOrCurrent(teamId: Long, userId: Long): Member =
-        find(teamId, userId)?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED") && it.chatName != null }
+        find(teamId, userId)?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED", "PENDING", "REJECTED") && it.chatName != null }
             ?: throw AccessDenied("이 팀의 대화 속 이름이 연결된 적이 없어요")
 
     /** 예약 시각이 지난 팀을 지운다(원문·장부·할 일은 외래 키 cascade). 지운 팀 수 */

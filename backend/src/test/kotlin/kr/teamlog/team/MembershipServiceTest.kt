@@ -13,6 +13,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 @SpringBootTest
 @Testcontainers
@@ -70,14 +71,43 @@ class MembershipServiceTest {
     }
 
     @Test
-    fun `거절된 사람은 다시 요청할 수 없다`() {
+    fun `거절된 사람은 다시 요청하면 다시 승인을 기다린다(A12)`() {
         svc.requestJoin(team, harin, "하린")
         svc.reject(team, minjae, svc.pending(team, minjae).single().id)
-        assertFailsWith<AccessDenied> { svc.requestJoin(team, harin, "하린") }
+        assertFailsWith<IllegalStateException> { svc.requestJoin(team, harin, "하린2") } // 하루 안에는 다시 못 한다
+        db.sql("update team_member set decided_at = now() - interval '25 hours' where user_id = ?").param(harin).update()
+        svc.requestJoin(team, harin, "하린2")
+        assertEquals("하린2", svc.pending(team, minjae).single().writtenName)
     }
 
     @Test
-    fun `나갔다 다시 오면 역할과 대화 속 이름을 초기화하고 다시 승인받는다`() {
+    fun `참여 링크는 무작위 토큰, 새로 만들면 옛 링크는 막히고 요청·취소·상태를 본다`() {
+        val token = svc.myTeams(minjae).first { it["id"] == team }["invite"] as String
+        assertTrue(token.length == 32 && token.all { it in "0123456789abcdef" })
+        assertEquals(mapOf("state" to "OPEN", "name" to "도시재생 캡스톤 3조", "organizer" to "민재"), svc.invite(token))
+        assertEquals(mapOf("state" to "NONE"), svc.invite("nope"))
+        assertEquals(null, svc.myRequest(token, harin)["status"])
+        svc.joinByInvite(token, harin, "하린")
+        assertEquals("PENDING", svc.myRequest(token, harin)["status"])
+        assertEquals(null, svc.myRequest(token, harin)["teamId"]) // 승인 전엔 팀 번호도 안 준다
+        db.sql("update team_member set requested_at = now() - interval '2 hours' where user_id = ?").param(harin).update() // 오래전에 보낸 요청이어도
+        svc.cancelRequest(token, harin)
+        assertEquals("LEFT", svc.myRequest(token, harin)["status"])
+        assertFailsWith<IllegalStateException> { svc.joinByInvite(token, harin, "하린") } // 취소하고 바로 다시는 못 한다
+        db.sql("update team_member set requested_at = now() - interval '2 hours' where user_id = ?").param(harin).update()
+        assertEquals(0, svc.pending(team, minjae).size)
+        assertFailsWith<AccessDenied> { svc.resetInvite(team, harin) } // 정리 담당만
+        val fresh = svc.resetInvite(team, minjae)
+        assertEquals("CHANGED", svc.invite(token)["state"])
+        assertFailsWith<AccessDenied> { svc.joinByInvite(token, harin, "하린") }
+        svc.joinByInvite(fresh, harin, "하린")
+        svc.approve(team, minjae, svc.pending(team, minjae).single().id, "하린")
+        assertEquals(team, svc.myRequest(fresh, harin)["teamId"])
+        assertEquals(null, svc.myTeams(harin).first()["invite"]) // 팀원에게는 링크 토큰을 안 준다
+    }
+
+    @Test
+    fun `나갔다 다시 오면 역할은 초기화해 다시 승인받고, 대화 속 이름은 남아 빼기를 할 수 있다`() {
         val dy = user("도윤")
         svc.requestJoin(team, dy, "도윤")
         svc.approve(team, minjae, svc.pending(team, minjae).single().id, "도윤")
@@ -85,8 +115,9 @@ class MembershipServiceTest {
         svc.requestJoin(team, dy, "도윤2")
         val again = svc.pending(team, minjae).single()
         assertEquals("MEMBER", again.role)
-        assertEquals(null, again.chatName)
+        assertEquals("도윤", again.chatName)
         assertFailsWith<AccessDenied> { svc.requireApproved(team, dy) }
+        svc.requireFormerOrCurrent(team, dy) // 승인 전에도 내 메시지 빼기
     }
 
     private fun joinHarin(): Long {
@@ -123,12 +154,15 @@ class MembershipServiceTest {
     }
 
     @Test
-    fun `내보내면 바로 끊기고 다시 들어올 수 없다`() {
+    fun `내보내면 바로 끊기고, 다시 요청하면 승인을 다시 받아야 한다`() {
         val h = joinHarin()
         assertFailsWith<AccessDenied> { svc.remove(team, harin, svc.requireApproved(team, minjae).id) }
         svc.remove(team, minjae, h)
         assertFailsWith<AccessDenied> { svc.requireApproved(team, harin) }
-        assertFailsWith<AccessDenied> { svc.requestJoin(team, harin, "하린") }
+        db.sql("update team_member set decided_at = now() - interval '25 hours' where user_id = ?").param(harin).update()
+        svc.requestJoin(team, harin, "하린")
+        assertFailsWith<AccessDenied> { svc.requireApproved(team, harin) } // 요청만으로는 못 들어온다
+        assertEquals(1, svc.pending(team, minjae).size)
     }
 
     @Test

@@ -45,7 +45,11 @@ class ApiTest {
             .andExpect(status().isOk).andReturn().response.contentAsString
         val t = Regex("\\d+").find(res)!!.value
         mvc.perform(get("/api/teams/$t/board").header("X-Dev-User", hr)).andExpect(status().isForbidden)
-        mvc.perform(post("/api/teams/$t/join").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"writtenName":"하린"}""")).andExpect(status().isOk)
+        mvc.perform(post("/api/teams/$t/join").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"writtenName":"하린"}""")).andExpect(status().isNotFound) // 팀 번호로는 못 들어온다
+        val teams = mvc.perform(get("/api/teams").header("X-Dev-User", mj)).andReturn().response.contentAsString
+        val inv = Regex("\"invite\":\"([0-9a-f]+)\"").find(teams)!!.groupValues[1]
+        mvc.perform(get("/api/invites/$inv")).andExpect(status().isOk).andExpect(jsonPath("$.state").value("OPEN")) // 로그인 없이 미리 보기
+        mvc.perform(post("/api/invites/$inv/join").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"writtenName":"하린"}""")).andExpect(status().isOk)
         val pending = mvc.perform(get("/api/teams/$t/pending").header("X-Dev-User", mj)).andExpect(status().isOk).andReturn().response.contentAsString
         val m = Regex("\"id\":(\\d+)").find(pending)!!.groupValues[1]
         mvc.perform(post("/api/teams/$t/members/$m/approve").header("X-Dev-User", mj).contentType(MediaType.APPLICATION_JSON).content("""{"chatName":"하린"}""")).andExpect(status().isOk)
@@ -75,7 +79,7 @@ class ApiTest {
         db.sql("insert into decision(team_id, topic, topic_norm, value, status) values (?, '발표일', '발표일', '18일', 'AI_CONFIDENT')").param(t.toLong()).update()
         mvc.perform(post("/api/teams/$t/ask").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("""{"question":"발표 언제?"}"""))
             .andExpect(status().isServiceUnavailable).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("DKU"))))
-        mvc.perform(post("/api/teams/$t/join").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("{깨진")).andExpect(status().isBadRequest)
+        mvc.perform(post("/api/invites/$inv/join").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content("{깨진")).andExpect(status().isBadRequest)
     }
 
     @Test

@@ -93,6 +93,8 @@ class LedgerServiceTest {
         val u = db.sql("insert into app_user(email, display_name) values (?, 'x') returning id").param("g${System.nanoTime()}@ex.test").query(Long::class.java).single()
         db.sql("insert into team_member(team_id, user_id, status, written_name, chat_name) values (?, ?, 'LEFT', ?, ?)").params(team, u, author, " $author ").update()
         assertEquals(0, ledger.evidence(team, minjae, d.id).size)
+        db.sql("update team_member set status = 'PENDING' where team_id = ? and user_id = ?").params(team, u).update()
+        assertEquals(0, ledger.evidence(team, minjae, d.id).size) // 다시 요청해 기다리는 동안에도 가린다
     }
 
     @Test
