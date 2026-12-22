@@ -92,6 +92,16 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
         check(n == 1) { "이미 담당자가 있어요" }
     }
 
+    /** 기획안 '내 일이 아니에요': 내가 맡은 안 끝난 일을 담당자 없음으로 돌린다(모두에게 보인다) */
+    @Transactional
+    fun release(teamId: Long, userId: Long, todoId: Long) {
+        db.lockTeam(teamId)
+        val me = members.requireApproved(teamId, userId)
+        db.requireOpen(teamId)
+        val n = db.sql("update todo set owner_id = null where id = ? and team_id = ? and owner_id = ? and not done").params(todoId, teamId, me.id).update()
+        check(n == 1) { "내가 맡은 안 끝난 할 일만 돌려놓을 수 있어요" }
+    }
+
     /**
      * 정리 담당이 할 일 담당자를 정한다(C4 "이 일은 누가 맡았나요?"). memberId가 null이면 비운다.
      * 담당자가 바뀌면 완료 체크를 푼다(다른 사람이 끝낸 것으로 보이지 않게)

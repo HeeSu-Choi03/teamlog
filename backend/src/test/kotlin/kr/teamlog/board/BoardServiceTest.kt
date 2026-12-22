@@ -94,6 +94,17 @@ class BoardServiceTest {
     }
 
     @Test
+    fun `내 일이 아니에요는 내가 맡은 안 끝난 일만 담당자 없음으로`() {
+        val hTodo = db.sql("select id from todo where team_id = ? and task = '설문 정리'").param(team).query(Long::class.java).single()
+        kotlin.test.assertFailsWith<IllegalStateException> { board.release(team, minjae, hTodo) } // 남의 일
+        board.release(team, harin, hTodo)
+        assertEquals(null, db.sql("select owner_id from todo where id = ?").param(hTodo).query(Long::class.java).list().firstOrNull())
+        board.claim(team, harin, hTodo)
+        board.setDone(team, harin, hTodo, true)
+        kotlin.test.assertFailsWith<IllegalStateException> { board.release(team, harin, hTodo) } // 끝낸 일은 그대로
+    }
+
+    @Test
     fun `담당자 없는 일은 먼저 맡은 사람만`() {
         board.claim(team, harin, free)
         assertFailsWith<IllegalStateException> { board.claim(team, minjae, free) }

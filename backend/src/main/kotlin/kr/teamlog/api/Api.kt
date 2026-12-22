@@ -275,6 +275,7 @@ class LedgerApi(private val ledger: LedgerService, private val jobs: kr.teamlog.
     @PutMapping("/todos/{id}/due") fun due(me: Me, @PathVariable t: Long, @PathVariable id: Long, @RequestBody b: Due) = board.setDue(t, me.userId, id, b.due)
     @PostMapping("/todos") fun addTodo(me: Me, @PathVariable t: Long, @RequestBody b: NewTodo) = mapOf("id" to board.add(t, me.userId, b.task, b.due, b.memberId))
     @PostMapping("/todos/{id}/claim") fun claim(me: Me, @PathVariable t: Long, @PathVariable id: Long) = board.claim(t, me.userId, id)
+    @PostMapping("/todos/{id}/release") fun release(me: Me, @PathVariable t: Long, @PathVariable id: Long) = board.release(t, me.userId, id)
     @PutMapping("/todos/{id}/owner") fun assign(me: Me, @PathVariable t: Long, @PathVariable id: Long, @RequestBody b: Assign) = board.assign(t, me.userId, id, b.memberId)
     @PostMapping("/ask") fun ask(me: Me, @PathVariable t: Long, @RequestBody b: Question) = ask.ask(t, me.userId, b.question)
 }
