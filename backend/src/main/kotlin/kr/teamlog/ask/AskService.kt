@@ -50,7 +50,9 @@ class AskService(private val ledger: LedgerService, private val llm: LlmClient, 
         fun clean(s: String) = kr.teamlog.extract.DecisionExtractor.clean(s).trim() // R70: 꺾쇠·줄 구분·제어 문자는 추출기와 같은 기준으로
         // R134: 줄 단위로 넣다 한도에서 멈춘다(반쪽 줄 없이, 넣은 결정만 근거로)
         var size = 0
-        val sent = decisions.map { d ->
+        // R155: 한도에 걸려도 질문 낱말(앞 두 글자, 조사 무시)이 든 결정은 먼저 넣는다
+        val keys = question.lowercase().split(Regex("\\s+")).filter { it.length >= 2 }.map { it.take(2) }
+        val sent = decisions.sortedByDescending { d -> keys.count { "${d.topic} ${d.value}".lowercase().contains(it) } }.map { d ->
             val hist = if (d.history.size > 1) " (바뀐 과정: ${d.history.takeLast(5).joinToString(" → ") { clean(it) }})" else "" // R119: 이력은 최근 5개만
             d.id to "#${d.id} ${clean(d.topic)}: ${clean(d.value)} [${d.status}]$hist"
         }.takeWhile { size += it.second.length + 1; size <= BOOK_MAX } // ponytail: 결정이 아주 많은 팀은 뒤쪽 결정이 빠진다, 그때는 질문과 비슷한 결정만 골라 보낸다

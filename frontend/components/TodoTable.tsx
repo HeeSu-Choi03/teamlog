@@ -90,11 +90,11 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
                 <td className={x.done ? "done-t" : undefined} style={{ overflowWrap: "anywhere" }}>{x.task}</td>
                 <td className={name(x) ? undefined : "sub"}>{name(x) || "담당자 없음"}</td>
                 <td>{x.due ? day(x.due) : <span className="sub">날짜 없음</span>}</td>
-                <td className="sub">{d?.topic ?? "걸린 결정 없음"}</td>
+                <td className="sub">{d?.topic ?? (x.decisionId == null ? "걸린 결정 없음" : "")}</td>
                 <td>
                   {late > 0 && <span style={{ color: "var(--bad)" }}>{late}일 지남</span>}
                   {x.recheck && !x.done && <span className="tag warn">다시 확인</span>}
-                  {own && !ro && <button className="btn ghost sm" aria-label={`${x.task} ${x.done ? "끝냄 풀기" : "끝냄"}`} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }))}>{x.done ? "끝냄 풀기" : "끝냄"}</button>}
+                  {own && !ro && <button className="btn ghost sm" aria-label={`${x.task} ${x.done ? "끝냄 풀기" : "끝냄"}`} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }), x.done ? "끝냄을 풀었어요" : "끝낸 일로 옮겼어요")}>{x.done ? "끝냄 풀기" : "끝냄"}</button>}
                   {(!own || ro) && x.done && <span className="sub">끝남</span>}
                   {/* R84: 넓은 화면에서도 맡기·돌려놓기 */}
                   {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" aria-label={`${x.task} 내가 할게요`} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }), "내 할 일에 넣었어요")}>내가 할게요</button>}

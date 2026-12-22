@@ -35,6 +35,7 @@ export function AnswerCard({ t, answer, ds, hide }: { t: string; answer: { text:
   )
   return (
     <div>
+      <p className="meta">AI가 장부를 보고 쓴 답이에요</p>{/* R155: 사람이 확인한 값과 구분 */}
       <p className="answer">{answer.text}</p>
       {used.map(d => {
         const prev = d.history.length > 1 ? d.history[d.history.length - 2] : null

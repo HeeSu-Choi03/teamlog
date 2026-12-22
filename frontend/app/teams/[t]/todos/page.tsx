@@ -27,7 +27,7 @@ export default function Todos() {
   const load = useCallback(() => api<Todo[]>(`/teams/${t}/board`).then(x => { setItems(x); return true }).catch(e => { setErr(e.message); return false }), [t])
   useEffect(() => { load() }, [load])
   // 다시 확인 이유(걸린 결정)와 기준 시각
-  const [ds, setDs] = useState<Decision[]>([])
+  const [ds, setDs] = useState<Decision[] | null>(null) // R156: 받기 전(null)에는 "바뀌었어요"라고 하지 않는다
   const [dsFail, setDsFail] = useState(false)
   const [until, setUntil] = useState<string | null>(null)
   useEffect(() => {
@@ -76,8 +76,8 @@ export default function Todos() {
   // 서버(LocalDate.plusYears)와 같은 달력 연도: 2월 29일은 없는 해에 28일로
   const addYears = (d: string, n: number) => { const [y, m, dd] = d.split("-").map(Number); const day = m === 2 && dd === 29 && new Date(Date.UTC(y + n, 1, 29)).getUTCMonth() !== 1 ? 28 : dd; return `${y + n}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}` }
   const why = (x: Todo) => {
-    const d = ds.find(y => y.id === x.decisionId)
-    return d ? `${d.topic}: ${d.value}${d.status === "NEEDS_CHECK" ? " (확인 필요)" : ""}` : dsFail ? "걸린 결정을 불러오지 못했어요" : "걸린 결정이 바뀌었어요"
+    const d = ds?.find(y => y.id === x.decisionId)
+    return ds === null && !dsFail ? "걸린 결정을 불러오는 중이에요" : d ? `${d.topic}: ${d.value}${d.status === "NEEDS_CHECK" ? " (확인 필요)" : ""}` : dsFail ? "걸린 결정을 불러오지 못했어요" : "걸린 결정이 바뀌었어요"
   }
   const row = (x: Todo, reason = false) => {
     const own = x.ownerId != null && x.ownerId === me
@@ -96,7 +96,7 @@ export default function Todos() {
           {reason && x.recheck && <div className="tag warn mt" style={{ whiteSpace: "normal", borderRadius: 8, padding: "4px 8px" }}>{why(x)}</div>}
           {org && !x.done && !mine && (
             <select className="input mt" disabled={ro} style={{ minHeight: 44, width: "auto", maxWidth: "100%" }} aria-label={`${x.task} 담당 지정`} value={x.ownerId ?? ""}
-              onChange={e => act(() => api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: e.target.value ? Number(e.target.value) : null } }))}>
+              onChange={e => { const id = e.target.value ? Number(e.target.value) : null; const who = members.find(m => m.id === id); act(() => api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: id } }), who ? `${who.chatName ?? who.writtenName}님 담당으로 옮겼어요` : "담당자 없음으로 옮겼어요") }}>
               <option value="">담당자 없음</option>
               {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
             </select>
@@ -143,7 +143,7 @@ export default function Todos() {
       {items && view.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p>{mine && myName && !myName.chatName && <p className="sub">정리 담당이 내 대화 속 이름을 이으면 대화에서 맡은 일이 여기 보여요</p>}{mine && org && items.length > 0 && <button className="btn mt" onClick={() => { setMine(false); setAdding(false); requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus()) }}>팀 전체 할 일 {items.length}개 보기</button>}</div>} {/* R94: 정리 담당은 여기서 담당을 정하러 간다 */}
       {mine ? mineGroups.filter(([, xs]) => xs.length > 0).map(([name, xs, reason]) => (
         <section key={name}><h2>{name}</h2><div className="list">{xs.map(x => row(x, reason))}</div></section>
-      )) : wide ? items && <TodoTable t={t} items={all} members={members} ds={ds} me={me} org={org} ro={ro} act={act} /> : teamGroups().map(([k, name, xs]) => (
+      )) : wide ? items && <TodoTable t={t} items={all} members={members} ds={ds ?? []} me={me} org={org} ro={ro} act={act} /> : teamGroups().map(([k, name, xs]) => (
         <section key={k}><h2>{name}</h2><div className="list">{xs.map(x => row(x))}</div></section>
       ))}
 
