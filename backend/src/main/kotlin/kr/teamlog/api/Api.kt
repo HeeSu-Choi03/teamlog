@@ -89,6 +89,7 @@ class Errors {
     @ExceptionHandler fun unreadable(e: org.springframework.http.converter.HttpMessageNotReadableException) = pd(HttpStatus.BAD_REQUEST, "보낸 내용의 형식이 잘못됐어요")
     @ExceptionHandler fun mismatch(e: org.springframework.beans.TypeMismatchException) = pd(HttpStatus.BAD_REQUEST, "주소나 값의 형식이 잘못됐어요")
     @ExceptionHandler fun tooBig(e: TooLarge) = pd(HttpStatus.CONTENT_TOO_LARGE, e)
+    @ExceptionHandler fun stop(e: kr.teamlog.ingest.UploadStop) = pd(HttpStatus.UNPROCESSABLE_CONTENT, e).apply { setProperty("code", e.code); e.extra.forEach { (k, v) -> setProperty(k, v) } }
     @ExceptionHandler fun other(e: Exception): ProblemDetail {
         if (e is org.springframework.web.ErrorResponse) return e.body // 잘못된 JSON·없는 경로 등은 스프링이 정한 코드 그대로
         log.error("처리 못 한 오류: {}", e.javaClass.name, e)
@@ -176,8 +177,11 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
 class IngestApi(private val ingest: IngestService) {
     /** 카톡 내보내기 파일: 화면이 파일을 텍스트로 읽어 본문으로 보낸다 */
     // consent: 화면이 보여 준 동의 문구 버전(UPLOAD_CONSENT). 없거나 다르면 받지 않는다
-    @PostMapping("/uploads/kakao", consumes = ["text/plain"]) fun kakao(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody text: String) =
-        ingest.consented(t, me.userId, consent, chat = true) { ingest.uploadKakao(t, me.userId, text) }
+    @PostMapping("/uploads/kakao", consumes = ["text/plain"]) fun kakao(
+        me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody text: String,
+        @RequestParam(defaultValue = "false") gap: Boolean, @RequestParam(defaultValue = "false") other: Boolean,
+    ) = ingest.consented(t, me.userId, consent, chat = true) { ingest.uploadKakao(t, me.userId, text, gap, other) }
+    @GetMapping("/gaps") fun gaps(me: Me, @PathVariable t: Long) = ingest.gaps(t, me.userId)
     @PostMapping("/uploads/paste") fun paste(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody b: Paste) =
         ingest.consented(t, me.userId, consent, chat = true) { ingest.uploadPaste(t, me.userId, b.text, b.date) }
     @PostMapping("/uploads/meeting") fun meeting(me: Me, @PathVariable t: Long, @RequestParam(required = false) consent: String?, @RequestBody b: MeetingUpload) =

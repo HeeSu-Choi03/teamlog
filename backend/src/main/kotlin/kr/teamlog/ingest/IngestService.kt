@@ -68,6 +68,12 @@ fun pasteAsExport(text: String, date: java.time.LocalDate): String {
 /** 올리기 화면이 보여 주는 두 가지 동의(단톡·참석자에게 알렸어요 / 해외 AI 처리) 문구 버전. 문구를 바꾸면 올린다 */
 const val UPLOAD_CONSENT = "upload-2026-12"
 
+/** 올리기를 멈추고 화면이 원인별 안내(B3·B3c·B3d·B3e)를 보이게 한다. 트랜잭션이 되돌려져 무료 횟수도 차감되지 않는다 */
+class UploadStop(val code: String, message: String, val extra: Map<String, Any?> = emptyMap()) : RuntimeException(message)
+
+// 되돌아가며 찾는 패턴(.*….*)은 긴 한 줄에서 시간이 폭발한다: 고정된 머리말과 짧은 범위만 본다
+private val ENGLISH_EXPORT = Regex("""^(Date Saved|Talk_|-+ [A-Z][a-z]+day, )|\b[AP]M, [^:\n]{1,40} : """)
+
 data class IngestResult(val sourceId: Long, val added: Int, val duplicate: Int, val excluded: Int, val skippedLines: Int, val coveredUntil: LocalDateTime?)
 
 /**
@@ -108,11 +114,49 @@ class IngestService(
     }
 
     @Transactional
-    fun uploadKakao(teamId: Long, userId: Long, text: String): IngestResult {
+    fun uploadKakao(teamId: Long, userId: Long, text: String, gapOk: Boolean = false, otherOk: Boolean = false): IngestResult {
         val me = members.requireApproved(teamId, userId)
+        if (text.isBlank()) throw UploadStop("EMPTY", "빈 파일이에요")
         val parsed = KakaoParser.parse(text)
-        require(parsed.messages.isNotEmpty()) { "카톡 대화 형식을 읽지 못했어요" }
-        return insert(teamId, me.id, "KAKAO_FILE", parsed.messages).let { it.copy(skippedLines = it.skippedLines + parsed.skipped) }
+        if (parsed.messages.isEmpty()) {
+            if (text.lineSequence().take(200).any { ENGLISH_EXPORT.containsMatchIn(it.take(300)) }) throw UploadStop("ENGLISH", "영어로 설정된 카톡에서 내보낸 파일이에요")
+            throw UploadStop("NOT_KAKAO", "카톡 대화 형식을 읽지 못했어요")
+        }
+        // B3d 다른 단톡방: 파일 참여자 중 지난번까지 올린 단톡 대화에 나온 이름이 절반도 안 되면(첫 올리기는 비교할 것이 없어 넘어간다)
+        if (!otherOk) {
+            val known = db.sql(
+                "select distinct m.author_name from message m join source s on s.id = m.source_id where m.team_id = ? and s.kind in ('KAKAO_FILE', 'PASTE')",
+            ).param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - ""
+            val authors = parsed.messages.map { normName(it.author) }.toSet() - ""
+            val overlap = authors.count { it in known }
+            // 지난번 이름이 이번 파일에 절반 넘게 있으면 같은 방(붙여넣기로 몇 명만 먼저 올린 뒤 전체를 올리는 경우)
+            if (known.isNotEmpty() && authors.size >= 2 && overlap * 2 < authors.size && overlap * 2 < known.size) {
+                val name = db.sql("select name from team where id = ?").param(teamId).query(String::class.java).single()
+                throw UploadStop("OTHER_ROOM", "다른 단톡방 대화 같아요", mapOf("authors" to authors.size, "overlap" to overlap, "team" to name))
+            }
+        }
+        // B3c 빈틈: 지난번 카톡 대화의 마지막 시각보다 이번 파일의 첫 메시지가 뒤면 그 사이가 빠졌을 수 있다
+        val last = db.sql("select max(m.at) from message m join source s on s.id = m.source_id where m.team_id = ? and s.kind in ('KAKAO_FILE', 'PASTE')")
+            .param(teamId).query(LocalDateTime::class.java).optional().orElse(null)
+        val first = parsed.messages.minOf { LocalDateTime.parse(it.at) }
+        val gap = last != null && first > last
+        if (gap && !gapOk) throw UploadStop("GAP", "지난번 대화와 이어지지 않아요", mapOf("from" to last.toString(), "to" to first.toString()))
+        val r = insert(teamId, me.id, "KAKAO_FILE", parsed.messages).let { it.copy(skippedLines = it.skippedLines + parsed.skipped) }
+        if (gap) db.sql("update source set gap_from = ?, gap_to = ? where id = ?").params(last, first, r.sourceId).update()
+        return r
+    }
+
+    /** B3c 장부 맨 위 '빠진 기간' 줄 */
+    fun gaps(teamId: Long, userId: Long): List<Map<String, Any>> {
+        members.requireApproved(teamId, userId)
+        // 나중에 그 사이 대화가 들어왔으면(다시 내보내 올림) 더 보이지 않는다
+        return db.sql(
+            """select gap_from, gap_to from source g where team_id = ? and gap_from is not null
+                 and not exists (select 1 from message m join source s on s.id = m.source_id
+                                 where m.team_id = g.team_id and s.kind in ('KAKAO_FILE', 'PASTE') and m.at > g.gap_from and m.at < g.gap_to)
+               order by gap_from""",
+        ).param(teamId)
+            .query { rs, _ -> mapOf<String, Any>("from" to rs.getTimestamp(1).toLocalDateTime().toString(), "to" to rs.getTimestamp(2).toLocalDateTime().toString()) }.list()
     }
 
     /**
@@ -191,7 +235,7 @@ class IngestService(
             val digest = java.security.MessageDigest.getInstance("SHA-256").digest("$base\u0001$n".toByteArray(Charsets.UTF_8))
             KakaoMessage(a, at.toString().take(16), seqs.merge(at, 1, Int::plus)!! - 1, body, java.util.HexFormat.of().formatHex(digest).take(16))
         }
-        return insert(teamId, me.id, "MEETING", msgs)
+        return insert(teamId, me.id, "MEETING", msgs, synthetic = setOf(msgs.first().key)) // 참석자 머리 줄은 새 메시지로 세지 않는다
     }
 
     /**
@@ -304,13 +348,12 @@ class IngestService(
     }
 
     /** 메시지를 넣는다. 호출하는 쪽이 트랜잭션을 연다. aliases: 메시지 키별 작성자의 다른 이름들 */
-    private fun insert(teamId: Long, memberId: Long, kind: String, all: List<KakaoMessage>, aliases: Map<String, List<String>> = emptyMap()): IngestResult {
+    private fun insert(teamId: Long, memberId: Long, kind: String, all: List<KakaoMessage>, aliases: Map<String, List<String>> = emptyMap(), synthetic: Set<String> = emptySet()): IngestResult {
         // 내일보다 뒤 시각은 기기 시계·파싱 오류: 넣으면 결정의 기준 시각이 미래로 올라가 이후 정리가 값을 못 바꾼다
         val ms = all.filter { !isFuture(LocalDateTime.parse(it.at)) }
         require(ms.isNotEmpty()) { "메시지 시각이 모두 미래예요. 기기 시간을 확인해 주세요" }
         db.lockTeam(teamId) // 빼기와 동시에 돌 때 빼기가 새지 않게
         requireWritable(teamId)
-        if (kind != "NOTE") plans.requireCanUpload(teamId) // 메시지 하나 기록은 올리기 횟수에 안 센다
         val optedOut = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - "" // 빈 이름은 아무와도 맞추지 않는다
         val coveredUntil = ms.maxOf { LocalDateTime.parse(it.at) }
         val sourceId = db.sql("insert into source(team_id, kind, uploaded_by, covered_until) values (?, ?, ?, ?) returning id")
@@ -327,7 +370,7 @@ class IngestService(
                select ?, ?, k, a, t, s, b, e, case when al is null then null else string_to_array(al, chr(1)) end
                from unnest(?::text[], ?::text[], ?::timestamp[], ?::int[], ?::text[], ?::bool[], ?::text[]) as u(k, a, t, s, b, e, al)
                on conflict (team_id, msg_key) do nothing
-               returning excluded""",
+               returning excluded, msg_key""",
         ).params(
             listOf<Any?>(
                 teamId, sourceId,
@@ -340,9 +383,18 @@ class IngestService(
                 // 빼기한 사람의 다른 이름(실명 등)은 남기지 않는다
                 ms.mapIndexed { i, m -> if (out[i]) null else aliases[m.key]?.joinToString(sep) { noNul(it) } }.toTypedArray(),
             ),
-        ).query { rs, _ -> rs.getBoolean(1) }.list()
+        ).query { rs, _ -> rs.getBoolean(1) to rs.getString(2) }.list()
         val added = inserted.size
-        return IngestResult(sourceId, added, ms.size - added, inserted.count { it }, all.size - ms.size, coveredUntil)
+        // B3e: 사람이 올린 파일에 새 메시지(빼기한 사람 것 말고)가 하나도 없으면 되돌린다(출처가 남지 않아 무료 횟수도 그대로)
+        if (inserted.none { (out, key) -> !out && key !in synthetic } && kind in setOf("KAKAO_FILE", "PASTE", "MEETING")) {
+            // 이번에 넣었다 되돌릴 메시지는 빼고, 카톡 파일과 붙여넣기는 같은 대화라 함께 본다
+            val kinds = if (kind == "MEETING") arrayOf("MEETING") else arrayOf("KAKAO_FILE", "PASTE")
+            val until = db.sql("select max(m.at) from message m join source s on s.id = m.source_id where m.team_id = ? and s.kind = any(?) and m.source_id <> ?")
+                .params(teamId, kinds, sourceId).query(LocalDateTime::class.java).optional().orElse(null)
+            throw UploadStop("NO_NEW", "새 메시지가 없어요", mapOf("until" to (until ?: coveredUntil).toString()))
+        }
+        if (kind != "NOTE") plans.requireCanUpload(teamId, pending = 1) // 새 메시지가 있을 때만 센다(넣은 것은 실패하면 되돌려진다). 메시지 하나 기록은 안 센다
+        return IngestResult(sourceId, added, ms.size - added, inserted.count { it.first }, all.size - ms.size, coveredUntil)
     }
 
     private fun accounts(teamId: Long, memberId: Long) =

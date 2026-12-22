@@ -69,7 +69,7 @@ class ApiTest {
             .andExpect(status().isOk).andExpect(jsonPath("$.applied").value(true))
         mvc.perform(post("/api/teams/$t/notes?consent=upload-2026-12").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content(note("17일", now.minusHours(3).toString())))
             .andExpect(status().isOk).andExpect(jsonPath("$.applied").value(false))
-        mvc.perform(post("/api/teams/$t/uploads/kakao?consent=upload-2026-12").header("X-Dev-User", hr).contentType(MediaType.TEXT_PLAIN).content("형식 아님")).andExpect(status().isBadRequest)
+        mvc.perform(post("/api/teams/$t/uploads/kakao?consent=upload-2026-12").header("X-Dev-User", hr).contentType(MediaType.TEXT_PLAIN).content("형식 아님")).andExpect(status().`is`(422)).andExpect(jsonPath("$.code").value("NOT_KAKAO"))
         mvc.perform(post("/api/teams/$t/leave").header("X-Dev-User", mj)).andExpect(status().isConflict) // 마지막 정리 담당
         mvc.perform(get("/api/teams/$t/members").header("X-Dev-User", hr)).andExpect(status().isOk).andExpect(jsonPath("$.length()").value(2))
         mvc.perform(get("/api/teams/$t/board").header("X-Dev-User", hr)).andExpect(status().isOk)
