@@ -42,7 +42,8 @@ export default function Start() {
 
   return (
     <main id="main" className="body plain" style={{ paddingTop: 24 }}>
-      {notice && <div className="info" role="status">{notice}</div>}
+      <p role="status" className="sr-only">{notice}</p>
+      {notice && <div className="info">{notice}</div>}
       {mode === "pick" && <>
         <h1 tabIndex={-1} style={{ outline: "none" }}>{teams && teams.length ? "어느 팀으로 갈까요?" : "팀로그를 시작해요"}</h1>
         {teams === null ? (listErr ? <LoadError msg={listErr} /> : <div className="skel" />) : teams.length > 0 && (

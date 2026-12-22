@@ -294,7 +294,8 @@ export default function Records() {
         {!busy && !wait && (!text || !told || !abroad) && <p className="help mt">{!text ? (mode === "file" ? (!told || !abroad ? "파일을 고르고 위 두 가지에 체크하면" : "파일을 고르면") : (!told || !abroad ? "내용을 넣고 위 두 가지에 체크하면" : "내용을 넣으면")) : "위 두 가지에 체크하면"} 올릴 수 있어요</p>}
         <button className="btn primary block mt" disabled={busy || !text || !told || !abroad || wait || chat && from === undefined}><Icon n="up" />{busy ? "올리는 중" : "올리기"}</button>
       </form>
-      {result && <div className="info" role="status"><span>{result}</span>{job?.status === "DONE" && !!job.total && !watch && <button className="btn sm" onClick={() => setWatch(true)}>결과 보기</button>}</div>}
+      <p role="status" className="sr-only">{result}</p>{/* R88: 알림 영역은 늘 두고 글만 바꾼다(새로 끼우면 못 읽는 화면 읽기가 있음) */}
+      {result && <div className="info"><span>{result}</span>{job?.status === "DONE" && !!job.total && !watch && <button className="btn sm" onClick={() => setWatch(true)}>결과 보기</button>}</div>}
       <h2>정리</h2>
       <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 대화가 많으면 몇 분 걸려요</p>
       {job?.status === "RUNNING" && !watch
