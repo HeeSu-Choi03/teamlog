@@ -88,7 +88,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
         <div className="warn mt">
           <div className="topic">대화에서 새로 나온 값</div>
           <p style={{ marginTop: 4 }}><b>{dec.proposed}</b></p>
-          {canConfirm && <div className="acts"><button className="btn sm" disabled={acting} onClick={() => confirm(dec.proposed!)}>이 값으로 바꾸기</button><button className="btn ghost sm" disabled={acting} onClick={() => confirm(dec.value)}>지금 값 그대로</button></div>}
+          {canConfirm && <div className="acts"><button className="btn sm" disabled={acting} onClick={() => confirm(dec.proposed!)}>이 값으로 확인</button><button className="btn ghost sm" disabled={acting} onClick={() => confirm(dec.value)}>지금 값 그대로</button></div>}
         </div>
       )}
 

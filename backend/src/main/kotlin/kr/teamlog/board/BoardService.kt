@@ -55,7 +55,7 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
         val me = members.requireApproved(teamId, userId)
         db.requireOpen(teamId) // 잠금·권한 다음(팀원이 아니면 끝났는지도 모르게)
         val t = kr.teamlog.ledger.sameTask(task)
-        require(kr.teamlog.ledger.cleanText(t)) { "할 일은 1~200자로 써 주세요" }
+        require(kr.teamlog.ledger.cleanText(t)) { "할 일은 1~200자로 적어 주세요" }
         val today = kr.teamlog.team.RetentionService.today()
         require(due == null || due in today.minusYears(1)..today.plusYears(5)) { "마감일은 1년 전부터 5년 뒤 사이로 정해 주세요" }
         if (me.role != "ORGANIZER") require(memberId == me.id) { "팀원은 자기 할 일만 더할 수 있어요" }

@@ -47,9 +47,9 @@ class AskService(private val ledger: LedgerService, private val llm: LlmClient, 
         // 장부 값·질문은 팀원이 쓴 글에서 온다: 구분자(<>)와 줄바꿈을 지워 프롬프트 구조를 못 깨게
         fun clean(s: String) = kr.teamlog.extract.DecisionExtractor.clean(s).trim() // R70: 꺾쇠·줄 구분·제어 문자는 추출기와 같은 기준으로
         val book = decisions.joinToString("\n") { d ->
-            val hist = if (d.history.size > 1) " (바뀐 과정: ${d.history.joinToString(" → ") { clean(it) }})" else ""
+            val hist = if (d.history.size > 1) " (바뀐 과정: ${d.history.takeLast(5).joinToString(" → ") { clean(it) }})" else "" // R119: 이력은 최근 5개만
             "#${d.id} ${clean(d.topic)}: ${clean(d.value)} [${d.status}]$hist"
-        }
+        }.take(BOOK_MAX) // ponytail: 결정이 아주 많은 팀은 뒤쪽 결정이 잘린다, 그때는 질문과 비슷한 결정만 골라 보낸다
         val raw = llm.complete(SYSTEM, "<ledger>\n$book\n</ledger>\n<question>${clean(question)}</question>")
         val ids = decisions.map { it.id }.toSet()
         return try {
@@ -64,6 +64,7 @@ class AskService(private val ledger: LedgerService, private val llm: LlmClient, 
 
     companion object {
         const val DAILY = 50
+        const val BOOK_MAX = 60_000 // 프롬프트에 넣는 장부 글자 수 상한
         val NOT_FOUND = Answer("장부에 없어요. 팀에 직접 물어봐 주세요.", emptyList())
 
         val SYSTEM = """

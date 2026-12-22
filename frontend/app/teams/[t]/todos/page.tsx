@@ -159,7 +159,7 @@ export default function Todos() {
               {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
             </select></div>}
           {formErr && <p className="err" role="alert">{formErr}</p>}
-          <div className="acts"><button className="btn primary sm" disabled={!task.trim() || saving}>추가하기</button><button type="button" className="btn ghost sm" onClick={close} disabled={saving}>취소</button></div>
+          <div className="acts"><button className="btn primary sm" disabled={!task.trim() || saving}>추가</button><button type="button" className="btn ghost sm" onClick={close} disabled={saving}>취소</button></div>
         </form>
       ) : (
         <div className="acts">

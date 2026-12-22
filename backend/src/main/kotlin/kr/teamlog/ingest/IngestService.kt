@@ -293,7 +293,7 @@ class IngestService(
         db.requireOpen(teamId)
         val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
         check(!scheduled) { "삭제가 예약된 팀이에요. 예약을 취소한 뒤 올려 주세요" }
-        check(!retention.rawExpired(teamId)) { "보관 기간이 지나 원문을 지운 팀이라 더 올릴 수 없어요" }
+        check(!retention.rawExpired(teamId)) { "보관 기간이 지나 원문을 지운 팀이라 더 올릴 수 없어요. 새 팀을 만들어 올려 주세요" }
     }
 
     /** 채널을 연결한 시각(연결이 없으면 null): 가져오기 앞뒤로 같아야 같은 연결이다 */

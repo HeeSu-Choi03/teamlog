@@ -57,7 +57,7 @@ export default function Notice() {
       {err && <p className="err" role="alert">{err}</p>}
       <div role="status">{copied && !done && <p className="sub">{org ? "복사했어요. 단톡방에 붙여 넣고 아래 버튼을 눌러 주세요. 그때부터 6시간 뒤에 대화를 올릴 수 있어요" : "복사했어요. 대화 올리기는 정리 담당이 단톡방에 알린 뒤부터 돼요"}</p>}</div>
       {invite === null && <p className="sub">초대 링크는 정리 담당만 볼 수 있어요. 단톡방 알림은 정리 담당에게 부탁해 주세요</p>}
-      {invite === "" && <p className="err" role="alert">초대 링크를 받지 못했어요. <button className="btn sm" onClick={load}>다시 받기</button></p>}
+      {invite === "" && <p className="err" role="alert">초대 링크를 받지 못했어요. <button className="btn sm" onClick={load}>다시 불러오기</button></p>}
       <div className="foot">
         {copied || manual
           ? <>{!manual && <button className="btn" onClick={copy}><Icon n="copy" />다시 복사</button>}

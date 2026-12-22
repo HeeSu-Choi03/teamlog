@@ -164,7 +164,7 @@ export default function Ledger() {
       {member && mine > 0 && <p className="sub mt">내 할 일 {mine}개는 <Link href={`/teams/${t}/todos`}>할 일 탭</Link>에 있어요</p>}
       <form onSubmit={ask} className="search mt" role="search">
         <Icon n="search" />
-        <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null); askNo.current++; setAsking(false) }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
+        <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null); askNo.current++; setAsking(false) }} placeholder="찾거나 물어보기 (예: 발표 언제예요?)" maxLength={200} />
         {q.trim() && <button className="btn ghost sm" disabled={asking}>{asking ? "찾는 중" : "물어보기"}</button>}
       </form>
       <div aria-live="polite">{answer && <AnswerCard t={t} answer={answer} ds={ds ?? []} hide={hide} />}</div>

@@ -1,7 +1,7 @@
 "use client"
 import { Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { api, safePath } from "@/lib/api"
+import { api, forgetLedger, safePath } from "@/lib/api"
 
 const nextPath = () => safePath(new URLSearchParams(window.location.search).get("next"))
 
@@ -40,7 +40,7 @@ function Login() {
   }
   async function verify(e: React.FormEvent) {
     e.preventDefault(); if (expired) return; setBusy(true); setErr(null)
-    try { await api("/auth/email/verify", { body: { email, code } }); sessionStorage.removeItem("next"); router.replace(nextPath()) } catch (x) { setErr((x as Error).message); setBusy(false) } // R91: 이동하는 동안 확인을 다시 열지 않는다
+    try { await api("/auth/email/verify", { body: { email, code } }); sessionStorage.removeItem("next"); forgetLedger(); router.replace(nextPath()) } catch (x) { setErr((x as Error).message); setBusy(false) } // R91: 이동하는 동안 확인을 다시 열지 않는다
   }
 
   return (
@@ -51,7 +51,7 @@ function Login() {
       {kakao && !sent && <p className="info mt" role="status">{kakao === "cancel" ? "카카오 로그인을 취소했어요. 다시 하거나 메일로 시작할 수 있어요" : kakao === "off" ? "카카오 로그인은 준비 중이에요. 메일로 시작해 주세요" : "카카오 로그인을 마치지 못했어요. 다시 해 주세요"}</p>}
       {!sent ? (
         <>
-          <a className="btn block mt2 kakao" href="/api/auth/kakao" onClick={() => sessionStorage.setItem("next", nextPath())}>카카오로 시작하기</a>
+          <a className="btn block mt2 kakao" href="/api/auth/kakao" onClick={() => { forgetLedger(); sessionStorage.setItem("next", nextPath()) }}>카카오로 시작하기</a>
           <form onSubmit={send}>
             <div className="field">
               <label htmlFor="email">메일로 시작하기</label>

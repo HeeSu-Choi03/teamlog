@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { api, safePath, type Team } from "@/lib/api"
+import { api, forgetLedger, safePath, type Team } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 import { LoadError } from "@/components/LoadError"
 
@@ -18,7 +18,7 @@ export default function Home() {
     // api()는 401이면 로그인으로 보내 버리니, 로그인했는지는 먼저 직접 본다
     fetch("/api/auth/me").then(r => {
       if (r.status >= 500) { setDown(true); return }
-      if (!r.ok) { setGuest(true); return } // 로그인 안 함
+      if (!r.ok) { forgetLedger(); setGuest(true); return } // 로그인 안 함. R118: 다른 탭에서 로그아웃했으면 이 탭의 옛 저장본도 지운다
       api<Team[]>("/teams").then(ts => router.replace(ts.length === 1 ? `/teams/${ts[0].id}` : "/start")).catch(() => router.replace("/start"))
     }).catch(() => setDown(true)) // R103: 연결이 끊긴 것을 로그아웃으로 보이지 않게
   }, [router])

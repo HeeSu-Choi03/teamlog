@@ -271,7 +271,7 @@ class LedgerService(
      */
     fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String, expected: String? = null) {
         val v = value.trim()
-        require(cleanText(v)) { "결정 값은 1~200자로 써 주세요" }
+        require(cleanText(v)) { "결정 값은 1~200자로 적어 주세요" }
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             val me = members.requireApproved(teamId, userId) // 잠근 뒤에 본다(그사이 내보내졌으면 막게)
@@ -280,7 +280,7 @@ class LedgerService(
             // 화면이 보던 값과 지금 값이 다르면(그사이 정리·고침) 모르는 새 값을 덮지 않는다
             check(expected == null || expected == cur) { "그사이 값이 바뀌었어요. 다시 확인해 주세요" }
             // 이미 같은 값으로 확정돼 있으면 처음 확정한 사람을 그대로 두고 후보만 버린다
-            val confirmed = db.sql("select status = 'CONFIRMED' from decision where id = ?").param(decisionId).query { rs, _ -> rs.getBoolean(1) }.single()
+            val confirmed = db.sql("select status = 'CONFIRMED' from decision where id = ? and team_id = ?").params(decisionId, teamId).query { rs, _ -> rs.getBoolean(1) }.single()
             if (confirmed && cur == v) {
                 db.sql("update decision set proposed = null where id = ? and team_id = ?").params(decisionId, teamId).update()
                 return@executeWithoutResult
@@ -327,7 +327,7 @@ class LedgerService(
             db.requireOpen(teamId)
             current(teamId, decisionId)
             // 사람이 확인한 값은 한 번에 빼지 않는다: 먼저 확인을 풀어야(누구나 지우는 일을 막고 기록을 남기게)
-            check(db.sql("select status <> 'CONFIRMED' from decision where id = ?").param(decisionId).query { rs, _ -> rs.getBoolean(1) }.single()) { "확인된 결정은 먼저 확인을 풀어 주세요" }
+            check(db.sql("select status <> 'CONFIRMED' from decision where id = ? and team_id = ?").params(decisionId, teamId).query { rs, _ -> rs.getBoolean(1) }.single()) { "확인된 결정은 먼저 확인을 풀어 주세요" }
             db.sql("update decision set status = 'DISMISSED', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ?").params(decisionId, teamId).update()
             db.sql("update todo set decision_id = null, recheck = false where decision_id = ? and team_id = ?").params(decisionId, teamId).update()
         }

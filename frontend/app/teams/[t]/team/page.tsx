@@ -11,7 +11,7 @@ import { Sheet } from "@/components/Sheet"
 import { LoadError } from "@/components/LoadError"
 
 type Channel = { kind: string; channel: string }
-const TITLE: Record<string, string> = { info: "팀 정보", members: "팀원", reports: "들어온 신고", invite: "초대 링크", import: "대화 가져오기", data: "팀 데이터", me: "이 팀에서 나" }
+const TITLE: Record<string, string> = { info: "팀 정보", members: "팀원", reports: "들어온 신고", invite: "초대 링크", import: "대화 가져오기", data: "팀 데이터", me: "내 참여" }
 
 /** D1 팀 탭 + D2 멤버·승인 + D3 내보내기 확인 + D4 초대 링크 + D11 대화 가져오기 연결 + D6 팀 데이터 + D7 삭제 예약 + P5 내 메시지 빼기 */
 export default function TeamTab() {
@@ -126,7 +126,7 @@ export default function TeamTab() {
         </div>
         <div className="list mt">
           <Link className="row go" href="?s=data"><span>팀 데이터<span className="sub" style={{ display: "block", margin: 0 }}>내보내기, 지우는 때{org && ", 끝내기, 삭제"}</span></span><Icon n="chev" /></Link>
-          <Link className="row go" href="?s=me"><span>이 팀에서 나<span className="sub" style={{ display: "block", margin: 0 }}>내 메시지 빼기, 팀 나가기, 로그아웃</span></span><Icon n="chev" /></Link>
+          <Link className="row go" href="?s=me"><span>내 참여<span className="sub" style={{ display: "block", margin: 0 }}>내 메시지 빼기, 팀 나가기, 로그아웃</span></span><Icon n="chev" /></Link>
         </div>
         {!org && members.some(m => m.role === "ORGANIZER") && <p className="sub mt">변경은 정리 담당({members.filter(m => m.role === "ORGANIZER").map(m => m.chatName ?? m.writtenName).join(", ")})에게 요청해요</p>}
       </>}
@@ -184,7 +184,7 @@ export default function TeamTab() {
               <td>{m.role === "ORGANIZER" ? "정리 담당" : "팀원"}</td><td>{m.joinedOn ? day(m.joinedOn) : "—"}</td>
               {org && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{live && m.id !== team?.memberId && <>
                 <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>{" "}
-                <button className="btn sm danger" onClick={() => setOut(m)}>내보내기</button></>}</td>}
+                <button className="btn sm danger" onClick={() => setOut(m)}>팀에서 내보내기</button></>}</td>}
             </tr>
           ))}</tbody>
         </table></div>
@@ -197,7 +197,7 @@ export default function TeamTab() {
             {live && m.id !== team?.memberId && (
               <span style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
                 <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>
-                <button className="btn sm danger" onClick={() => setOut(m)}>내보내기</button>
+                <button className="btn sm danger" onClick={() => setOut(m)}>팀에서 내보내기</button>
               </span>
             )}
           </div>

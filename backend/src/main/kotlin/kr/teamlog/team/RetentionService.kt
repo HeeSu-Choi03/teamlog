@@ -57,7 +57,7 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
         members.requireOrganizer(teamId, organizerUserId)
         val (cur, extended) = db.sql("select ends_on, ends_on_extended from team where id = ?").param(teamId)
             .query { rs, _ -> rs.getObject(1, LocalDate::class.java) to rs.getBoolean(2) }.single()
-        check(today().isBefore(rawPurgeDay(cur))) { "보관 기간이 지나 원문을 지운 팀이라 끝나는 날을 바꿀 수 없어요" }
+        check(today().isBefore(rawPurgeDay(cur))) { "보관 기간이 지나 원문을 지운 팀이라 끝나는 날을 바꿀 수 없어요. 이어 가려면 새 팀을 만들어 주세요" }
         when {
             endsOn == cur -> return
             endsOn.isBefore(cur) -> require(!rawPurgeDay(endsOn).isBefore(today().plusDays(7))) { "원문을 지우는 날이 7일 이상 남도록 정해 주세요" } // 어제로 당기기는 D9 '지금 끝내기'(정리 담당만)

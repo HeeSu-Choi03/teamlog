@@ -56,10 +56,10 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
 
     /** 요청 확인·취소는 바로 전 링크로도 된다(기다리는 사이 정리 담당이 링크를 새로 만들어도). 새 요청은 지금 링크로만 */
     private fun teamOfAny(token: String) = db.sql("select id from team where invite_token = ? or invite_prev = ?").params(token, token).query(Long::class.java).list().firstOrNull()
-        ?: throw AccessDenied("이 초대 링크는 더 쓸 수 없어요")
+        ?: throw AccessDenied("이 초대 링크는 더 쓸 수 없어요. 정리 담당에게 새 초대 링크를 받아 주세요")
 
     private fun teamOf(token: String) = db.sql("select id from team where invite_token = ?").param(token).query(Long::class.java).list().firstOrNull()
-        ?: throw AccessDenied("이 초대 링크는 더 쓸 수 없어요")
+        ?: throw AccessDenied("이 초대 링크는 더 쓸 수 없어요. 정리 담당에게 새 초대 링크를 받아 주세요")
 
     /** 링크로 들어온 사람의 요청 상태(A11 기다리는 중, A12 거절·내보내짐). 승인됐을 때만 팀 번호를 준다 */
     fun myRequest(token: String, userId: Long): Map<String, Any?> {
@@ -130,7 +130,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
             check(wait == null) { wait!! }
         }
         if (existing == null && db.sql("select count(*) from team where id = ?").param(teamId).query(Long::class.java).single() == 0L) {
-            throw AccessDenied("들어갈 수 없는 팀이에요")
+            throw AccessDenied("들어갈 수 없는 팀이에요. 초대 링크가 맞는지 정리 담당에게 물어봐 주세요")
         }
         // 나갔거나(LEFT) 거절·내보내진 사람은 같은 행을 되살린다. 역할은 초기화해 다시 승인받게 하고,
         // 대화 속 이름은 남긴다(승인 때 새로 정하고, 그 전에도 '내 메시지 빼기'·삭제 요청이 되게)
@@ -184,7 +184,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         find(teamId, userId)?.takeIf { it.status == "APPROVED" } ?: throw AccessDenied("승인된 팀원만 볼 수 있어요")
 
     fun requireOrganizer(teamId: Long, userId: Long): Member =
-        requireApproved(teamId, userId).takeIf { it.role == "ORGANIZER" } ?: throw AccessDenied("정리 담당만 할 수 있어요")
+        requireApproved(teamId, userId).takeIf { it.role == "ORGANIZER" } ?: throw AccessDenied("정리 담당만 할 수 있어요. 정리 담당에게 부탁해 주세요")
 
     /** D4: 팀 설정이 '누구나'면 승인된 팀원 누구나, 아니면 정리 담당만 승인·거절 */
     fun requireApprover(teamId: Long, userId: Long): Member {
@@ -215,7 +215,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
             val before = db.sql("select chat_name from team_member where id = ? and team_id = ?").params(memberId, teamId).query(String::class.java).list().firstOrNull()
             require(before != null && kr.teamlog.ingest.normName(before) == kr.teamlog.ingest.normName(name)) { "처음 들어오는 사람은 정리 담당이 승인해요" }
             // R80: 내보내졌거나 거절됐던 사람을 팀원이 되돌리지 못하게
-            require(db.sql("select not was_removed from team_member where id = ?").param(memberId).query(Boolean::class.java).list().firstOrNull() ?: true) { "내보내졌거나 거절된 적이 있는 사람은 정리 담당이 승인해요" }
+            require(db.sql("select not was_removed from team_member where id = ? and team_id = ?").params(memberId, teamId).query(Boolean::class.java).list().firstOrNull() ?: true) { "내보내졌거나 거절된 적이 있는 사람은 정리 담당이 승인해요" }
             // R111: 빼기 판정과 같은 normName으로(Hana를 뺐으면 hana로도 못 잇게)
             require(db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query(String::class.java).list().none { it != null && kr.teamlog.ingest.normName(it) == kr.teamlog.ingest.normName(name) }) { "메시지를 뺀 이름이라 정리 담당이 승인해요" }
         }
@@ -289,7 +289,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     fun remove(teamId: Long, organizerUserId: Long, memberId: Long) {
         db.lockTeam(teamId)
         val me = requireOrganizer(teamId, organizerUserId)
-        require(memberId != me.id) { "나 자신은 내보낼 수 없어요. 팀에서 나가려면 내 정보의 '팀 나가기'를 눌러 주세요" }
+        require(memberId != me.id) { "나 자신은 내보낼 수 없어요. 팀에서 나가려면 팀 탭의 '팀 나가기'를 눌러 주세요" }
         val role = db.sql("select role from team_member where id = ? and team_id = ? and status = 'APPROVED'").params(memberId, teamId)
             .query { rs, _ -> rs.getString(1) }.list().firstOrNull() ?: throw IllegalArgumentException("팀원을 찾지 못했어요")
         if (role == "ORGANIZER" && organizers(teamId) == 1L) throw IllegalStateException("정리 담당은 한 명 이상 있어야 해요")
@@ -329,7 +329,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         db.lockTeam(teamId)
         val me = requireOrganizer(teamId, organizerUserId)
         val n = db.sql("update team set deletion_scheduled_at = null where id = ? and (deletion_scheduled_at is null or deletion_scheduled_at > now())").param(teamId).update()
-        if (n == 0) throw IllegalStateException("삭제 시각이 지나 취소할 수 없어요")
+        if (n == 0) throw IllegalStateException("삭제 시각이 지나 취소할 수 없어요. 필요한 기록은 새 팀에 다시 올려 주세요")
         db.sql("delete from notice where team_id = ? and kind = 'DELETION'").param(teamId).update() // 취소되면 예약 알림도 거둔다
         // R94: 예약 알림을 받은 팀원이 취소된 것도 알게(새 종류 대신 값으로 구분)
         db.notice(teamId, "DELETION", actorId = me.id, memberId = me.id, value = "CANCELED")
