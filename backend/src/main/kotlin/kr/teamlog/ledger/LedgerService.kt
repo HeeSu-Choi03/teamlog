@@ -306,10 +306,14 @@ class LedgerService(
         members.requireApproved(teamId, userId)
         tx.executeWithoutResult {
             db.lockTeam(teamId)
-            members.requireApproved(teamId, userId)
+            val me = members.requireApproved(teamId, userId)
             db.requireOpen(teamId)
-            same(expected, current(teamId, decisionId))
+            val v = current(teamId, decisionId)
+            same(expected, v)
+            // R165: 확인된 결정을 돌리면 풀기와 같이 팀에 알린다(풀기 알림을 피해 가지 못하게)
+            val wasConfirmed = db.sql("select status = 'CONFIRMED' from decision where id = ? and team_id = ?").params(decisionId, teamId).query(Boolean::class.java).list().firstOrNull() == true
             check(db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status in ('CONFIRMED', 'AI_CONFIDENT')").params(decisionId, teamId).update() == 1) { "이미 확인 필요 상태예요" }
+            if (wasConfirmed) db.notice(teamId, "UNCONFIRMED", memberId = me.id, actorId = me.id, decisionId = decisionId, value = v)
         }
     }
 

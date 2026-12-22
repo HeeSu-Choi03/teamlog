@@ -108,7 +108,7 @@ export default function Records() {
   const [job, setJob] = useState<Job | null>(null)
   const [watch, setWatch] = useState(false)
   // 팀이 바뀌면 그 팀의 작업만(다른 팀 진행이 남지 않게)
-  useEffect(() => { api<Job | Record<string, never>>(`/teams/${t}/summarize`).then(j => { setWatch(false); setJob("id" in j && j.status !== "DONE" ? j as Job : null) }).catch(() => {}) }, [t])
+  useEffect(() => { api<Job | Record<string, never>>(`/teams/${t}/summarize`).then(j => { setWatch(false); setJob("id" in j && j.status !== "DONE" ? j as Job : null) }).catch(() => setErr("정리 상태를 불러오지 못했어요. 정리가 이미 돌고 있을 수 있으니 잠시 뒤 다시 열어 주세요")) }, [t]) // R168
   useEffect(() => {
     if (job?.status !== "RUNNING") return
     let live = true // 멈춘 뒤(끝남·닫음) 늦게 온 응답은 버린다

@@ -52,6 +52,12 @@ class DecisionExtractor(private val llm: LlmClient) {
         repeat(attempts) {
             try {
                 return filter(parse(llm.complete(SYSTEM, input)), keys, strict = it < attempts - 1)
+            } catch (e: kr.teamlog.llm.AiTruncated) {
+                // R166: 결정·할 일이 많아 답이 잘리면 대화를 반으로 나눠 따로 묻고 합친다(한 메시지면 더 못 나눈다)
+                if (messages.size < 2) throw ExtractionFailed("한 메시지의 답이 출력 한도를 넘음")
+                val half = messages.size / 2
+                val a = extract(messages.subList(0, half), known); val b = extract(messages.subList(half, messages.size), known)
+                return Extraction(a.decisions + b.decisions, a.todos + b.todos)
             } catch (e: ExtractionFailed) {
                 last = e
             } catch (e: kr.teamlog.llm.AiUnavailable) {

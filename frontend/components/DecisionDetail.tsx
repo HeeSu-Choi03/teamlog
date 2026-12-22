@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { api, arrowKeys, day, isEnded, type Decision, type Quote, type Todo, jo, useOnline } from "@/lib/api"
+import { api, ApiError, arrowKeys, day, isEnded, type Decision, type Quote, type Todo, jo, useOnline } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { useToast } from "@/components/useToast"
@@ -44,12 +44,12 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
   async function confirm(value: string) {
     if (acting) return
     setErr(null); setActing(true)
-    try { await api(`/teams/${t}/decisions/${d}/confirm`, { body: { value, expected: dec?.value } }); setEdit(null); toast("확인한 결정으로 바꿨어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if ((x as { status?: number }).status === 409) load() } finally { setActing(false) } // R91: 본 값과 지금 값이 다르면 서버가 409, 새 값을 다시 보여 준다
+    try { await api(`/teams/${t}/decisions/${d}/confirm`, { body: { value, expected: dec?.value } }); setEdit(null); toast("확인한 결정으로 바꿨어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if ((x as { status?: number }).status === 409) { load(); setEdit(null) } /* R165: 새 값을 보이게 시트를 닫는다 */ } finally { setActing(false) } // R91: 본 값과 지금 값이 다르면 서버가 409, 새 값을 다시 보여 준다
   }
   async function reopen() {
     if (acting) return
     setErr(null); setActing(true)
-    try { await api(`/teams/${t}/decisions/${d}/reopen`, { body: { expected: dec?.value } }); setEdit(null); toast("아직 안 정한 결정으로 돌렸어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
+    try { await api(`/teams/${t}/decisions/${d}/reopen`, { body: { expected: dec?.value } }); setEdit(null); toast("아직 안 정한 결정으로 돌렸어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if (x instanceof ApiError && x.status === 409) load() /* R165 */ } finally { setActing(false) }
   }
   async function notDecision() {
     if (acting) return
@@ -57,12 +57,12 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
     try {
       await api(`/teams/${t}/decisions/${d}/dismiss`, { body: { expected: dec?.value } }); setEdit(null); toast("장부에서 뺐어요"); onChange?.()
       if (embedded) load(); else router.replace(`/teams/${t}`)
-    } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
+    } catch (x) { setErr((x as Error).message); if (x instanceof ApiError && x.status === 409) load() } finally { setActing(false) }
   }
   async function unconfirm() {
-    if (acting) return
+    if (acting || !window.confirm("확인을 풀까요?\n\n다음 정리부터 AI가 값을 바꿀 수 있고, 팀에 알림이 가요")) return // R165
     setErr(null); setActing(true)
-    try { await api(`/teams/${t}/decisions/${d}/unconfirm`, { body: { expected: dec?.value } }); load(); onChange?.() } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
+    try { await api(`/teams/${t}/decisions/${d}/unconfirm`, { body: { expected: dec?.value } }); toast("확인을 풀었어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if (x instanceof ApiError && x.status === 409) load() } finally { setActing(false) }
   }
   async function sendReport(e: React.FormEvent) {
     e.preventDefault(); if (busy) return

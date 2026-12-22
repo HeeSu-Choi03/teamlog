@@ -31,6 +31,20 @@ class DecisionExtractorTest {
     }
 
     @Test
+    fun `R166 - 답이 출력 한도에서 잘리면 대화를 나눠 묻고 합친다`() {
+        var calls = 0
+        val ex = DecisionExtractor { _, user ->
+            calls++
+            val keys = Regex("""^\[([^\]]+)] """, RegexOption.MULTILINE).findAll(user.substringAfter("<chat>")).map { it.groupValues[1] }.distinct().toList()
+            if (keys.size > 1) throw kr.teamlog.llm.AiTruncated()
+            """{"decisions":[{"topic":"주제${keys[0]}","value":"v","status":"confirmed","evidence":["${keys[0]}"]}]}"""
+        }
+        val r = ex.extract(msgs.take(4))
+        assertEquals(4, r.decisions.size)
+        assertTrue(calls >= 7) // 4개 → 2+2 → 1+1+1+1
+    }
+
+    @Test
     fun `JSON 앞뒤 잡글과 깨진 항목을 견딘다`() {
         val ex = DecisionExtractor { _, _ -> "" }
         val raw = "생각 {중} \n```json\n{\"decisions\":[{\"topic\":null,\"value\":\"x\"},{\"topic\":\"t\",\"value\":\"v\",\"status\":\"DROP\"}]}\n``` 설명 }"

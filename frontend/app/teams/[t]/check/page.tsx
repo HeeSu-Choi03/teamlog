@@ -16,6 +16,7 @@ export default function Check() {
   const [list, setList] = useState<Decision[] | null>(null)
   const [i, setI] = useState(0)
   const [quotes, setQuotes] = useState<Quote[] | null>(null)
+  const [evErr, setEvErr] = useState(false) // R168: 근거를 못 받은 것을 "근거 없음"과 구분
   const [edit, setEdit] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -29,7 +30,7 @@ export default function Check() {
   useEffect(() => {
     if (!d) { document.getElementById("card")?.focus(); return } // R146: 다 본 화면 제목으로도 옮긴다
     let live = true // 카드를 넘긴 뒤 늦게 온 앞 카드의 근거는 버린다
-    api<Quote[]>(`/teams/${t}/decisions/${d.id}/evidence`).then(q => { if (live) setQuotes([...q].reverse()) }, () => { if (live) setQuotes([]) })
+    api<Quote[]>(`/teams/${t}/decisions/${d.id}/evidence`).then(q => { if (live) { setQuotes([...q].reverse()); setEvErr(false) } }, () => { if (live) { setQuotes([]); setEvErr(true) } })
     document.getElementById("card")?.focus()
     return () => { live = false }
   }, [t, d])
@@ -79,6 +80,7 @@ export default function Check() {
         <h1 style={{ marginTop: 4, overflowWrap: "anywhere" }}>{d.value}</h1>
       </div>
 
+      {evErr && <p className="err mt" role="alert">근거 대화를 불러오지 못했어요. 맞는지 확인하기 전에 다시 열어 주세요</p>}
       {quotes === null ? <div className="skel mt" style={{ height: 80 }} /> : quotes.length > 0 && <>
         <h2>근거</h2>
         <ul className="plain">{quotes.map((q, k) => <li key={k} className="mt">
