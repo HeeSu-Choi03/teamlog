@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { addDays, api, ApiError, downloadLedger, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member, type Todo } from "@/lib/api"
+import { addDays, api, ApiError, downloadLedger, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member, type Quote, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
@@ -77,6 +77,16 @@ export default function Ledger() {
   }, [t])
   const unsure = (ds ?? []).filter(d => d.status === "NEEDS_CHECK")
   const q1 = hide && !savedAt ? unsure.find(d => !skip.includes(d.id)) : undefined
+  // R81: 카드에도 근거 한 줄(누가 언제 한 말인지 보고 '맞아요'를 누르게)
+  const [q1Ev, setQ1Ev] = useState<{ id: number; q: Quote | null } | null>(null)
+  const q1Id = q1?.id
+  useEffect(() => {
+    if (q1Id == null) return
+    let live = true
+    api<Quote[]>(`/teams/${t}/decisions/${q1Id}/evidence`).then(x => { if (live) setQ1Ev({ id: q1Id, q: x.at(-1) ?? null }) }).catch(() => {})
+    return () => { live = false }
+  }, [t, q1Id])
+  const ev1 = q1Ev && q1Ev.id === q1Id ? q1Ev.q : null
   const focusNext = () => requestAnimationFrame(() => (document.getElementById("q1") ?? document.querySelector<HTMLElement>("[role=search] input"))?.focus())
   const [qBusy, setQBusy] = useState(false)
   async function sure(d: Decision, focus = true) {
@@ -141,6 +151,7 @@ export default function Ledger() {
       {q1 && <section className="info" style={{ display: "block" }} aria-labelledby="q1">
         <h2 id="q1" tabIndex={-1} style={{ margin: 0, fontSize: 16, color: "var(--ink)" }}>이거 맞아요?</h2>
         <p style={{ margin: "4px 0 0", overflowWrap: "anywhere" }}>{q1.topic}: {q1.value} <span style={{ color: "var(--ink-2)", fontSize: 14 }}>(AI 추정)</span></p>
+        {ev1 && <p className="sub" style={{ margin: "6px 0 0", overflowWrap: "anywhere" }}>{day(ev1.at)} {ev1.at.slice(11, 16)}, {ev1.author}: {ev1.body.length > 80 ? `${ev1.body.slice(0, 80)}…` : ev1.body}</p>}
         <div className="acts">
           <button className="btn primary sm" disabled={qBusy} onClick={() => sure(q1)}>맞아요</button>
           <Link className="btn sm" href={`/teams/${t}/d/${q1.id}?fix=1`}>아니에요</Link>
