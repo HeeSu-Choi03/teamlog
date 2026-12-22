@@ -6,7 +6,7 @@ import { api, safePath } from "@/lib/api"
 const nextPath = () => safePath(new URLSearchParams(window.location.search).get("next"))
 
 /** A2 로그인 + A2b 인증 코드 */
-export default function Page() { return <Suspense><Login /></Suspense> }
+export default function Page() { return <Suspense fallback={<main className="body plain" style={{ paddingTop: 56 }}><h1>팀로그</h1></main>}><Login /></Suspense> }
 
 function Login() {
   const router = useRouter()
@@ -30,7 +30,7 @@ function Login() {
     <main className="body plain" style={{ paddingTop: 56 }}>
       <h1>팀로그</h1>
       <p className="sub">단톡과 회의에서 바뀐 결정을 한곳에 모아요</p>
-      {kakao === "cancel" && !sent && <p className="info mt" role="status">카카오 로그인을 취소했어요. 다시 하거나 메일로 시작할 수 있어요</p>}
+      {kakao && !sent && <p className="info mt" role="status">{kakao === "cancel" ? "카카오 로그인을 취소했어요. 다시 하거나 메일로 시작할 수 있어요" : "카카오 로그인을 마치지 못했어요. 다시 해 주세요"}</p>}
       {!sent ? (
         <>
           <a className="btn block mt2 kakao" href="/api/auth/kakao" onClick={() => sessionStorage.setItem("next", nextPath())}>카카오로 시작하기</a>

@@ -27,7 +27,9 @@ export default function Record() {
   const [topic, setTopic] = useState("")
   const [value, setValue] = useState("")
   const [busy, setBusy] = useState(false)
-  const [loadFail, setLoadFail] = useState(false)
+  const [failT, setFailT] = useState<string | null>(null) // 실패한 팀(팀을 바꾸면 저절로 풀림)
+  const [tries, setTries] = useState(0)
+  const loadFail = failT === t
   const [err, setErr] = useState<string | null>(null)
   // 단톡 메시지를 붙여 넣는 것이라 대화 올리기와 같은 두 가지 동의, 단톡방에 알린 지 6시간 뒤부터
   const [told, setTold] = useState(false); const [abroad, setAbroad] = useState(false)
@@ -36,12 +38,14 @@ export default function Record() {
   const wait = up.waiting || up.failed
   useEffect(() => {
     // 못 불러왔는데 '결정 없음·말한 사람은 나'로 보이면 중복 결정·잘못된 작성자가 생긴다: 실패는 따로 알리고 기록을 막는다
-    api<Decision[]>(`/teams/${t}/decisions`).then(x => { setDs(x); if (x.length) setPick(String(x[0].id)) }).catch(() => setLoadFail(true))
-    api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.map(m => m.chatName ?? m.writtenName))).catch(() => setLoadFail(true))
+    api<Decision[]>(`/teams/${t}/decisions`).then(x => { setDs(x); if (x.length) setPick(String(x[0].id)) }).catch(() => setFailT(t))
+    api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.map(m => m.chatName ?? m.writtenName))).catch(() => setFailT(t))
+  }, [t, tries])
+  useEffect(() => {
     // 공유로 들어오면 ?text= 로 메시지를 채운다
     const q = new URLSearchParams(window.location.search).get("text")
     if (q) Promise.resolve().then(() => setText(q.slice(0, 2000)))
-  }, [t])
+  }, [])
 
   const cur = ds?.find(d => String(d.id) === pick)
   const name = pick === NEW ? topic : cur?.topic ?? ""
@@ -112,7 +116,7 @@ export default function Record() {
           <Check on={told} onClick={() => setTold(v => !v)}>이 단톡에 참여하고 있고, 단톡에 팀로그를 쓴다고 미리 알렸어요</Check>
           <Check on={abroad} onClick={() => setAbroad(v => !v)}>정리를 위해 대화를 해외 AI 서비스로 보내는 데 동의해요(국외 이전)</Check>
         </div>
-        {loadFail && <LoadError what="결정과 팀원을" />}
+        {loadFail && <LoadError what="결정과 팀원을" retry={() => { setFailT(null); setTries(n => n + 1) }} />}
         {err && <p className="err" role="alert">{err}</p>}
         <div className="foot">
           <button type="button" className="btn" onClick={close}>취소</button>

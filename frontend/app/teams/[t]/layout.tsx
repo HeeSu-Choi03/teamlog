@@ -57,7 +57,8 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   const [unread, setUnread] = useState(0)
   useEffect(() => { api<{ count: number }>("/notices/unread").then(x => setUnread(x.count)).catch(() => {}) }, [path])
 
-  const [failed, setFailed] = useState(false)
+  const [failT, setFailT] = useState<string | null>(null) // 실패한 팀(다른 팀으로 가면 저절로 풀림)
+  const failed = failT === t
   const [tries, setTries] = useState(0)
   useEffect(() => {
     const pick = (ts: Team[]) => { const mine = ts.find(x => String(x.id) === t); if (!mine) router.replace("/start"); else setTeam(mine) }
@@ -67,7 +68,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
       if (e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) { router.replace(e.status === 401 ? "/login" : "/start"); return }
       // 서버에 닿지 못하면 이 탭에서 마지막으로 받은 팀 목록으로(로그아웃·401이면 forgetLedger가 지운다)
       try { const c = JSON.parse(sessionStorage.getItem("ledger:teams") ?? "null"); if (c) { pick(c); return } } catch {}
-      setFailed(true)
+      setFailT(t)
     })
   }, [t, router, online, tries]) // 다시 이어지면 팀 목록도 새로(끝나는 날 연장 등)
 
@@ -93,7 +94,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
         {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
       </nav>
       {sw && <TeamSheet current={t} onClose={() => setSw(false)} />}
-      {team ? children : failed ? <div className="body"><LoadError what="팀을" retry={() => { setFailed(false); setTries(n => n + 1) }} /></div> : <div className="body"><div className="skel" /><div className="skel" /></div>}
+      {team ? children : failed ? <div className="body"><LoadError what="팀을" retry={() => { setFailT(null); setTries(n => n + 1) }} /></div> : <div className="body"><div className="skel" /><div className="skel" /></div>}
     </TeamCtx.Provider>
   )
 }
