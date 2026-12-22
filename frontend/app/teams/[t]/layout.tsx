@@ -59,7 +59,11 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
 
   const [failT, setFailT] = useState<string | null>(null) // 실패한 팀(다른 팀으로 가면 저절로 풀림)
   const failed = failT === t
-  const refreshTeam = useCallback(() => setTries(n => n + 1), [])
+  // 다시 받기는 조용히: 실패해도 지금 팀 정보를 그대로 둔다(옛 저장본이나 실패 화면으로 바꾸지 않게)
+  const refreshTeam = useCallback(() => {
+    const since = ledgerEpoch()
+    api<Team[]>("/teams").then(ts => { saveLedger("ledger:teams", ts, since); const mine = ts.find(x => String(x.id) === t); if (mine) setTeam(mine) }).catch(() => {})
+  }, [t])
   const [tries, setTries] = useState(0)
   useEffect(() => {
     const pick = (ts: Team[]) => { const mine = ts.find(x => String(x.id) === t); if (!mine) router.replace("/start"); else setTeam(mine) }

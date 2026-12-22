@@ -209,13 +209,13 @@ export default function TeamTab() {
           <div key={c.kind + c.channel} className="stat">
             <span className="sub" style={{ marginTop: 0 }}>{c.kind === "SLACK" ? "슬랙" : "디스코드"} 채널 {c.channel}</span>
             <span style={{ display: "flex", gap: 4 }}>
-              <button className="btn sm" onClick={() => act(async () => { const r = await api<{ added: number } | null>(`/teams/${t}/channels/${c.kind}/${c.channel}/sync`, { method: "POST" }); toast(r ? `새 메시지 ${r.added}개를 가져왔어요` : "새 메시지가 없어요") })}>가져오기</button>
+              <button className="btn sm" disabled={isEnded(team)} onClick={() => act(async () => { const r = await api<{ added: number } | null>(`/teams/${t}/channels/${c.kind}/${c.channel}/sync`, { method: "POST" }); toast(r ? `새 메시지 ${r.added}개를 가져왔어요` : "새 메시지가 없어요") })}>가져오기</button>
               {live && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/channels/${c.kind}/${c.channel}`, { method: "DELETE" }))} aria-label="채널 연결 해제"><Icon n="x" /></button>}
             </span>
           </div>
         ))}
       </div></>}
-      {org && <h2>채널 ID로 추가</h2>}
+      {live && <h2>채널 ID로 추가</h2>}
       {live && (
         <form className="acts" style={{ marginTop: 0 }} onSubmit={e => { e.preventDefault(); act(() => api(`/teams/${t}/channels`, { body: { kind, channel: ch.trim() } }), "채널을 연결했어요").then(ok => { if (ok) setCh("") }) }}>
           <select className="input" style={{ width: 120 }} value={kind} onChange={e => setKind(e.target.value)} aria-label="종류"><option value="SLACK">슬랙</option><option value="DISCORD">디스코드</option></select>

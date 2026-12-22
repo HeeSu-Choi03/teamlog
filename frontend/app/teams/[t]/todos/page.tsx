@@ -76,7 +76,7 @@ export default function Todos() {
     const late = !x.done && !!x.due && x.due < today
     return (
       <div key={x.id} className="todo">
-        <button className={`box${x.done ? " on" : ""}`} role="checkbox" aria-checked={x.done} aria-label={`${x.task} 끝냄`} disabled={!own || ro || busy}
+        <button className={`box${x.done ? " on" : ""}`} role="checkbox" aria-checked={x.done} aria-label={`${x.task} 끝냄`} disabled={!own || ro} aria-busy={busy || undefined}
           onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }))}>
           <span>{x.done && <Icon n="check" />}</span>
         </button>
@@ -87,14 +87,14 @@ export default function Todos() {
             {x.recheck && !x.done && !reason && <span className="tag warn" style={{ marginLeft: 6 }}>다시 확인</span>}</div>
           {reason && x.recheck && <div className="tag warn mt" style={{ whiteSpace: "normal", borderRadius: 8, padding: "4px 8px" }}>{why(x)}</div>}
           {org && !x.done && !mine && (
-            <select className="input mt" disabled={busy} style={{ minHeight: 44, width: "auto", maxWidth: "100%" }} aria-label={`${x.task} 담당 지정`} value={x.ownerId ?? ""}
+            <select className="input mt" disabled={ro} style={{ minHeight: 44, width: "auto", maxWidth: "100%" }} aria-label={`${x.task} 담당 지정`} value={x.ownerId ?? ""}
               onChange={e => act(() => api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: e.target.value ? Number(e.target.value) : null } }))}>
               <option value="">담당자 없음</option>
               {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
             </select>
           )}
         </div>
-        {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" disabled={busy} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
+        {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
       </div>
     )
   }
