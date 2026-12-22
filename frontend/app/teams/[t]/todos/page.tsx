@@ -140,7 +140,7 @@ export default function Todos() {
       {err && (items === null ? <LoadError msg={err} retry={() => { setErr(null); load() }} /> : <p className="err" role="alert">{err}</p>)}
       {items === null && !err && <><div className="skel" /><div className="skel" /></>}
       {!mine && items && view.length > 0 && !ro && <p className="sub">끝냄은 맡은 사람만 눌러요</p>}
-      {items && view.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p>{mine && myName && !myName.chatName && <p className="sub">정리 담당이 내 대화 속 이름을 이으면 대화에서 맡은 일이 여기 보여요</p>}</div>}
+      {items && view.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p>{mine && myName && !myName.chatName && <p className="sub">정리 담당이 내 대화 속 이름을 이으면 대화에서 맡은 일이 여기 보여요</p>}{mine && org && items.length > 0 && <button className="btn mt" onClick={() => { setMine(false); setAdding(false); requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus()) }}>팀 전체 할 일 {items.length}개 보기</button>}</div>} {/* R94: 정리 담당은 여기서 담당을 정하러 간다 */}
       {mine ? mineGroups.filter(([, xs]) => xs.length > 0).map(([name, xs, reason]) => (
         <section key={name}><h2>{name}</h2><div className="list">{xs.map(x => row(x, reason))}</div></section>
       )) : wide ? items && <TodoTable t={t} items={all} members={members} ds={ds} me={me} org={org} ro={ro} act={act} /> : teamGroups().map(([k, name, xs]) => (
