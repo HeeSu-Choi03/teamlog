@@ -109,6 +109,14 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `근거 중 하나라도 원문이 지워졌으면 그 결정은 넣지 않는다`() {
+        db.sql("update message set body = null where team_id = ? and msg_key = ?").params(team, key.getValue("교수님이 발표 17일 목요일 3시로 당기셨대")).update()
+        val both = dec("17일(목) 15시", "발표는 18일 금요일로 하자").let { it.copy(evidence = it.evidence + key.getValue("교수님이 발표 17일 목요일 3시로 당기셨대")) }
+        ledger.apply(team, Extraction(listOf(both)))
+        assertEquals(emptyList(), ledger.decisions(team, minjae))
+    }
+
+    @Test
     fun `공백·대소문자만 다른 주제는 같은 결정, 첫 기록의 이전 값도 과정에 보인다`() {
         ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자").copy(previous = "미정"))))
         ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대").copy(topic = "발표 일"))))
@@ -288,6 +296,7 @@ class LedgerServiceTest {
         val n = notice("PROPOSED")
         assertEquals(listOf("https://fcm.googleapis.com/fcm/send/s"), push.targets(n, false).map { it.endpoint }) // 한 사람(민재)은 빼고
         assertEquals(emptyList(), push.targets(n, true).map { it.endpoint }) // 조용한 시간(기본 켜짐)
+        assertEquals(listOf("https://fcm.googleapis.com/fcm/send/s"), push.targets(notice("DELETION"), true).map { it.endpoint }) // R92: 삭제 예약은 조용한 시간에도
         push.setPrefs(other, listOf("PROPOSED"), false)
         assertEquals(emptyList(), push.targets(n, true).map { it.endpoint }) // 종류를 껐다
         assertEquals(listOf("https://fcm.googleapis.com/fcm/send/s"), push.targets(notice("CONFIRMED"), true).map { it.endpoint }) // 조용한 시간 끔
@@ -516,6 +525,16 @@ class LedgerServiceTest {
         val r = ingest.uploadKakao(team, minjae, "2099년 1월 1일 오후 2:12, 민재 : 미래\n2026년 12월 10일 오후 2:12, 민재 : 지금\n", gapOk = true)
         assertEquals(1, r.added)
         assertEquals(1, r.skippedLines)
+    }
+
+    @Test
+    fun `삭제가 예약된 팀은 물어볼 수 없고 AI도 부르지 않는다`() {
+        var calls = 0
+        val ask = kr.teamlog.ask.AskService(ledger, kr.teamlog.llm.LlmClient { _, _ -> calls++; """{"answer":"a","decisions":[]}""" }, db)
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        db.sql("update team set deletion_scheduled_at = now() + interval '7 days' where id = ?").param(team).update()
+        kotlin.test.assertFailsWith<IllegalStateException> { ask.ask(team, minjae, "발표 언제?") }
+        assertEquals(0, calls)
     }
 
     @Test
