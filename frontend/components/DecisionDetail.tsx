@@ -21,7 +21,9 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
   const [report, setReport] = useState(false)
   const [todos, setTodos] = useState<Todo[]>([])
   const [quotes, setQuotes] = useState<Quote[]>([])
-  useEffect(() => { api<Quote[]>(`/teams/${t}/decisions/${d}/evidence`).then(setQuotes).catch(() => {}) }, [t, d])
+  const [evBad, setEvBad] = useState(false) // 근거를 못 받은 것과 근거가 가려진 것을 구분
+  const [evTry, setEvTry] = useState(0)
+  useEffect(() => { api<Quote[]>(`/teams/${t}/decisions/${d}/evidence`).then(q => { setQuotes(q); setEvBad(false) }).catch(() => setEvBad(true)) }, [t, d, evTry])
   useEffect(() => { api<Todo[]>(`/teams/${t}/board?mine=false`).then(xs => setTodos(xs.filter(x => String(x.decisionId) === d))).catch(() => {}) }, [t, d])
   const [kind, setKind] = useState<"WRONG" | "PRIVACY">("WRONG")
   const [note, setNote] = useState("")
@@ -97,6 +99,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
         </div>
       </>}
 
+      {evBad && <LoadError what="근거 대화를" retry={() => setEvTry(n => n + 1)} />}
       {quotes.length > 0 && <>
         <h2>근거 대화</h2>
         <ul className="plain">{quotes.map((q, i) => <li key={i} className="mt">
