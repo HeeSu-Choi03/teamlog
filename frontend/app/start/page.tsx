@@ -11,7 +11,7 @@ export default function Start() {
   const router = useRouter()
   const [teams, setTeams] = useState<Team[] | null>(null)
   const [mode, setMode0] = useState<"pick" | "new" | "link">("pick")
-  const setMode = (m: "pick" | "new" | "link") => { setErr(null); setMode0(m) } // 다른 모드의 오류가 남지 않게
+  const setMode = (m: "pick" | "new" | "link") => { setErr(null); setMode0(m); requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus()) } // 다른 모드의 오류가 남지 않게, R88: 눌렀던 버튼이 사라지면 새 제목으로 포커스
   const [listErr, setListErr] = useState<string | null>(null) // 팀 목록 오류는 폼 오류와 따로
   const [name, setName] = useState(""); const [me, setMe] = useState(""); const [ends, setEnds] = useState("")
   const [link, setLink] = useState("")
@@ -44,7 +44,7 @@ export default function Start() {
     <main id="main" className="body plain" style={{ paddingTop: 24 }}>
       {notice && <div className="info" role="status">{notice}</div>}
       {mode === "pick" && <>
-        <h1>{teams && teams.length ? "어느 팀으로 갈까요?" : "팀로그를 시작해요"}</h1>
+        <h1 tabIndex={-1} style={{ outline: "none" }}>{teams && teams.length ? "어느 팀으로 갈까요?" : "팀로그를 시작해요"}</h1>
         {teams === null ? (listErr ? <LoadError msg={listErr} /> : <div className="skel" />) : teams.length > 0 && (
           <div className="list mt">
             {teams.map(t => (
@@ -64,7 +64,7 @@ export default function Start() {
         {teams?.length === 0 && <ol className="stage" aria-label="시작하는 순서">
           <li aria-current="step"><span>1</span>팀 만들기</li><li><span>2</span>링크 공유</li><li><span>3</span>대화 올리기</li>
         </ol>}
-        <h1>팀 만들기</h1>
+        <h1 tabIndex={-1} style={{ outline: "none" }}>팀 만들기</h1>
         <div className="field"><label htmlFor="n">팀 이름</label><input id="n" className="input" required maxLength={50} value={name} onChange={e => setName(e.target.value)} placeholder="도시재생 캡스톤 3조" /></div>
         <div className="field"><label htmlFor="m">대화 속 내 이름</label><input id="m" className="input" autoComplete="name" required maxLength={30} value={me} onChange={e => setMe(e.target.value)} placeholder="예: 민재" />
           <p className="help">단톡방에 보이는 이름 그대로 적어 주세요. 내 말을 찾는 데 써요</p></div>
@@ -81,7 +81,7 @@ export default function Start() {
 
       {mode === "link" && <form onSubmit={go}>
         <button type="button" className="back" onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
-        <h1>초대 링크 붙여넣기</h1>
+        <h1 tabIndex={-1} style={{ outline: "none" }}>초대 링크 붙여넣기</h1>
         <div className="field"><label htmlFor="l">정리 담당에게 받은 링크</label><input id="l" className="input" required value={link} onChange={e => setLink(e.target.value)} /></div>
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn primary block mt2">들어가기</button>
