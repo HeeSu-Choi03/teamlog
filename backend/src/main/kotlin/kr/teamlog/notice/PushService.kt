@@ -127,6 +127,9 @@ class PushService(
         }
     }
 
+    /** R86: 글자(코드 포인트) 단위로 자른다(이모지를 반으로 자르지 않게) */
+    private fun cut(s: String, n: Int) = if (s.codePointCount(0, s.length) <= n) s else s.substring(0, s.offsetByCodePoints(0, n))
+
     /** 이 알림을 푸시로 받을 기기들 */
     fun targets(noticeId: Long, quiet: Boolean): List<Sub> = db.sql(
             """select s.id, s.endpoint, s.p256dh, s.auth
@@ -142,7 +145,7 @@ class PushService(
                  and (case when n.kind = 'SUMMARIZED' then n.actor_id = m.id when n.kind in $TO_OWNER then n.member_id = m.id
                            else n.actor_id is distinct from m.id and n.member_id is distinct from m.id end)
                  and not (n.kind = any(u.push_off))
-                 and not (? and u.push_quiet)""",
+                 and not (? and u.push_quiet and n.kind <> 'DELETION')""", // R86: 삭제 예약은 조용한 시간에도(놓치면 다시 안 옴)
         ).params(noticeId, quiet).query { rs, _ -> Sub(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)) }.list()
 
     /** 푸시 제목·내용·누르면 갈 곳. 이름은 지금 승인됐거나 기다리는 사람만(알림 목록과 같게) */
@@ -168,6 +171,6 @@ class PushService(
             "DELETION" -> "팀 삭제가 예약됐어요" to "/teams/$t/team"
             else -> return@query null
         }
-        mapOf("title" to rs.getString(2).take(60), "body" to body.take(200), "url" to url) // 암호화 한도(3800바이트) 안에
+        mapOf("title" to cut(rs.getString(2), 60), "body" to cut(body, 200), "url" to url) // 암호화 한도(3800바이트) 안에
     }.list().firstOrNull()
 }
