@@ -21,7 +21,7 @@ export default function Notice() {
   const load = () => { setInvite(undefined); fetchInvite() }
   const token = invite
   const link = typeof window !== "undefined" && token ? `${window.location.origin}/join/${token}` : ""
-  const msg = `[팀로그] 이 대화를 해외 AI로 정리해요. 승인된 팀원만 보고, 빼기는 가입 없이 돼요. 원문은 팀이 끝난 다음 날부터 30일 뒤 삭제. 6시간 뒤 올려요. 참여·빼기는 아래 링크에서.\n${link}`
+  const msg = `[팀로그] 이 대화를 해외 AI로 정리해요. 승인된 팀원만 보고, 빼기는 가입 없이 돼요. 원문은 팀이 끝난 다음 날부터 30일 뒤에 지워요. 6시간 뒤부터 대화를 올려요. 참여하거나 내 메시지를 빼려면 아래 링크를 눌러 주세요.\n${link}`
 
   const org = team?.role === "ORGANIZER"
   async function copy() {
