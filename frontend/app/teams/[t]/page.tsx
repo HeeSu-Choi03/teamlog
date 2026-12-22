@@ -92,7 +92,7 @@ export default function Ledger() {
   const [rev, setRev] = useState(0) // CR#95: 카드에서 확인하면 열린 상세도 다시 받는다
   async function sure(d: Decision, focus = true) {
     setQBusy(true)
-    try { await api(`/teams/${t}/decisions/${d.id}/confirm`, { body: { value: d.value, expected: d.value } }); await load(); setRev(n => n + 1); if (focus) focusNext(); else requestAnimationFrame(() => document.querySelector<HTMLElement>(".warn .acts .btn")?.focus() ?? focusNext()) }
+    try { await api(`/teams/${t}/decisions/${d.id}/confirm`, { body: { value: d.value, expected: d.value } }); await load(); if (d.id === cur?.id) setRev(n => n + 1); /* R147: 열린 상세가 그 결정일 때만 다시 받는다 */ if (focus) focusNext(); else requestAnimationFrame(() => document.querySelector<HTMLElement>(".warn .acts .btn")?.focus() ?? focusNext()) }
     // 목록을 다시 받아도(load가 err를 비움) 확인 실패 안내는 남긴다
     catch (x) { const m = x instanceof ApiError ? x.message : "인터넷 연결을 확인해 주세요"; await load(); setErr(m) } finally { setQBusy(false) }
   }
