@@ -168,7 +168,7 @@ class PushService(
             "CONFIRMED" -> "결정이 확인됐어요" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
             "RECHECK" -> "다시 확인할 할 일이 있어요" to "/teams/$t/todos"
             "DUE_SOON" -> "내일 마감인 할 일이 있어요" to "/teams/$t/todos"
-            "DELETION" -> "팀 삭제가 예약됐어요" to "/teams/$t/team"
+            "DELETION" -> (if (rs.getString(7) == "CANCELED") "팀 삭제 예약이 취소됐어요" else "팀 삭제가 예약됐어요") to "/teams/$t/team"
             else -> return@query null
         }
         mapOf("title" to cut(rs.getString(2), 60), "body" to cut(body, 200), "url" to url) // 암호화 한도(3800바이트) 안에

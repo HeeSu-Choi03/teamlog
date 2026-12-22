@@ -246,7 +246,7 @@ class MembershipServiceTest {
         // 팀원에게는 삭제 예약 알림이 한 번 보인다(삭제 예약 팀의 다른 알림은 숨겨도)
         assertEquals(listOf("DELETION"), notices.list(harin).filter { it.teamId == team }.map { it.kind })
         svc.cancelDeletion(team, minjae)
-        assertEquals(emptyList(), notices.list(harin).filter { it.teamId == team && it.kind == "DELETION" })
+        assertEquals(listOf("CANCELED"), notices.list(harin).filter { it.teamId == team && it.kind == "DELETION" }.map { it.value }) // 예약 알림은 거두고 취소 알림 하나
         svc.purgeDeletedTeams() // 다른 테스트의 팀이 지워질 수 있어 건수는 보지 않는다
         assertEquals(1L, db.sql("select count(*) from team where id = ?").param(team).query(Long::class.java).single())
         assertEquals(0L, db.sql("select count(*) from team where id = ? and deletion_scheduled_at is not null").param(team).query(Long::class.java).single())

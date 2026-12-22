@@ -321,10 +321,12 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     @Transactional
     fun cancelDeletion(teamId: Long, organizerUserId: Long) {
         db.lockTeam(teamId)
-        requireOrganizer(teamId, organizerUserId)
+        val me = requireOrganizer(teamId, organizerUserId)
         val n = db.sql("update team set deletion_scheduled_at = null where id = ? and (deletion_scheduled_at is null or deletion_scheduled_at > now())").param(teamId).update()
         if (n == 0) throw IllegalStateException("삭제 시각이 지나 취소할 수 없어요")
         db.sql("delete from notice where team_id = ? and kind = 'DELETION'").param(teamId).update() // 취소되면 예약 알림도 거둔다
+        // R94: 예약 알림을 받은 팀원이 취소된 것도 알게(새 종류 대신 값으로 구분)
+        db.notice(teamId, "DELETION", actorId = me.id, memberId = me.id, value = "CANCELED")
     }
 
     /** 삭제 예약 시각(승인된 팀원 누구나 볼 수 있다: 정리 담당 한 명이 몰래 지우지 못하게). 없으면 null */

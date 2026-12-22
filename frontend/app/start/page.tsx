@@ -24,7 +24,7 @@ export default function Start() {
     if (q.get("new") || q.get("link")) Promise.resolve().then(() => setMode(q.get("new") ? "new" : "link")) // B11 시트에서 바로
     const r = q.get("slack") ?? q.get("discord")
     if (r === "fail" || r === "cancel") Promise.resolve().then(() => setNotice(r === "fail" ? "연결하지 못했어요. 팀 탭에서 다시 해 주세요" : "연결을 취소했어요"))
-    else if (q.get("gone")) Promise.resolve().then(() => setNotice("그 팀에는 더 들어갈 수 없어요. 나갔거나 내보내졌으면 초대 링크로 다시 요청해 주세요"))
+    else if (q.get("gone")) Promise.resolve().then(() => setNotice("그 팀에는 더 들어갈 수 없어요. 팀이 지워졌거나, 나갔거나 내보내졌을 수 있어요. 다시 들어가려면 초대 링크로 요청해 주세요"))
     api<Team[]>("/teams").then(setTeams).catch(e => { if (!(e instanceof ApiError && e.status === 401)) setListErr(e.message) })
   }, [router])
 
