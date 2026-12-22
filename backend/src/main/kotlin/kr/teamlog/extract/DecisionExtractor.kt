@@ -51,7 +51,7 @@ class DecisionExtractor(private val llm: LlmClient) {
         var last: ExtractionFailed? = null
         repeat(attempts) {
             try {
-                return filter(parse(llm.complete(SYSTEM, input)), keys)
+                return filter(parse(llm.complete(SYSTEM, input)), keys, strict = it < attempts - 1)
             } catch (e: ExtractionFailed) {
                 last = e
             }
@@ -59,9 +59,10 @@ class DecisionExtractor(private val llm: LlmClient) {
         throw last!!
     }
 
-    private fun filter(p: Extraction, keys: Set<String>): Extraction =
-        filterAll(p, keys).also { // R125: 항목을 냈는데 근거가 모두 틀리면 정리됨으로 찍지 않고 실패로
-            if (p.decisions.size + p.todos.size > 0 && it.decisions.isEmpty() && it.todos.isEmpty()) throw ExtractionFailed("근거가 맞는 항목이 없음")
+    /** R125·R126: 항목을 냈는데 근거가 모두 틀리면 한 번 더 묻는다. 마지막에도 그러면 빈 결과로 받는다(같은 조각을 끝없이 다시 보내지 않게) */
+    private fun filter(p: Extraction, keys: Set<String>, strict: Boolean = false): Extraction =
+        filterAll(p, keys).also {
+            if (strict && p.decisions.size + p.todos.size > 0 && it.decisions.isEmpty() && it.todos.isEmpty()) throw ExtractionFailed("근거가 맞는 항목이 없음")
         }
 
     private fun filterAll(p: Extraction, keys: Set<String>): Extraction {
@@ -84,11 +85,13 @@ class DecisionExtractor(private val llm: LlmClient) {
         val root = firstObject(raw) ?: throw ExtractionFailed("모델 응답에서 결과 JSON을 찾지 못함(${raw.length}자)")
         fun <T : Any> items(field: String, type: Class<T>): List<T> {
             val arr = root[field]?.takeIf { it.isArray } ?: return emptyList()
-            val out = arr.mapNotNull { runCatching { json.treeToValue(it, type) }.getOrNull() }
-            if (arr.size() > 0 && out.isEmpty()) throw ExtractionFailed("모델이 낸 $field 항목을 하나도 읽지 못함") // R125: 다 깨졌으면 빈 결과가 아니라 실패로(다시 보낸다)
-            return out
+            return arr.mapNotNull { runCatching { json.treeToValue(it, type) }.getOrNull() }
         }
-        return Extraction(items("decisions", Decision::class.java), items("todos", Todo::class.java))
+        val out = Extraction(items("decisions", Decision::class.java), items("todos", Todo::class.java))
+        // R125·R126: 낸 항목을 결정·할 일 모두 하나도 못 읽었을 때만 실패로(한쪽만 깨졌으면 읽은 쪽은 살린다)
+        val sent = listOf("decisions", "todos").sumOf { root[it]?.takeIf { n -> n.isArray }?.size() ?: 0 }
+        if (sent > 0 && out.decisions.isEmpty() && out.todos.isEmpty()) throw ExtractionFailed("모델이 낸 항목을 하나도 읽지 못함")
+        return out
     }
 
     private fun firstObject(raw: String): JsonNode? {

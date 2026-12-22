@@ -418,7 +418,7 @@ class IngestService(
     /** 그 ID의 글을 앞으로 빼고(opt_out에 ID를 이름처럼 넣는다) 이미 저장된 본문도 지운다 */
     private fun excludeAccount(teamId: Long, account: String) {
         db.sql("insert into opt_out(team_id, chat_name) values (?, ?) on conflict do nothing").params(teamId, account).update()
-        db.sql("update message set body = null, excluded = true, author_aliases = null where team_id = ? and ? = any(author_aliases)").params(teamId, account).update()
+        db.sql("update message set body = null, excluded = true, author_aliases = null where team_id = ? and author_aliases @> array[?]::text[]").params(teamId, account).update()
     }
 
     /** 슬랙·디스코드에서 가져온 작성자 중 아직 아무 팀원과도 연결 안 된 사람: ID와 가장 최근 이름 */
@@ -446,12 +446,12 @@ class IngestService(
         }
         val (provider, ext) = account.split(":", limit = 2).takeIf { it.size == 2 && it[0] in setOf("slack", "discord") && it[1].isNotBlank() }
             ?: throw IllegalArgumentException("연결할 계정을 골라 주세요")
-        val seen = db.sql("select exists(select 1 from message where team_id = ? and ? = any(author_aliases))").params(teamId, account).query(Boolean::class.java).single()
+        val seen = db.sql("select exists(select 1 from message where team_id = ? and author_aliases @> array[?]::text[])").params(teamId, account).query(Boolean::class.java).single()
         require(seen) { "이 팀 대화에 없는 계정이에요" }
         if (memberId == null || memberId == actor.id) {
-            val names = db.sql("select distinct a from message m, unnest(m.author_aliases) a where m.team_id = ? and ? = any(m.author_aliases)")
+            val names = db.sql("select distinct a from message m, unnest(m.author_aliases) a where m.team_id = ? and m.author_aliases @> array[?]::text[]")
                 .params(teamId, account).query(String::class.java).list().filterNotNull() +
-                db.sql("select distinct author_name from message where team_id = ? and ? = any(author_aliases)").params(teamId, account).query(String::class.java).list().filterNotNull()
+                db.sql("select distinct author_name from message where team_id = ? and author_aliases @> array[?]::text[]").params(teamId, account).query(String::class.java).list().filterNotNull()
             val mine = me.chatName?.let { normName(it) }
             check(actor.role == "ORGANIZER" || (mine != null && names.any { normName(it) == mine })) { "대화 속 이름이 달라 직접 연결할 수 없어요. 정리 담당에게 연결을 부탁해 주세요" }
         }
