@@ -65,7 +65,7 @@ export default function TeamTab() {
   const [del, setDel] = useState(false); const [typed, setTyped] = useState("")
   const y = (iso: string) => `${iso.slice(0, 4)}년 ${day(iso)}`
   // 한글 조합 방식(NFC/NFD)·공백 차이로 같은 이름이 안 맞는 일이 없게
-  const norm = (x: string) => x.normalize("NFC").trim().replace(/\s+/g, " ")
+  const norm = (x: string) => x.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase()
   const nameOk = !!team && norm(typed) === norm(team.name)
   const others = members.length - 1 // 나를 뺀 승인된 팀원(정리 담당 포함)
   async function exportLedger() { await act(() => downloadLedger(t, team?.name)) }
@@ -207,17 +207,19 @@ export default function TeamTab() {
             <span>결정 장부 내보내기<span className="sub" style={{ display: "block", margin: 0 }}>노션·문서에 붙여 넣을 수 있는 마크다운</span></span><Icon n="chev" /></button>
         </div>
         <h2>지우는 때</h2>
+        {deletionAt ? <p className="sub">삭제가 예약돼서 {new Date(deletionAt).toLocaleString("ko-KR")}에 모두 지워요</p> : <>
         <dl className="list kv">
           <div className="row"><dt>원문·인용문</dt><dd>{y(team.rawPurgeOn)}</dd></div>
           <div className="row"><dt>결정·할 일·팀</dt><dd>{y(team.teamPurgeOn)}</dd></div>
         </dl>
         <p className="sub">끝나는 날({day(team.endsOn)}) 기준이에요</p>
+        </>}
         {org && !deletionAt && <>
           <h2>끝내기</h2>
           <div className="list">
             {!isEnded(team) && <button className="row go" disabled={busy}
               onClick={() => confirm(`팀을 지금 끝낼까요? 읽기만 할 수 있게 되고, 원문·인용문은 ${y(addDays(kstToday(), 30))}에 지워져요. ${team.extended ? "이미 끝나는 날을 한 번 늘린 팀이라 다시 열 수 없어요" : "끝난 뒤 한 번 끝나는 날을 늘려 다시 열 수 있어요"}`) &&
-                act(async () => { await api(`/teams/${t}/ends-on`, { method: "PUT", body: { endsOn: addDays(kstToday(), -1) } }); window.location.reload() })}>
+                act(async () => { await api(`/teams/${t}/end`, { method: "POST" }); window.location.reload() })}>
               <span>팀 끝내기<span className="sub" style={{ display: "block", margin: 0 }}>읽기 전용으로 바꿔요</span></span><Icon n="chev" /></button>}
             <button className="row go" onClick={() => { setTyped(""); setDel(true) }}>
               <span style={{ color: "var(--bad)" }}>팀 삭제<span className="sub" style={{ display: "block", margin: 0, color: "var(--bad)" }}>7일 뒤 모든 기록을 지워요</span></span><Icon n="chev" /></button>
