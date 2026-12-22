@@ -76,4 +76,44 @@ class RetentionServiceTest {
         assertFailsWith<IllegalStateException> { ledger.summarize(team, minjae) }
         assertFailsWith<IllegalArgumentException> { members.createTeam("x", minjae, "민재", today.minusDays(1)) }
     }
+
+    @Test
+    fun `원문을 지울 때 신고 메모도 비우고, 지난 로그인 기록·만료 세션·1년 지난 요청 기록을 지운다`() {
+        val end = LocalDate.of(2026, 12, 18)
+        db.sql("update team set ends_on = ? where id = ?").params(end, team).update()
+        val decision = db.sql("select id from decision where team_id = ?").param(team).query(Long::class.java).single()
+        db.sql("insert into decision_report(team_id, decision_id, kind, note) values (?, ?, 'PRIVACY', '실명 홍길동')").params(team, decision).update()
+        val mail = "p-${System.nanoTime()}@ex.test"
+        db.sql("insert into login_code(email, code_hash, created_at, expires_at) values (?, 'h', now() - interval '2 days', now() - interval '47 hours'), (?, 'h', now(), now() + interval '10 minutes')").params(mail, mail).update()
+        db.sql("insert into login_fail(email, ip, at) values (?, 'a', now() - interval '2 days'), (?, 'b', now())").params(mail, mail).update()
+        db.sql("insert into login_session(token_hash, user_id, expires_at) values (?, ?, now() - interval '1 minute'), (?, ?, now() + interval '1 day')")
+            .params("old-$mail", minjae, "new-$mail", minjae).update()
+        db.sql("insert into data_request(kind, name, contact, due_on, done_at) values ('ACCESS', ?, 'c@ex.test', current_date, now() - interval '2 years'), ('ACCESS', ?, 'c@ex.test', current_date, now())").params("옛-$mail", "새-$mail").update()
+        fun n(sql: String, p: String = mail) = db.sql(sql).param(p).query(Long::class.java).single()
+
+        svc.purge(end.plusDays(30)) // 원문 지우는 날 하루 전: 신고 메모는 그대로, 시간이 지난 기록은 날짜와 상관없이 정리
+        assertEquals("실명 홍길동", db.sql("select note from decision_report where team_id = ?").param(team).query(String::class.java).single())
+        assertEquals(1L, n("select count(*) from login_code where email = ?"))
+        assertEquals(1L, n("select count(*) from login_fail where email = ?"))
+        assertEquals(0L, n("select count(*) from login_session where token_hash = ?", "old-$mail"))
+        assertEquals(1L, n("select count(*) from login_session where token_hash = ?", "new-$mail"))
+        assertEquals(0L, n("select count(*) from data_request where name = ?", "옛-$mail"))
+        assertEquals(1L, n("select count(*) from data_request where name = ?", "새-$mail"))
+
+        svc.purge(end.plusDays(31))
+        assertEquals("", db.sql("select note from decision_report where team_id = ?").param(team).query(String::class.java).single())
+        assertEquals(1L, count("select count(*) from decision where team_id = ?")) // 결정은 남는다
+        assertEquals(1L, count("select count(*) from decision_report where team_id = ?")) // 신고 행 자체도 남는다
+    }
+
+    @Test
+    fun `원문을 지울 때 끝나는 날이 아직 남은 다른 팀의 원문은 건드리지 않는다`() {
+        val end = LocalDate.of(2026, 12, 18)
+        db.sql("update team set ends_on = ? where id = ?").params(end, team).update()
+        val extended = members.createTeam("늘림", minjae, "민재", LocalDate.now().plusMonths(4))
+        ingest.uploadKakao(extended, minjae, File("../fixtures/kakao/android_ko.txt").readText())
+        svc.purge(end.plusDays(31))
+        assertEquals(0L, count("select count(*) from message where team_id = ? and body is not null"))
+        assertEquals(0L, db.sql("select count(*) from message where team_id = ? and body is null").param(extended).query(Long::class.java).single())
+    }
 }

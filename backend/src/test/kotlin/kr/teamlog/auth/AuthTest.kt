@@ -17,6 +17,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 
 @SpringBootTest(properties = ["KAKAO_REST_KEY=test-key"])
@@ -38,6 +39,7 @@ class AuthTest {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var db: org.springframework.jdbc.core.simple.JdbcClient
     @Autowired lateinit var members: kr.teamlog.team.MembershipService
+    @Autowired lateinit var auth: AuthService
 
     private fun login(mail: String): Cookie {
         mvc.perform(post("/api/auth/email/start").contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail"}""")).andExpect(status().isOk)
@@ -173,5 +175,73 @@ class AuthTest {
         mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.2.0.1"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isBadRequest)
         db.sql("update login_fail set at = now() - interval '61 minutes' where email = ?").param(mail).update()
         mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.2.0.1"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isOk)
+    }
+
+    private fun loginFrom(mail: String, ip: String): String {
+        start(mail, ip).andExpect(status().isOk)
+        val code = Regex("\\d{6}").find(sent.last { it.first == mail }.second)!!.value
+        return mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = ip; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isOk)
+            .andReturn().response.getCookie("tl_session")!!.value
+    }
+    private fun userId(mail: String) = db.sql("select id from app_user where email = ?").param(mail).query(Long::class.java).single()
+    private fun memberOf(team: Long, user: Long) = db.sql("select id from team_member where team_id = ? and user_id = ?").params(team, user).query(Long::class.java).single()
+    private fun newUser(n: String) = db.sql("insert into app_user(email, display_name) values (?, ?) returning id").params("$n${System.nanoTime()}@ex.test", n).query(Long::class.java).single()
+
+    @Test
+    fun `마지막 팀원이 탈퇴하면 팀 삭제가 예약되고 대기 요청은 거절되며, 푸시·할 일·이전 팀 이름·세션도 정리된다`() {
+        val mail = "wd${System.nanoTime()}@ex.test"
+        val token = loginFrom(mail, "10.7.1.1")
+        val a = userId(mail)
+        val team = members.createTeam("마지막", a, "민재", java.time.LocalDate.now().plusMonths(4))
+        val pending = newUser("대기")
+        members.requestJoin(team, pending, "대기")
+        val myMember = memberOf(team, a)
+        db.sql("insert into push_subscription(user_id, endpoint, p256dh, auth) values (?, ?, 'p', 'a')").params(a, "e-$mail").update()
+        db.sql("insert into todo(team_id, task, owner_id, done) values (?, '진행 중', ?, false), (?, '끝난 일', ?, true)").params(team, myMember, team, myMember).update()
+        // 먼저 나간 팀에 남은 내 이름
+        val boss = newUser("팀장")
+        val old = members.createTeam("이전", boss, "팀장", java.time.LocalDate.now().plusMonths(4))
+        members.requestJoin(old, a, "하린")
+        members.approve(old, boss, memberOf(old, a), "하린")
+        db.sql("update team_member set status = 'LEFT' where team_id = ? and user_id = ?").params(old, a).update()
+
+        auth.withdraw(a)
+
+        val days = db.sql("select extract(epoch from deletion_scheduled_at - now()) / 86400 from team where id = ?").param(team).query(Double::class.java).single()
+        assert(days in 6.9..7.0) { days }
+        assertEquals("REJECTED", db.sql("select status from team_member where team_id = ? and user_id = ?").params(team, pending).query(String::class.java).single())
+        assertEquals(0L, db.sql("select count(*) from push_subscription where user_id = ?").param(a).query(Long::class.java).single())
+        assertEquals(1L, db.sql("select count(*) from todo where team_id = ? and owner_id is null and not done").param(team).query(Long::class.java).single())
+        assertEquals(1L, db.sql("select count(*) from todo where team_id = ? and owner_id = ? and done").params(team, myMember).query(Long::class.java).single()) // 끝낸 일은 그대로
+        assertEquals("탈퇴한 사용자", db.sql("select written_name from team_member where team_id = ? and user_id = ?").params(old, a).query(String::class.java).single())
+        assertEquals(null, auth.userOf(token))
+        assertEquals(0L, db.sql("select count(*) from login_code where email = ?").param(mail).query(Long::class.java).single())
+        // 같은 메일로 다시 가입하면 새 계정
+        loginFrom(mail, "10.7.1.2")
+        assert(userId(mail) != a)
+    }
+
+    @Test
+    fun `끝났거나 삭제 예약된 팀은 마지막 정리 담당도 탈퇴할 수 있다, 진행 중인 팀은 막는다`() {
+        val boss = newUser("팀장")
+        fun teamWithMember(): Long {
+            val team = members.createTeam("둘", boss, "팀장", java.time.LocalDate.now().plusMonths(4))
+            val m = newUser("팀원")
+            members.requestJoin(team, m, "팀원")
+            members.approve(team, boss, memberOf(team, m), "팀원")
+            return team
+        }
+        val live = teamWithMember()
+        assertFailsWith<IllegalStateException> { auth.withdraw(boss) } // 진행 중이면 넘기기 전엔 못 나감
+        val ended = teamWithMember()
+        db.sql("update team set ends_on = ? where id = ?").params(java.time.LocalDate.now().minusDays(1), ended).update()
+        val doomed = teamWithMember()
+        db.sql("update team set deletion_scheduled_at = now() + interval '3 days' where id = ?").param(doomed).update()
+        db.sql("update team set ends_on = ? where id = ?").params(java.time.LocalDate.now().plusMonths(4), live).update()
+        db.sql("update team_member set role = 'ORGANIZER' where team_id = ? and user_id <> ?").params(live, boss).update() // 진행 중 팀은 넘긴 뒤
+        auth.withdraw(boss)
+        listOf(live, ended, doomed).forEach {
+            assertEquals("LEFT", db.sql("select status from team_member where team_id = ? and user_id = ?").params(it, boss).query(String::class.java).single())
+        }
     }
 }

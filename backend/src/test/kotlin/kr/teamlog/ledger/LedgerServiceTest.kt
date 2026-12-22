@@ -18,6 +18,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @SpringBootTest
 @Testcontainers
@@ -612,5 +613,42 @@ class LedgerServiceTest {
         assertEquals(setOf("발표일", "장소"), ds.keys)
         assertEquals(emptyList(), ledger.evidence(team, minjae, ds.getValue("발표일").id))
         assertEquals(listOf("민재"), ledger.evidence(team, minjae, ds.getValue("장소").id).map { it.author })
+    }
+
+    private fun jobs(executor: org.springframework.core.task.TaskExecutor) = SummarizeJobs(db, ledger, members, executor)
+    private fun jobStatus(id: Long) = db.sql("select status from summarize_job where id = ?").param(id).query(String::class.java).single()
+
+    @Test
+    fun `돌던 정리는 재시작하면 실패로 끝나고, 실패로 바뀐 작업은 끝나도 DONE으로 덮이지 않는다`() {
+        val queued = mutableListOf<Runnable>()
+        val jobs = jobs { queued += it }
+        val first = jobs.start(team, minjae)
+        val id = (first["id"] as Long)
+        assertEquals("RUNNING", first["status"])
+        assertEquals(id, jobs.start(team, minjae)["id"]) // 이미 돌고 있으면 새로 만들지 않고 그 작업을 돌려준다
+        assertEquals(1, queued.size)
+        assertEquals(1L, db.sql("select count(*) from summarize_job where team_id = ?").param(team).query(Long::class.java).single())
+        // 서버가 다시 켜지면 돌던 작업은 바로 실패
+        jobs.failLeftovers()
+        assertEquals("FAILED", jobStatus(id))
+        val finishedAt = db.sql("select finished_at from summarize_job where id = ?").param(id).query(java.sql.Timestamp::class.java).single()
+        // 늦게 돌기 시작한 쪽은 첫 진행 갱신에서 멈추고 상태를 건드리지 않는다
+        queued.single().run()
+        assertEquals("FAILED", jobStatus(id))
+        assertEquals(finishedAt, db.sql("select finished_at from summarize_job where id = ?").param(id).query(java.sql.Timestamp::class.java).single())
+        assertEquals(0L, db.sql("select done from summarize_job where id = ?").param(id).query(Long::class.java).single())
+    }
+
+    @Test
+    fun `정리 작업을 실행기가 거절하면 실패로 남기고 안내하며, 팀원이 아니면 진행도 못 본다`() {
+        val jobs = jobs { throw org.springframework.core.task.TaskRejectedException("꽉 참") }
+        assertFailsWith<IllegalStateException> { jobs.start(team, minjae) }
+        val id = db.sql("select max(id) from summarize_job where team_id = ?").param(team).query(Long::class.java).single()
+        assertEquals("FAILED", jobStatus(id))
+        assert(db.sql("select finished_at is not null from summarize_job where id = ?").param(id).query(Boolean::class.java).single())
+        val stranger = db.sql("insert into app_user(email, display_name) values (?, '남') returning id").param("z${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        assertFailsWith<kr.teamlog.team.AccessDenied> { jobs.latest(team, stranger) }
+        assertFailsWith<kr.teamlog.team.AccessDenied> { jobs.start(team, stranger) }
+        assertEquals("FAILED", jobs.latest(team, minjae)!!["status"])
     }
 }

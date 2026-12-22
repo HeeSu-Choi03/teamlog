@@ -16,20 +16,26 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 
-@SpringBootTest(properties = ["DISCORD_BOT_TOKEN=bot", "SLACK_CLIENT_ID=cid", "SLACK_CLIENT_SECRET=sec", "TEAMLOG_TOKEN_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="])
+@SpringBootTest(properties = ["DISCORD_BOT_TOKEN=bot", "DISCORD_CLIENT_ID=dcid", "SLACK_CLIENT_ID=cid", "SLACK_CLIENT_SECRET=sec", "TEAMLOG_TOKEN_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="])
 @Testcontainers
 class SlackInstallTest {
     companion object {
         @Container @ServiceConnection @JvmStatic
         val pg = PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))
+        @Volatile var workspaceId = "T1" // 가짜 슬랙/디스코드가 돌려줄 워크스페이스·서버(테스트가 바꾸고 되돌린다)
+        @Volatile var guildId = "G1"
     }
 
     @TestConfiguration
-    class Fakes { @Bean fun oauth() = SlackOAuth { code, _ -> SlackGrant("xoxb-$code", "T1", "우리 워크스페이스") } }
+    class Fakes {
+        @Bean fun oauth() = SlackOAuth { code, _ -> SlackGrant("xoxb-$code", workspaceId, "우리 워크스페이스") }
+        @Bean @org.springframework.context.annotation.Primary fun discord() = DiscordOAuth { _, _ -> guildId }
+    }
 
     @Autowired lateinit var slack: SlackInstallService
     @Autowired lateinit var members: MembershipService
     @Autowired lateinit var db: JdbcClient
+    @Autowired lateinit var ingest: IngestService
 
     @Test
     fun `설치하면 토큰을 암호화해 저장하고, state는 한 번만, 가져오기는 그 토큰으로`() {
@@ -67,5 +73,79 @@ class SlackInstallTest {
         } }
         slack.syncDiscord(team, me, "523456789012345678")
         assertFailsWith<kr.teamlog.team.AccessDenied> { slack.syncDiscord(team, me, "623456789012345678") }
+    }
+
+    private fun organizerTeam(): Pair<Long, Long> {
+        val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("f${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        return members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4)) to me
+    }
+    private fun stateOf(url: String) = Regex("state=([^&]+)").find(url)!!.groupValues[1]
+    private fun count(sql: String, team: Long) = db.sql(sql).param(team).query(Long::class.java).single()
+
+    @Test
+    fun `OAuth는 시작한 사람만, 10분 안에, 한 번만 끝낼 수 있다(슬랙·디스코드)`() {
+        val (team, me) = organizerTeam()
+        val stranger = db.sql("insert into app_user(email, display_name) values (?, '남') returning id").param("x${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        for (kind in listOf("slack", "discord")) {
+            fun url() = if (kind == "slack") slack.installUrl(team, me) else slack.discordInstallUrl(team, me)
+            fun finish(state: String, who: Long?) = if (kind == "slack") slack.finish("abc", state, who) else slack.discordFinish("abc", state, who)
+            val other = stateOf(url())
+            assertFailsWith<kr.teamlog.team.AccessDenied> { finish(other, stranger) } // 누른 사람이 다르면 거부
+            assertFailsWith<kr.teamlog.team.AccessDenied> { finish(other, me) } // 그 state는 이미 소진
+            val noLogin = stateOf(url())
+            assertFailsWith<kr.teamlog.team.AccessDenied> { finish(noLogin, null) } // 로그인 안 한 채로도 거부
+            val old = stateOf(url())
+            db.sql("update oauth_state set expires_at = now() - interval '1 minute' where team_id = ?").param(team).update()
+            assertFailsWith<kr.teamlog.team.AccessDenied> { finish(old, me) }
+            assertEquals(0L, count("select count(*) from oauth_state where team_id = ?", team)) // 만료된 것도 꺼내져 남지 않는다
+        }
+        assertEquals(0L, count("select count(*) from slack_install where team_id = ?", team))
+        assertEquals(0L, count("select count(*) from discord_install where team_id = ?", team))
+    }
+
+    @Test
+    fun `시작한 뒤 정리 담당이 바뀌었거나 팀이 끝났거나 삭제가 예약되면 저장하지 않는다`() {
+        val (team, me) = organizerTeam()
+        val s1 = stateOf(slack.installUrl(team, me)); val d1 = stateOf(slack.discordInstallUrl(team, me))
+        db.sql("update team_member set role = 'MEMBER' where team_id = ?").param(team).update() // 정리 담당 해임
+        assertFailsWith<kr.teamlog.team.AccessDenied> { slack.finish("abc", s1, me) }
+        assertFailsWith<kr.teamlog.team.AccessDenied> { slack.discordFinish("abc", d1, me) }
+        db.sql("update team_member set role = 'ORGANIZER' where team_id = ?").param(team).update()
+        val s2 = stateOf(slack.installUrl(team, me)); val d2 = stateOf(slack.discordInstallUrl(team, me))
+        db.sql("update team set ends_on = ? where id = ?").params(java.time.LocalDate.now().minusDays(1), team).update() // 끝난 팀
+        assertFailsWith<IllegalStateException> { slack.finish("abc", s2, me) }
+        assertFailsWith<IllegalStateException> { slack.discordFinish("abc", d2, me) }
+        db.sql("update team set ends_on = ? where id = ?").params(java.time.LocalDate.now().plusMonths(4), team).update()
+        val s3 = stateOf(slack.installUrl(team, me))
+        val d3 = stateOf(slack.discordInstallUrl(team, me))
+        db.sql("update team set deletion_scheduled_at = now() + interval '7 days' where id = ?").param(team).update() // 삭제 예약
+        assertFailsWith<IllegalStateException> { slack.finish("abc", s3, me) }
+        assertFailsWith<IllegalStateException> { slack.discordFinish("abc", d3, me) }
+        assertEquals(0L, count("select count(*) from slack_install where team_id = ?", team))
+        assertEquals(0L, count("select count(*) from discord_install where team_id = ?", team))
+    }
+
+    @Test
+    fun `다른 워크스페이스·서버로 바뀌면 옛 채널 연결이 지워지고 대화는 남는다, 같으면 그대로`() {
+        val (team, me) = organizerTeam()
+        ingest.uploadKakao(team, me, java.io.File("../fixtures/kakao/android_ko.txt").readText())
+        val messages = count("select count(*) from message where team_id = ?", team)
+        assert(messages > 0)
+        try {
+            workspaceId = "W1"; guildId = "G1"
+            slack.finish("a", stateOf(slack.installUrl(team, me)), me); slack.discordFinish("a", stateOf(slack.discordInstallUrl(team, me)), me)
+            db.sql("insert into slack_channel(team_id, channel_id) values (?, 'C1')").param(team).update()
+            db.sql("insert into discord_channel(team_id, channel_id) values (?, '723456789012345678')").param(team).update()
+            slack.finish("b", stateOf(slack.installUrl(team, me)), me); slack.discordFinish("b", stateOf(slack.discordInstallUrl(team, me)), me) // 같은 곳 다시: 그대로
+            assertEquals(1L, count("select count(*) from slack_channel where team_id = ?", team))
+            assertEquals(1L, count("select count(*) from discord_channel where team_id = ?", team))
+            workspaceId = "W2"; guildId = "G2"
+            slack.finish("c", stateOf(slack.installUrl(team, me)), me); slack.discordFinish("c", stateOf(slack.discordInstallUrl(team, me)), me)
+            assertEquals(0L, count("select count(*) from slack_channel where team_id = ?", team))
+            assertEquals(0L, count("select count(*) from discord_channel where team_id = ?", team))
+            assertEquals("W2", db.sql("select workspace_id from slack_install where team_id = ?").param(team).query(String::class.java).single())
+            assertEquals("G2", db.sql("select guild_id from discord_install where team_id = ?").param(team).query(String::class.java).single())
+            assertEquals(messages, count("select count(*) from message where team_id = ?", team))
+        } finally { workspaceId = "T1"; guildId = "G1" }
     }
 }
