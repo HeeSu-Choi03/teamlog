@@ -105,7 +105,6 @@ textarea.input:focus{padding:11px 13px}
 .seg{display:flex;background:#efebe5;border-radius:12px;padding:4px;gap:4px;margin-top:var(--s4)}
 .seg button{flex:1;min-height:44px;border:0;border-radius:9px;background:none;font-size:15px;color:var(--ink-2)}
 .seg button.on{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.06)}
-.sheet-bg{position:fixed;inset:0;background:rgba(20,20,20,.35);z-index:10;display:flex;align-items:flex-end;justify-content:center}
 .sheet{width:100%;max-width:480px;background:var(--surface);border-radius:20px 20px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom))}
 dialog.sheet{margin:auto auto 0;border:0;padding:0;max-height:90dvh;overflow:auto;color:var(--ink)}
 dialog.sheet::backdrop{background:rgba(20,20,20,.35)}
@@ -138,7 +137,6 @@ dialog.sheet>.sheet-body{padding:20px 16px calc(16px + env(safe-area-inset-botto
   .tab.on{background:var(--accent-weak)}
   .tab:hover:not(.on){background:var(--bg)}
   .app:has(.tabs) .toast{left:calc(50% + 116px);bottom:24px}
-  .app:has(.tabs) .sheet-bg{padding-left:232px}
 }
 
 /* W3: 1280px~ 결정 장부는 목록 + 오른쪽 상세 */

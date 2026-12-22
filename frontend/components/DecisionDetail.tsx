@@ -1,11 +1,12 @@
 "use client"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { api, arrowKeys, day, type Decision, type Quote, type Todo, jo, useOnline } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { useToast } from "@/components/useToast"
 import { LoadError } from "@/components/LoadError"
+import { Sheet } from "@/components/Sheet"
 
 /** B8 결정 상세 + B9 결정 고치기 + 문제 신고 */
 export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string; d: string; embedded?: boolean; onChange?: () => void }) {
@@ -17,7 +18,6 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
   const [missing, setMissing] = useState(false)
   const [edit, setEdit] = useState<string | null>(null)
   const [report, setReport] = useState(false)
-  const opener = useRef<HTMLButtonElement>(null)
   const [todos, setTodos] = useState<Todo[]>([])
   const [quotes, setQuotes] = useState<Quote[]>([])
   useEffect(() => { api<Quote[]>(`/teams/${t}/decisions/${d}/evidence`).then(setQuotes).catch(() => {}) }, [t, d])
@@ -31,32 +31,20 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
   }).catch(e => setErr(e.message)), [t, d])
   const [sheetErr, setSheetErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (!report) return
-    const back = opener.current
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setReport(false)
-      if (e.key !== "Tab") return
-      const els = [...document.querySelectorAll<HTMLElement>('.sheet button:not([disabled]),.sheet textarea,.sheet [tabindex="0"]')]
-      if (!els.length) return
-      const first = els[0], last = els[els.length - 1]
-      if (!document.querySelector(".sheet")!.contains(document.activeElement)) { e.preventDefault(); first.focus() }
-      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
-    }
-    window.addEventListener("keydown", esc)
-    return () => { window.removeEventListener("keydown", esc); back?.focus() }
-  }, [report])
   useEffect(() => { load() }, [load])
   const online = useOnline()
   const canConfirm = team != null && !team.ended && online // 승인된 팀원 누구나 확인할 수 있다(백엔드와 같게), 끝난 팀·끊겼을 때는 읽기만
 
+  const [acting, setActing] = useState(false) // 확인·풀기·고치기 연타 막기
   async function confirm(value: string) {
-    setErr(null)
-    try { await api(`/teams/${t}/decisions/${d}/confirm`, { body: { value } }); setEdit(null); toast("확인한 결정으로 바꿨어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message) }
+    if (acting) return
+    setErr(null); setActing(true)
+    try { await api(`/teams/${t}/decisions/${d}/confirm`, { body: { value } }); setEdit(null); toast("확인한 결정으로 바꿨어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
   }
   async function unconfirm() {
-    try { await api(`/teams/${t}/decisions/${d}/unconfirm`, { method: "POST" }); load(); onChange?.() } catch (x) { setErr((x as Error).message) }
+    if (acting) return
+    setErr(null); setActing(true)
+    try { await api(`/teams/${t}/decisions/${d}/unconfirm`, { method: "POST" }); load(); onChange?.() } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
   }
   async function sendReport(e: React.FormEvent) {
     e.preventDefault(); if (busy) return
@@ -81,7 +69,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
         <div className="warn mt">
           <div className="topic">대화에서 새로 나온 값</div>
           <p style={{ marginTop: 4 }}><b>{dec.proposed}</b></p>
-          {canConfirm && <div className="acts"><button className="btn sm" onClick={() => confirm(dec.proposed!)}>이 값으로 바꾸기</button><button className="btn ghost sm" onClick={() => confirm(dec.value)}>지금 값 그대로</button></div>}
+          {canConfirm && <div className="acts"><button className="btn sm" disabled={acting} onClick={() => confirm(dec.proposed!)}>이 값으로 바꾸기</button><button className="btn ghost sm" disabled={acting} onClick={() => confirm(dec.value)}>지금 값 그대로</button></div>}
         </div>
       )}
 
@@ -114,33 +102,33 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
       {edit !== null && (
         <form className="mt2" onSubmit={e => { e.preventDefault(); confirm(edit) }}>
           <div className="field"><label htmlFor="v">맞는 값</label><input id="v" className="input" autoFocus maxLength={200} value={edit} onChange={e => setEdit(e.target.value)} /></div>
-          <div className="acts"><button className="btn primary" disabled={!edit.trim()}>저장</button><button type="button" className="btn" onClick={() => setEdit(null)}>취소</button></div>
+          <div className="acts"><button className="btn primary" disabled={!edit.trim() || acting}>{acting ? "저장하는 중" : "저장"}</button><button type="button" className="btn" onClick={() => setEdit(null)}>취소</button></div>
         </form>
       )}
       {err && <p className="err" role="alert">{err}</p>}
 
-      <button className="btn sm mt2" ref={opener} onClick={() => { setSheetErr(null); setReport(true) }}>잘못 뽑혔거나 개인정보가 보이면 신고</button>
+      <button className="btn sm mt2" onClick={() => { setSheetErr(null); setReport(true) }}>잘못 뽑혔거나 개인정보가 보이면 신고</button>
 
       {canConfirm && edit === null && (
         <div className="foot">
           <button className="btn" onClick={() => setEdit(dec.value)}><Icon n="edit" />고치기</button>
-          {dec.status === "CONFIRMED" ? <button className="btn" onClick={unconfirm}>확인 풀기</button> : <button className="btn primary" onClick={() => confirm(dec.value)}>맞아요</button>}
+          {dec.status === "CONFIRMED" ? <button className="btn" disabled={acting} onClick={unconfirm}>확인 풀기</button> : <button className="btn primary" disabled={acting} onClick={() => confirm(dec.value)}>맞아요</button>}
         </div>
       )}
 
       {report && (
-        <div className="sheet-bg" onClick={() => setReport(false)}>
-          <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="rp" onClick={e => e.stopPropagation()} onSubmit={sendReport}>
-            <h1 id="rp" style={{ fontSize: 19 }}>무엇이 문제인가요?</h1>
+        <Sheet label="rp" busy={busy} onClose={() => setReport(false)}>
+          <form onSubmit={sendReport}>
+            <h2 id="rp" style={{ marginTop: 0 }}>무엇이 문제인가요?</h2>
             <div className="mt" role="radiogroup" onKeyDown={arrowKeys}>
               {([["WRONG", "잘못 정리됐어요"], ["PRIVACY", "개인정보가 보여요"]] as const).map(([k, l]) =>
-                <button type="button" key={k} role="radio" aria-checked={kind === k} tabIndex={kind === k ? 0 : -1} autoFocus={kind === k} className={`opt${kind === k ? " on" : ""}`} onClick={() => setKind(k)}><span className="radio" />{l}</button>)}
+                <button type="button" key={k} role="radio" aria-checked={kind === k} tabIndex={kind === k ? 0 : -1} data-autofocus={kind === k ? "" : undefined} className={`opt${kind === k ? " on" : ""}`} onClick={() => setKind(k)}><span className="radio" />{l}</button>)}
             </div>
             <div className="field"><label htmlFor="nt">메모 (선택)</label><textarea id="nt" className="input" style={{ minHeight: 96 }} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></div>
             {sheetErr && <p className="err" role="alert">{sheetErr}</p>}
-            <div className="acts"><button className="btn primary" style={{ flex: 1 }} disabled={busy}>신고하기</button><button type="button" className="btn" onClick={() => setReport(false)}>취소</button></div>
+            <div className="acts"><button className="btn primary" style={{ flex: 1 }} disabled={busy}>신고하기</button><button type="button" className="btn" disabled={busy} onClick={() => setReport(false)}>취소</button></div>
           </form>
-        </div>
+        </Sheet>
       )}
       {view}
     </W>

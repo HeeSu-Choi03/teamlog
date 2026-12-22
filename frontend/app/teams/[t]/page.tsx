@@ -157,12 +157,12 @@ export default function Ledger() {
       {ds && ds.length === 0 && (
         <div className="empty">
           <p>아직 정리된 결정이 없어요</p>
-          <p className="sub">단톡방 대화를 올리면 바뀐 결정을 모아 드려요</p>
+          {!isEnded(team) && <><p className="sub">단톡방 대화를 올리면 바뀐 결정을 모아 드려요</p>
           <div className="acts mt" style={{ justifyContent: "center" }}>
             <Link className="btn primary" href={`/teams/${t}/records`}><Icon n="up" />단톡 대화 올리기</Link>
             <Link className="btn" href={`/teams/${t}/records?m=meeting`}>회의 기록 올리기</Link>
           </div>
-          {team?.role === "ORGANIZER" && joined !== null && <p className="sub mt">{joined > 1 ? `들어온 팀원 ${joined - 1}명` : "아직 들어온 팀원이 없어요"}. <Link href={`/teams/${t}/team?s=invite`}>초대 링크 보기</Link></p>}
+          {team?.role === "ORGANIZER" && joined !== null && <p className="sub mt">{joined > 1 ? `들어온 팀원 ${joined - 1}명` : "아직 들어온 팀원이 없어요"}. <Link href={`/teams/${t}/team?s=invite`}>초대 링크 보기</Link></p>}</>}
         </div>
       )}
       {ds && ds.length > 0 && shown.length === 0 && !answer && <div className="empty"><p>{hide && !q.trim() && fe === "all" ? "아직 확인된 결정이 없어요" : "맞는 결정이 없어요"}</p></div>}
