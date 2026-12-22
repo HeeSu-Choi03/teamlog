@@ -69,7 +69,7 @@ export default function TeamTab() {
   async function act(fn: () => Promise<unknown>, done?: string): Promise<boolean> {
     if (busy) return false
     setBusy(true); setErr(null)
-    try { await fn(); if (done) toast(done); load(); return true }
+    try { await fn(); if (done) toast(done); load(); setTimeout(() => { if (document.activeElement === document.body) head.current?.focus() }, 400); return true } // R114: 승인한 줄이 사라져도 포커스를 제목으로
     catch (x) { setErr((x as Error).message); toast((x as Error).message); return false } finally { setBusy(false) } // 위 알림은 화면 위에 있어 내려와 있을 때도 보이게 토스트를 같이 둔다
   }
   useEffect(() => {
