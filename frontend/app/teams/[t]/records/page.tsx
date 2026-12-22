@@ -295,7 +295,7 @@ export default function Records() {
       </form>
       {result && <div className="info" role="status"><span>{result}</span>{job?.status === "DONE" && !!job.total && !watch && <button className="btn sm" onClick={() => setWatch(true)}>결과 보기</button>}</div>}
       <h2>정리</h2>
-      <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 몇십 초 걸릴 수 있어요</p>
+      <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 대화가 많으면 몇 분 걸려요</p>
       {job?.status === "RUNNING" && !watch
         ? <div className="info mt" role="status"><span>정리하는 중{job.total ? ` (${job.done.toLocaleString()}/${job.total.toLocaleString()})` : ""}</span><button className="btn sm" onClick={() => setWatch(true)}>진행 보기</button></div>
         : job?.status === "FAILED" && !watch
