@@ -320,13 +320,13 @@ export default function Records() {
       {srcErr ? <div className="info" role="alert"><span>올린 기록을 못 불러왔어요</span><button className="btn sm" onClick={() => setSrcTry(n => n + 1)}>다시 불러오기</button></div> :
         sources === null ? <div className="skel" /> : sources.length === 0 ? <p className="sub">아직 올린 대화가 없어요</p> : (
         wide ? (
-        <table className="tbl" aria-label="올린 기록">
+        <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="올린 기록">
           <thead><tr><th>종류</th><th>올린 때</th><th>대화 범위</th><th>메시지</th><th>올린 사람</th></tr></thead>
           <tbody>{sources.map(x => (
             <tr key={x.id}><td>{KIND[x.kind] ?? x.kind}</td><td>{day(x.uploadedAt)} {x.uploadedAt.slice(11, 16)}</td>
               <td>{x.coveredUntil ? `${day(x.coveredUntil)} ${x.coveredUntil.slice(11, 16)}까지` : "—"}</td><td>{x.messages.toLocaleString()}개</td><td>{x.uploader ?? "—"}</td></tr>
           ))}</tbody>
-        </table>) :
+        </table></div>) :
         <ul className="list plain">
           {sources.map(x => (
             <li key={x.id} className="row">
