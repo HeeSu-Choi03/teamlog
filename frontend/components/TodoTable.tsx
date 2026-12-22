@@ -1,6 +1,6 @@
 "use client"
 import { useState } from "react"
-import { addDays, api, day, kstToday, type Decision, type Member, type Todo } from "@/lib/api"
+import { addYears, api, day, kstToday, type Decision, type Member, type Todo } from "@/lib/api"
 
 type Filter = "open" | "recheck" | "none" | "done"
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000)
@@ -67,7 +67,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
           <option value="none">담당자 없음</option>
           {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
         </select>
-        <input type="date" className="input" aria-label="고른 일의 새 마감일" value={due} min={addDays(today, -365)} max={addDays(today, 365 * 5)} onChange={e => setDue(e.target.value)} />
+        <input type="date" className="input" aria-label="고른 일의 새 마감일" value={due} min={addYears(today, -1)} max={addYears(today, 5)} onChange={e => setDue(e.target.value)} />
         <button className="btn sm" disabled={!due || busy} onClick={() => bulk(x => `/teams/${t}/todos/${x.id}/due`, { due }).then(ok => { if (ok) setDue("") })}>마감 바꾸기</button>
         <button className="btn ghost sm" onClick={() => { setSel(new Set()); setBulkErr(null) }}>고르기 풀기</button>
         {bulkErr && <p role="alert" style={{ flexBasis: "100%", margin: 0 }}>{bulkErr}</p>}

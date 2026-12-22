@@ -46,7 +46,7 @@ export default function Todos() {
       await fn(); if (await load()) setSaid(msg) // R91: 목록을 못 받았으면 옮겼다고 읽어 주지 않는다
       requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>("main h1")?.focus() })
       return true
-    } catch (x) { setErr((x as Error).message); window.scrollTo({ top: 0 }); loadMembers(); return false } finally { acting.current = false; setBusy(false) } // R84: 나간 팀원이 담당 목록에 남지 않게
+    } catch (x) { setErr((x as Error).message); window.scrollTo({ top: 0 }); loadMembers(); load(); return false } finally { acting.current = false; setBusy(false) } // R84: 나간 팀원이 담당 목록에 남지 않게
   }
   const me = team?.memberId
   const wide = useMedia("(min-width:1024px)")
@@ -103,7 +103,7 @@ export default function Todos() {
           )}
         </div>
         {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" disabled={busy} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }), "내 할 일에 넣었어요")}>내가 할게요</button>}
-        {mine && own && !ro && !x.done && <button className="btn ghost sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/release`, { method: "POST" }), "담당자 없음으로 옮겼어요")}>내 일이 아니에요</button>}
+        {own && !ro && !x.done && <button className="btn ghost sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/release`, { method: "POST" }), "담당자 없음으로 옮겼어요")}>내 일이 아니에요</button>}
       </div>
     )
   }
