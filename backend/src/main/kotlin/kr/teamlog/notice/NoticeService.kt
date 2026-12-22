@@ -47,7 +47,6 @@ class NoticeService(private val db: JdbcClient) {
              and (n.kind <> 'JOIN_REQUEST' or me.role = 'ORGANIZER' or (select anyone_approves from team where id = me.team_id))
              -- R86: 마감 알림은 아직 그 사람이 맡은 안 끝난 일일 때만
              and (n.kind <> 'DUE_SOON' or exists (select 1 from todo td where td.id = n.todo_id and td.owner_id = n.member_id and not td.done and td.due = n.on_date and n.on_date >= (now() at time zone 'Asia/Seoul')::date))
-             and (n.kind <> 'JOIN_REQUEST' or w.status = 'PENDING') -- R132: 처리된 참여 요청은 남기지 않는다
              and (case when n.kind in $TO_OWNER then n.member_id = me.id
                        when n.kind = 'SUMMARIZED' then n.actor_id = me.id -- R86: 정리 끝은 올린 사람에게만(푸시·설정 문구와 같게)
                        else n.actor_id is distinct from me.id and n.member_id is distinct from me.id end)"""

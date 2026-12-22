@@ -49,20 +49,20 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
   async function reopen() {
     if (acting) return
     setErr(null); setActing(true)
-    try { await api(`/teams/${t}/decisions/${d}/reopen`, { method: "POST" }); setEdit(null); toast("아직 안 정한 결정으로 돌렸어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
+    try { await api(`/teams/${t}/decisions/${d}/reopen`, { body: { expected: dec?.value } }); setEdit(null); toast("아직 안 정한 결정으로 돌렸어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
   }
   async function notDecision() {
     if (acting) return
     setErr(null); setActing(true)
     try {
-      await api(`/teams/${t}/decisions/${d}/dismiss`, { method: "POST" }); setEdit(null); toast("장부에서 뺐어요"); onChange?.()
+      await api(`/teams/${t}/decisions/${d}/dismiss`, { body: { expected: dec?.value } }); setEdit(null); toast("장부에서 뺐어요"); onChange?.()
       if (embedded) load(); else router.replace(`/teams/${t}`)
     } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
   }
   async function unconfirm() {
     if (acting) return
     setErr(null); setActing(true)
-    try { await api(`/teams/${t}/decisions/${d}/unconfirm`, { method: "POST" }); load(); onChange?.() } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
+    try { await api(`/teams/${t}/decisions/${d}/unconfirm`, { body: { expected: dec?.value } }); load(); onChange?.() } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
   }
   async function sendReport(e: React.FormEvent) {
     e.preventDefault(); if (busy) return

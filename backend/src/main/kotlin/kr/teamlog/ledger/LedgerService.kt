@@ -302,42 +302,47 @@ class LedgerService(
     }
 
     /** B9 '아직 안 정했어요': 확인됐든 AI가 정했든 확인 필요로 돌린다(풀기와 달리 AI 값에도) */
-    fun reopen(teamId: Long, userId: Long, decisionId: Long) {
+    fun reopen(teamId: Long, userId: Long, decisionId: Long, expected: String? = null) {
         members.requireApproved(teamId, userId)
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             members.requireApproved(teamId, userId)
             db.requireOpen(teamId)
-            current(teamId, decisionId)
+            same(expected, current(teamId, decisionId))
             check(db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status in ('CONFIRMED', 'AI_CONFIDENT')").params(decisionId, teamId).update() == 1) { "이미 확인 필요 상태예요" }
         }
     }
 
     /** 확정을 푼다: 다음 정리부터 AI가 다시 값을 바꿀 수 있다. 확정되지 않은 결정은 그대로 둔다 */
-    fun unconfirm(teamId: Long, userId: Long, decisionId: Long) {
+    fun unconfirm(teamId: Long, userId: Long, decisionId: Long, expected: String? = null) {
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             val me = members.requireApproved(teamId, userId)
             db.requireOpen(teamId)
             val v = current(teamId, decisionId)
+            same(expected, v)
             val n = db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status = 'CONFIRMED'").params(decisionId, teamId).update()
             if (n == 1) db.notice(teamId, "UNCONFIRMED", memberId = me.id, actorId = me.id, decisionId = decisionId, value = v) // R93: 누가 풀었는지 팀이 안다(끌 수 없는 알림)
         }
     }
 
     /** 결정 아님: 장부에서 뺀다. 걸린 할 일은 결정 연결만 풀린다 */
-    fun dismiss(teamId: Long, userId: Long, decisionId: Long) {
+    fun dismiss(teamId: Long, userId: Long, decisionId: Long, expected: String? = null) {
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             members.requireApproved(teamId, userId)
             db.requireOpen(teamId)
-            current(teamId, decisionId)
+            same(expected, current(teamId, decisionId))
             // 사람이 확인한 값은 한 번에 빼지 않는다: 먼저 확인을 풀어야(누구나 지우는 일을 막고 기록을 남기게)
             check(db.sql("select status <> 'CONFIRMED' from decision where id = ? and team_id = ?").params(decisionId, teamId).query { rs, _ -> rs.getBoolean(1) }.single()) { "확인된 결정은 먼저 확인을 풀어 주세요" }
             db.sql("update decision set status = 'DISMISSED', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ?").params(decisionId, teamId).update()
             db.sql("update todo set decision_id = null, recheck = false where decision_id = ? and team_id = ?").params(decisionId, teamId).update()
+            db.sql("update decision_report set resolved_at = now() where decision_id = ? and resolved_at is null").param(decisionId).update() // R136: 뺀 결정의 신고는 받은편지에 남기지 않는다
         }
     }
+
+    /** R136: 화면이 보던 값과 지금 값이 다르면 모르는 새 값에 손대지 않는다(confirm과 같게) */
+    private fun same(expected: String?, cur: String) = check(expected == null || expected == cur) { "그사이 값이 바뀌었어요. 다시 확인해 주세요" }
 
     /** 이 팀의 결정이면 지금 값, 아니면 다른 팀 결정과 없는 결정을 같은 오류로 */
     private fun current(teamId: Long, decisionId: Long): String =
