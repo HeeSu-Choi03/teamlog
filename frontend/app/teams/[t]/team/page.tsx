@@ -144,6 +144,20 @@ export default function TeamTab() {
       {sec === "reports" && org && reports.length === 0 && <p className="sub">처리할 신고가 없어요</p>}
       {sec === "members" && <>
       {org && pending.length > 0 && <h2>멤버</h2>}
+      {wide ? (
+        <div className="list"><table className="tbl" aria-label="멤버">
+          <thead><tr><th>단톡 속 이름</th><th>적은 이름</th><th>역할</th><th>들어온 날</th>{org && <th><span className="sr-only">바꾸기</span></th>}</tr></thead>
+          <tbody>{members.map(m => (
+            <tr key={m.id}>
+              <td><b>{m.chatName ?? m.writtenName}</b>{m.id === team?.memberId && " (나)"}</td><td>{m.writtenName}</td>
+              <td>{m.role === "ORGANIZER" ? "정리 담당" : "팀원"}</td><td>{m.joinedOn ? day(m.joinedOn) : "—"}</td>
+              {org && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{m.id !== team?.memberId && <>
+                <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }))}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>{" "}
+                <button className="btn sm danger" onClick={() => setOut(m)}>내보내기</button></>}</td>}
+            </tr>
+          ))}</tbody>
+        </table></div>
+      ) :
       <div className="list">
         {members.map(m => (
           <div key={m.id} className="stat">
@@ -157,7 +171,7 @@ export default function TeamTab() {
             )}
           </div>
         ))}
-      </div>
+      </div>}
 
       </>}
 

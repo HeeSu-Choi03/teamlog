@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional
 
 class AccessDenied(msg: String) : RuntimeException(msg)
 
-data class Member(val id: Long, val teamId: Long, val userId: Long, val role: String, val status: String, val writtenName: String, val chatName: String?)
+data class Member(val id: Long, val teamId: Long, val userId: Long, val role: String, val status: String, val writtenName: String, val chatName: String?, val joinedOn: java.time.LocalDate? = null)
 
 /**
  * 승인제(기획안 5-1, 6-2):
@@ -151,8 +151,9 @@ class MembershipService(private val db: JdbcClient) {
     /** 승인된 팀원 목록(승인된 팀원만 본다): 멤버 화면(D2)과 회의 참석자 칩에 쓴다 */
     fun members(teamId: Long, userId: Long): List<Member> {
         requireApproved(teamId, userId)
-        return db.sql("select id, team_id, user_id, role, status, written_name, chat_name from team_member where team_id = ? and status = 'APPROVED' order by role, chat_name")
-            .param(teamId).query { rs, _ -> Member(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)) }.list()
+        // W7 들어온 날: 승인된 날(KST)
+        return db.sql("select id, team_id, user_id, role, status, written_name, chat_name, (decided_at at time zone 'Asia/Seoul')::date from team_member where team_id = ? and status = 'APPROVED' order by role, chat_name")
+            .param(teamId).query { rs, _ -> Member(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getObject(8, java.time.LocalDate::class.java)) }.list()
     }
 
     fun requireApproved(teamId: Long, userId: Long): Member =
