@@ -281,3 +281,12 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
 .stage span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:700}
 .stage li[aria-current]{color:var(--ink);font-weight:600}
 .stage li[aria-current] span{background:var(--accent);color:#fff}
+/* W9 내 계정: 넓은 화면 왼쪽 메뉴 */
+@media (min-width:1024px){
+  .app:has(.mewrap){max-width:none;border:0}
+  .mewrap{display:grid;grid-template-columns:220px minmax(0,640px);gap:var(--s6);justify-content:center;width:100%;padding:var(--s5) var(--s5) 0}
+  .mewrap .subnav .brand{padding:0 12px 12px;min-height:0;border:0}
+  .mewrap .subnav .brand:hover{background:none}
+  .mewrap .back{display:none}
+  .mewrap>.body{padding-top:var(--s3)}
+}
