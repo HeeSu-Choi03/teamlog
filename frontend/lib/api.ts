@@ -45,7 +45,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     throw new ApiError(res.status, msg, data)
   }
   const t = await res.text()
-  return (t ? JSON.parse(t) : undefined) as T
+  try { return (t ? JSON.parse(t) : undefined) as T } catch { throw new ApiError(res.status, "서버 응답을 읽지 못했어요. 잠시 뒤 다시 해 주세요") } // R96: 프록시 오류 화면(HTML)이 200으로 올 때
 }
 
 export type Team = {

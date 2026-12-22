@@ -119,7 +119,7 @@ export default function Todos() {
   // B17 팀 전체: 사람별(끝낸 일은 그 사람 아래), 나간 팀원, 담당자 없음은 맨 아래
   const teamGroups = () => {
     const m = new Map<string, Todo[]>()
-    for (const x of view) { const k = x.ownerLeft ? "left" : String(x.ownerId ?? "none"); m.set(k, [...(m.get(k) ?? []), x]) }
+    for (const x of view) { const k = x.ownerLeft ? "left" : String(x.ownerId ?? "none"); const g = m.get(k); if (g) g.push(x); else m.set(k, [x]) }
     const rank = (k: string) => k === "none" ? 3 : k === "left" ? 2 : k === String(me) ? 0 : 1
     return [...m.entries()].sort(([a, x], [b, y]) => rank(a) - rank(b) || (x[0].ownerName ?? "").localeCompare(y[0].ownerName ?? "", "ko"))
       .map(([k, v]) => [k, v[0].ownerLeft ? "나간 팀원" : v[0].ownerName ?? "담당자 없음", [...v.filter(x => !x.done), ...v.filter(x => x.done)]] as const)

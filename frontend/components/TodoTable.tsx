@@ -15,6 +15,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
   const [sel, setSel] = useState<Set<number>>(new Set())
   const [due, setDue] = useState("")
   const [busy, setBusy] = useState(false)
+  const [prog, setProg] = useState(0) // R96: 많이 고르면 오래 걸려 몇 개째인지 보인다
   const [bulkErr, setBulkErr] = useState<string | null>(null)
   const today = kstToday()
 
@@ -40,7 +41,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
     if (busy) return false
     setBusy(true); setBulkErr(null)
     const left = new Set<number>(); let why = ""
-    for (const x of picked) { try { await api(path(x), { method: "PUT", body }) } catch (e) { left.add(x.id); why = (e as Error).message } } // 실패해도 나머지는 계속
+    for (const [i, x] of picked.entries()) { setProg(i + 1); try { await api(path(x), { method: "PUT", body }) } catch (e) { left.add(x.id); why = (e as Error).message } } // 실패해도 나머지는 계속
     await act(() => Promise.resolve()) // 다시 불러오기는 끝에 한 번
     setBusy(false)
     setSel(left) // 못 바꾼 일만 골라 둔 채로 남긴다
@@ -60,7 +61,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
     <div className="chips mt" role="group" aria-label="할 일 거르기">{chip("open", "진행 중")}{chip("recheck", "다시 확인")}{chip("none", "담당자 없음")}{chip("done", "끝낸 일")}</div>
     {pickable && picked.length > 0 && (
       <div className="bulk mt" role="toolbar" aria-label={`${picked.length}개 골랐어요`} aria-busy={busy}>
-        <span>{picked.length}개 골랐어요</span>
+        <span role="status">{busy ? `${picked.length}개 중 ${prog}개째 바꾸는 중` : `${picked.length}개 골랐어요`}</span>
         <select className="input" aria-label="고른 일의 담당자 바꾸기" value="" disabled={busy} onChange={e => e.target.value && bulk(x => `/teams/${t}/todos/${x.id}/owner`, { memberId: e.target.value === "none" ? null : Number(e.target.value) })}>
           <option value="">담당자 바꾸기</option>
           <option value="none">담당자 없음</option>

@@ -137,7 +137,7 @@ export default function TeamTab() {
               <div style={{ fontWeight: 700 }}>{p.writtenName}님이 들어오려 해요</div>
               {p.requestedAt && <div className="sub" style={{ margin: 0 }}>{day(p.requestedAt)} {p.requestedAt.slice(11, 16)} 요청</div>}
               <div className="field" style={{ marginTop: 8 }}><label htmlFor={`c${p.id}`}>연결할 대화 속 이름</label>
-                <input id={`c${p.id}`} className="input" list={`cl${p.id}`} value={names[p.id] ?? p.writtenName} onChange={e => setNames({ ...names, [p.id]: e.target.value })} />
+                <input id={`c${p.id}`} className="input" maxLength={50} list={`cl${p.id}`} value={names[p.id] ?? p.writtenName} onChange={e => setNames({ ...names, [p.id]: e.target.value })} />
                 <datalist id={`cl${p.id}`}>{chat.filter(c => !c.linked).map(c => <option key={c.name} value={c.name} />)}</datalist>
                 <p className="help">{chat.length === 0 ? "아직 올린 대화가 없어요" : hit ? `이 이름의 마지막 메시지 ${day(hit.lastAt)} ${hit.lastAt.slice(11, 16)}${hit.linked ? ", 이미 팀원에 이어진 이름이에요" : ""}` : "올린 대화에 없는 이름이에요"}{same > 0 ? `. 같은 이름의 다른 요청 ${same}개` : ""}</p></div>
               {isEnded(team) && <p className="help">끝난 팀이라 승인할 수 없어요</p>}
@@ -148,7 +148,7 @@ export default function TeamTab() {
             </div>
           )})}
           {!org && <div className="row sub" style={{ margin: 0 }}>처음 들어오는 사람은 정리 담당이 승인해요. 팀원은 전에 팀에 있던 사람만 다시 승인할 수 있어요</div>}
-          {chat.length > 0 && <div className="row sub" style={{ margin: 0 }}>대화에 나온 사람 {chat.length}명 중 {chat.filter(c => c.linked).length}명이 들어왔어요{chat.some(c => !c.linked) ? `. 아직 안 들어온 사람: ${chat.filter(c => !c.linked).slice(0, 5).map(c => c.name).join(", ")}${chat.filter(c => !c.linked).length > 5 ? " 등" : ""}` : ""}</div>}
+          {chat.length > 0 && <div className="row sub" style={{ margin: 0 }}>{chat.length >= 200 ? "대화에 나온 사람이 많아 200명만 셌어요. " : ""}대화에 나온 사람 {chat.length}명 중 {chat.filter(c => c.linked).length}명이 들어왔어요{chat.some(c => !c.linked) ? `. 아직 안 들어온 사람: ${chat.filter(c => !c.linked).slice(0, 5).map(c => c.name).join(", ")}${chat.filter(c => !c.linked).length > 5 ? " 등" : ""}` : ""}</div>}
         </div>
       </>}
 

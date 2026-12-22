@@ -306,6 +306,7 @@ export default function Records() {
       </>}
       {!isLocked(team) && <Link className="row go list mt" href={`/teams/${t}/record`}><span>메시지 하나로 결정 기록</span><Icon n="chev" /></Link>}
       <h2>올린 기록</h2>
+      {sources && sources.length >= 50 && <p className="sub">최근 50개만 보여요</p>} {/* R96: 서버가 50개까지 준다 */}
       {srcErr ? <div className="info" role="alert"><span>올린 기록을 못 불러왔어요</span><button className="btn sm" onClick={() => setSrcTry(n => n + 1)}>다시 불러오기</button></div> :
         sources === null ? <div className="skel" /> : sources.length === 0 ? <p className="sub">아직 올린 대화가 없어요</p> : (
         wide ? (

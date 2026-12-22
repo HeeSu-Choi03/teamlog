@@ -102,7 +102,7 @@ export default function Ledger() {
   const fe = f === "mine" && !myDs.length ? "all" : hide && f === "check" && !(ds ?? []).some(d => d.status === "CONFIRMED" && d.proposed) ? "all" : f
   const shown = useMemo(() => (ds ?? []).filter(d => !(hide && d.status === "NEEDS_CHECK") &&
     (fe === "all" || (fe === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (fe === "changed" && d.history.length > 1) || (fe === "mine" && myDs.includes(d.id))) &&
-    (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, fe, q, hide, myDs])
+    (!q.trim() || q.trim().toLowerCase().split(/\s+/).every(w => `${d.topic} ${d.value}`.toLowerCase().includes(w))) /* R96: 낱말마다 따로 찾는다 */), [ds, fe, q, hide, myDs])
   const cur = wide ? ((ds ?? []).find(x => x.id === sel) ?? shown[0]) : undefined // 고른 결정은 필터에서 빠져도 그대로 둔다
   // W3 키보드: J·K 이동, Y 맞아요, E 고치기. R88: 목록 줄이나 상세에 포커스가 있을 때만(WCAG 2.1.4, 음성 입력이 잘못 누르지 않게)
   useEffect(() => {
@@ -153,7 +153,7 @@ export default function Ledger() {
       {q1 && <section className="info" style={{ display: "block" }} aria-labelledby="q1">
         <h2 id="q1" tabIndex={-1} style={{ margin: 0, fontSize: 16, color: "var(--ink)" }}>이거 맞아요?</h2>
         <p style={{ margin: "4px 0 0", overflowWrap: "anywhere" }}>{q1.topic}: {q1.value} <span style={{ color: "var(--ink-2)", fontSize: 14 }}>(AI 추정)</span></p>
-        {ev1 && <p className="sub" style={{ margin: "6px 0 0", overflowWrap: "anywhere" }}>{day(ev1.at)} {ev1.at.slice(11, 16)}, {ev1.author}: {ev1.body.length > 80 ? `${ev1.body.slice(0, 80)}…` : ev1.body}</p>}
+        {ev1 && <p className="sub" style={{ margin: "6px 0 0", overflowWrap: "anywhere" }}>{day(ev1.at)} {ev1.at.slice(11, 16)}, {ev1.author}: {Array.from(ev1.body).length > 80 ? `${Array.from(ev1.body).slice(0, 80).join("")}…` : ev1.body}</p>}
         <div className="acts">
           <button className="btn primary sm" disabled={qBusy} onClick={() => sure(q1)}>맞아요</button>
           <Link className="btn sm" href={`/teams/${t}/d/${q1.id}?fix=1`}>아니에요</Link>
