@@ -68,7 +68,7 @@ export default function Ledger() {
   const [skip, setSkip] = useState<number[]>([])
   const [joined, setJoined] = useState<number | null>(null) // A7 빈 팀 홈의 팀원 줄
   const empty = ds?.length === 0
-  useEffect(() => { if (empty && team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/members`).then(m => setJoined(m.length)).catch(() => {}) }, [empty, team, t])
+  useEffect(() => { if (empty && team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/members`).then(m => setJoined(m.length)).catch(() => {}) }, [empty, team?.role, t])
   // sessionStorage는 브라우저에만 있어 첫 렌더 뒤에 읽는다(ledger: 접두어라 로그아웃 때 같이 지워진다)
   useEffect(() => { try { setSkip(JSON.parse(sessionStorage.getItem(`ledger:skip:${t}`) ?? "[]")) } catch {} }, [t]) // eslint-disable-line react-hooks/set-state-in-effect
   useEffect(() => {
@@ -202,7 +202,7 @@ export default function Ledger() {
               : <Link className="btn primary" href={`/teams/${t}/records`}><Icon n="up" />단톡 대화 올리기</Link>}
             <Link className="btn" href={`/teams/${t}/records?m=meeting`}>회의 기록 올리기</Link>
           </div>
-          {team?.role === "ORGANIZER" && joined !== null && <p className="sub mt">{joined > 1 ? `들어온 팀원 ${joined - 1}명` : "아직 들어온 팀원이 없어요"}. <Link href={`/teams/${t}/team?s=invite`}>초대 링크 보기</Link></p>}</>}
+          {team?.role === "ORGANIZER" && <p className="sub mt">{joined !== null && <>{joined > 1 ? `들어온 팀원 ${joined - 1}명` : "아직 들어온 팀원이 없어요"}. </>}<Link href={`/teams/${t}/team?s=invite`}>초대 링크 보기</Link></p>}</>}
         </div>
       )}
       {ds && ds.length > 0 && (q.trim() || fe !== "all") && <p role="status" className="sr-only">결정 {shown.length}개</p>}

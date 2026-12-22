@@ -46,7 +46,8 @@ export default function Records() {
   const [start, setStart] = useState(hourAgo()); const [att, setAtt] = useState<string[]>([]); const [ext, setExt] = useState("")
   // C2: 참석자는 팀원 칩으로 고른다(이름을 손으로 맞춰 쓰다 틀리면 화자를 못 잇는다)
   const [names, setNames] = useState<string[] | null>(null)
-  useEffect(() => { api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.flatMap(m => m.chatName ? [m.chatName] : []))).catch(() => setNames([])) }, [t])
+  const [namesErr, setNamesErr] = useState(false) // R102: 못 받은 것을 "이어진 팀원 없음"으로 보이지 않게
+  useEffect(() => { if (!namesErr) api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.flatMap(m => m.chatName ? [m.chatName] : []))).catch(() => setNamesErr(true)) }, [t, namesErr])
   // A7 빈 팀 홈의 '회의 기록 올리기'에서 오면 회의 기록으로
   // R99: 칸 밖에 파일을 놓아도 브라우저가 그 파일을 열어 적던 것을 날리지 않게
   useEffect(() => { const stop = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault() }; window.addEventListener("dragover", stop); window.addEventListener("drop", stop); return () => { window.removeEventListener("dragover", stop); window.removeEventListener("drop", stop) } }, [])
@@ -253,7 +254,7 @@ export default function Records() {
         {mode === "meeting" && <>
           <div className="field"><label htmlFor="s">회의 시작</label><input id="s" type="datetime-local" className="input" value={start} max={today() + "T23:59"} onChange={e => setStart(e.target.value)} /></div>
           <fieldset className="field"><legend>참석한 팀원</legend>
-            {names === null ? <div className="skel" /> : names.length === 0 ? <p className="help">대화 속 이름이 이어진 팀원이 없어요. 팀 밖 참석자 칸에 적어 주세요</p>
+            {namesErr ? <p className="help">팀원 이름을 불러오지 못했어요. <button type="button" className="btn sm" onClick={() => setNamesErr(false)}>다시 불러오기</button></p> : names === null ? <div className="skel" /> : names.length === 0 ? <p className="help">대화 속 이름이 이어진 팀원이 없어요. 팀 밖 참석자 칸에 적어 주세요</p>
               : <div className="chips" style={{ flexWrap: "wrap", overflow: "visible" }}>{names.map(n => <button key={n} type="button" aria-pressed={att.includes(n)} className={`chip${att.includes(n) ? " on" : ""}`} onClick={() => setAtt(a => a.includes(n) ? a.filter(x => x !== n) : [...a, n])}>{n}</button>)}</div>}
           </fieldset>
           <div className="field"><label htmlFor="x">팀 밖 참석자 (선택)</label><input id="x" className="input" value={ext} onChange={e => setExt(e.target.value)} placeholder="교수님" /></div>
