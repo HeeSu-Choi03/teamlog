@@ -55,6 +55,7 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
     fun setEndsOn(teamId: Long, organizerUserId: Long, endsOn: LocalDate) {
         db.lockTeam(teamId)
         members.requireOrganizer(teamId, organizerUserId)
+        check(db.sql("select deletion_scheduled_at is null from team where id = ?").param(teamId).query(Boolean::class.java).single()) { "삭제가 예약된 팀이라 바꿀 수 없어요" } // R137
         val (cur, extended) = db.sql("select ends_on, ends_on_extended from team where id = ?").param(teamId)
             .query { rs, _ -> rs.getObject(1, LocalDate::class.java) to rs.getBoolean(2) }.single()
         check(today().isBefore(rawPurgeDay(cur))) { "보관 기간이 지나 원문을 지운 팀이라 끝나는 날을 바꿀 수 없어요. 이어 가려면 새 팀을 만들어 주세요" }
@@ -64,6 +65,7 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
             else -> {
                 check(!extended) { "끝나는 날은 한 번만 늘릴 수 있어요" }
                 require(!endsOn.isAfter(cur.plusDays(30))) { "끝나는 날은 최대 30일까지 늘릴 수 있어요" }
+                require(!endsOn.isBefore(today())) { "끝나는 날은 오늘이나 그 뒤로 정해 주세요" } // R137: 지난 날로 늘려 한 번뿐인 기회를 쓰지 않게
             }
         }
         db.sql("update team set ends_on = ?, ends_on_extended = ends_on_extended or ? where id = ?").params(endsOn, endsOn.isAfter(cur), teamId).update()

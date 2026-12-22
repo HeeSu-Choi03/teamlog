@@ -288,7 +288,7 @@ export default function TeamTab() {
         <h2>가져가기</h2>
         <div className="list">
           <button className="row go" disabled={busy} onClick={exportLedger}>
-            <span>결정 장부 내보내기<span className="sub" style={{ display: "block", margin: 0 }}>노션·문서에 붙여 넣을 수 있는 마크다운</span></span><Icon n="chev" /></button>
+            <span>결정 장부 내보내기<span className="sub" style={{ display: "block", margin: 0 }}>노션이나 문서에 붙여 넣을 수 있어요</span></span><Icon n="chev" /></button>
           <Link className="row go" href={`/teams/${t}/print`}><span>PDF로 저장<span className="sub" style={{ display: "block", margin: 0 }}>결정과 할 일 표, 인쇄 창에서 저장</span></span><Icon n="chev" /></Link>
         </div>
         <h2>지우는 때</h2>
@@ -338,7 +338,7 @@ export default function TeamTab() {
           <div className="row"><dt>결정 장부</dt><dd>바로 볼 수 없어요</dd></div>
           <div className="row"><dt>말·결정</dt><dd>팀 기록에 남아요</dd></div>
           <div className="row"><dt>맡던 할 일</dt><dd>담당자 없음으로</dd></div>
-          <div className="row"><dt>그 사람 메시지 빼기</dt><dd>나간 뒤에도 본인이 가능</dd></div>
+          <div className="row"><dt>그 사람 메시지 빼기</dt><dd>나간 뒤에도 본인이 뺄 수 있어요</dd></div>
           <div className="row"><dt>다시 들어오기</dt><dd>하루 뒤부터 다시 요청할 수 있고, 승인이 필요해요</dd></div>
         </dl>
         {err && <p className="err" role="alert">{err}</p>}
@@ -365,6 +365,7 @@ function TeamInfo() {
   const [err, setErr] = useState<string | null>(null)
   const [today] = useState(kstToday) // 렌더마다 시계를 읽지 않게
   const ro = isLocked(team)
+  const dateRo = !!team.deletionAt || (isEnded(team) && team.extended) // R137: 끝난 팀도 한 번은 늘려 다시 연다
   const max = team.extended ? team.endsOn : addDays(team.endsOn, 30)
   const changed = name.trim() !== team.name || ends !== team.endsOn
   async function save(e: React.FormEvent) {
@@ -380,10 +381,10 @@ function TeamInfo() {
   return (
     <form onSubmit={save}>
       <div className="field"><label htmlFor="tn">팀 이름</label><input id="tn" className="input" required maxLength={50} disabled={ro} value={name} onChange={e => setName(e.target.value)} /></div>
-      <div className="field"><label htmlFor="te">팀이 끝나는 날</label><input id="te" className="input" type="date" required disabled={ro} min={today} max={max} value={ends} onChange={e => setEnds(e.target.value)} aria-describedby="te-help" />
+      <div className="field"><label htmlFor="te">팀이 끝나는 날</label><input id="te" className="input" type="date" required disabled={dateRo} min={today} max={max} value={ends} onChange={e => setEnds(e.target.value)} aria-describedby="te-help" />
         <p className="help" id="te-help">{team.extended ? "끝나는 날은 이미 한 번 늘렸어요. 앞당길 수는 있어요" : "한 번, 30일까지 늘릴 수 있어요"}. 원문은 끝난 다음 날부터 30일 뒤 지워요</p></div>
       {err && <p className="err" role="alert">{err}</p>}
-      {!ro && <button className="btn primary block mt2" disabled={busy || !changed || !name.trim()}>{busy ? "저장하는 중" : "저장"}</button>}
+      {!dateRo && <button className="btn primary block mt2" disabled={busy || !changed || !name.trim()}>{busy ? "저장하는 중" : "저장"}</button>}
       {view}
     </form>
   )
