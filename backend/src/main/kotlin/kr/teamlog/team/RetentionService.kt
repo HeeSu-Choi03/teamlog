@@ -86,7 +86,7 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
     fun purge(today: LocalDate): Pair<Int, Int> {
         // 처리를 마친 열람·삭제 요청은 1년 뒤 지운다(처리 기록으로 그동안만 보관). 지난 인증 코드(하루)·끝난 세션도
         runCatching {
-            db.sql("delete from data_request where done_at < now() - interval '1 year'").update()
+            db.sql("delete from data_request where coalesce(done_at, created_at) < now() - interval '1 year'").update()
             db.sql("delete from login_code where created_at < now() - interval '1 day'").update()
             db.sql("delete from login_fail where at < now() - interval '1 day'").update()
             db.sql("delete from ask_use where day < ?").param(today.minusDays(1)).update() // R112: 하루 한도엔 오늘 줄만 쓴다

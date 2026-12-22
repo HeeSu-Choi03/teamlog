@@ -16,6 +16,11 @@
      update message set body = null, excluded = true, author_aliases = null
       where team_id = :team and (author_name = :name or :name = any(author_aliases));
      ```
+     앱은 이름을 NFKC로 바꾸고 소문자, 공백을 정리해 비교한다(`normName`). 위 문장은 글자 그대로 비교하니, 먼저 띄어쓰기·대소문자만 다른 이름을 찾아 그 이름마다 한 번씩 돌린다.
+     ```sql
+     select distinct author_name from message where team_id = :team
+        and lower(regexp_replace(normalize(author_name, NFKC), '\s', '', 'g')) = lower(regexp_replace(normalize(:name, NFKC), '\s', '', 'g'));
+     ```
      슬랙·디스코드 ID를 알면(`slack:U…`) 같은 두 문장을 그 ID로도 한 번 더. 그다음 결정 근거 인용문에서 그 사람 문장을 지운다.
 5. 닫기
    ```sql
