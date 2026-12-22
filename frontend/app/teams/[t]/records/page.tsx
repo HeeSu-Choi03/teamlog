@@ -234,7 +234,7 @@ export default function Records() {
             }}>
             <label htmlFor="f">카톡에서 내보낸 대화 파일(.txt)<span className="wide-only">을 여기에 끌어다 놓거나 고르세요</span></label>
             <input id="f" type="file" accept=".txt,text/plain" className="input" style={{ paddingTop: 10 }} onChange={e => pick(e.target.files?.[0])} />
-            <p className="help">{fileName ? `고른 파일: ${fileName}` : "내보낸 .txt 파일을 골라요"}</p>
+            {fileName && <p className="help">고른 파일: {fileName}</p>}
           </div>
         </>}
         {mode === "paste" && <>
@@ -326,7 +326,7 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
     try {
       if (m === "me") await api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" })
       else await api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: m.id } })
-      toast("담당을 정했어요")
+      toast(m === "me" ? "내가 맡았어요" : "담당을 정했어요")
     } catch (e) { toast((e as Error).message) } finally { owningRef.current = false; setOwning(false); retry(k => k + 1) } // 실패해도 다시 받아 다른 사람이 먼저 맡은 걸 보이게
   }
   // 이번 정리 중에 값이 바뀐 결정: 마지막 바뀐 시각(KST, 초까지)이 정리 시작 뒤
@@ -397,6 +397,7 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
           {fresh.length > 0 && fresh.length > 5 && <div className="row">
             <div className="topic">새 할 일 {fresh.length}개</div>
             <div className="now">{by.map(([k, n]) => `${k} ${n}개`).join(", ")}</div>
+            {fresh.some(x => x.ownerId == null) && <p className="sub" style={{ margin: "6px 0 0" }}>담당은 할 일 탭에서 정해요</p>}
           </div>}
           {fresh.length > 0 && fresh.length <= 5 && fresh.map(x => {
             const ask = x.ownerId == null && !x.done && !skipOwn.includes(x.id) && !isEnded(team)
