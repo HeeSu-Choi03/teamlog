@@ -1,9 +1,9 @@
 "use client"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useContext, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { api, type Team } from "@/lib/api"
-import { useTeam } from "@/components/team"
+import { useTeam, TeamRefresh } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
 /** A6 초대 링크 공유: 첫 대화를 올리기 전에 단톡방에 먼저 알린다(사전 고지 겸 초대). 정리 담당이 복사한 때부터 6시간 뒤 올릴 수 있다 */
@@ -31,10 +31,11 @@ export default function Notice() {
     if (!manual) try { await navigator.clipboard.writeText(msg) } catch { setManual(true); setErr("복사하지 못했어요. 메시지를 길게 눌러 복사한 뒤 아래 버튼을 눌러 주세요"); return }
     setCopied(true)
   }
+  const refreshTeam = useContext(TeamRefresh)
   async function posted() {
     setErr(null)
     try {
-      if (org) await api(`/teams/${t}/noticed`, { method: "POST" })
+      if (org) { await api(`/teams/${t}/noticed`, { method: "POST" }); refreshTeam() } // R91: 장부의 "먼저 알리고" 안내가 낡지 않게
       setDone(true); router.push(`/teams/${t}`)
     } catch (x) { setErr((x as Error).message) }
   }

@@ -240,7 +240,7 @@ export default function Records() {
               pick(f[0])
             }}>
             <label htmlFor="f">카톡에서 내보낸 대화 파일(.txt)<span className="wide-only">을 여기에 끌어다 놓거나 고르세요</span></label>
-            <input id="f" type="file" accept=".txt,text/plain" className="input" style={{ paddingTop: 10 }} onChange={e => pick(e.target.files?.[0])} />
+            <input id="f" type="file" accept=".txt,text/plain" className="input" style={{ paddingTop: 10 }} onChange={e => { pick(e.target.files?.[0]); e.target.value = "" }} />
             {fileName && <p className="help">고른 파일: {fileName}</p>}
           </div>
         </>}

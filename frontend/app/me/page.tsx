@@ -40,7 +40,7 @@ export default function MyAccount() {
           {go("/request", "내 정보 열람·삭제 요청", "팀로그가 가진 내 정보를 메일로 받아요(10일 안)")}
         </div>
         <div className="list mt2">
-          <button className="row go" onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).finally(() => router.replace("/login"))}><span>로그아웃</span><Icon n="out" /></button>
+          <button className="row go" onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).then(() => router.replace("/login"), () => alert("로그아웃하지 못했어요. 연결을 확인하고 다시 해 주세요"))}><span>로그아웃</span><Icon n="out" /></button>
         </div>
         {err && <p className="err" role="alert">{err}</p>}
         <p className="mt2" style={{ textAlign: "center" }}><Link href="/me/withdraw" style={{ color: "var(--bad)", display: "inline-block", padding: "12px 16px" }}>탈퇴하기</Link></p>

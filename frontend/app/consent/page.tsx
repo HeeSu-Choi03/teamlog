@@ -49,7 +49,7 @@ export default function Consent() {
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       {!ready && <p className="help">필수 항목에 모두 동의해야 팀로그를 쓸 수 있어요. 쓰지 않으려면 로그아웃해 주세요</p>}
-      {!ready && <button className="btn ghost" onClick={() => api("/auth/logout", { method: "POST" }).catch(() => {}).finally(() => router.replace("/login"))}>로그아웃</button>}
+      {!ready && <button className="btn ghost" onClick={() => api("/auth/logout", { method: "POST" }).then(() => router.replace("/login"), () => alert("로그아웃하지 못했어요. 연결을 확인하고 다시 해 주세요"))}>로그아웃</button>}
       <div className="foot"><button className="btn primary" disabled={!ready || busy} onClick={agree}>동의하고 시작하기</button></div>
     </main>
   )

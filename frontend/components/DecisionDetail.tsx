@@ -44,7 +44,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
   async function confirm(value: string) {
     if (acting) return
     setErr(null); setActing(true)
-    try { await api(`/teams/${t}/decisions/${d}/confirm`, { body: { value } }); setEdit(null); toast("확인한 결정으로 바꿨어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
+    try { await api(`/teams/${t}/decisions/${d}/confirm`, { body: { value, expected: dec?.value } }); setEdit(null); toast("확인한 결정으로 바꿨어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if ((x as { status?: number }).status === 409) load() } finally { setActing(false) } // R91: 본 값과 지금 값이 다르면 서버가 409, 새 값을 다시 보여 준다
   }
   async function reopen() {
     if (acting) return

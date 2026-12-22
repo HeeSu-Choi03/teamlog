@@ -31,7 +31,7 @@ export default function Start() {
   async function create(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
     try { const r = await api<{ id: number }>("/teams", { body: { name, creatorName: me, endsOn: ends } }); router.push(`/teams/${r.id}/notice`) } // A6: 올리기 전에 단톡방에 먼저 알린다
-    catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    catch (x) { setErr((x as Error).message); setBusy(false) } // R91: 이동하는 동안은 버튼을 다시 열지 않는다(팀이 두 개 생기지 않게)
   }
   function go(e: React.FormEvent) {
     e.preventDefault()

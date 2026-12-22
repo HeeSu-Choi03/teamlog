@@ -38,7 +38,7 @@ export default function Record() {
   const wait = up.waiting || up.failed
   useEffect(() => {
     // 못 불러왔는데 '결정 없음·말한 사람은 나'로 보이면 중복 결정·잘못된 작성자가 생긴다: 실패는 따로 알리고 기록을 막는다
-    api<Decision[]>(`/teams/${t}/decisions`).then(x => { setDs(x); if (x.length) setPick(String(x[0].id)) }).catch(() => setFailT(t))
+    api<Decision[]>(`/teams/${t}/decisions`).then(x => setDs(x)).catch(() => setFailT(t))
     api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.map(m => m.chatName ?? m.writtenName))).catch(() => setFailT(t))
   }, [t, tries])
   useEffect(() => {
