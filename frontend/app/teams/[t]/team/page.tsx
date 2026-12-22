@@ -94,7 +94,7 @@ export default function TeamTab() {
         <h1 ref={head} tabIndex={-1} style={{ marginBottom: "var(--s4)", outline: "none" }}>{TITLE[sec] ?? "팀 설정"}{sec === "members" && ` ${members.length}`}</h1>
       </> : <>
         <h1 className="mt">팀 설정</h1>
-        <p className="sub">{team?.name} · {org ? "정리 담당" : "팀원"} · {team && day(team.endsOn)}까지</p>
+        <p className="sub">{team?.name}, {team && day(team.endsOn)}까지. 나는 {org ? "정리 담당" : "팀원"}</p>
       </>}
       {failed && <LoadError what="팀 정보를" retry={() => { setFailed(false); load() }} />}
       {err && <p className="err" role="alert">{err}</p>}
@@ -108,12 +108,14 @@ export default function TeamTab() {
           <Link className="row go" href="?s=members"><span>멤버</span><span className="meta">{failed ? "" : `${members.length}명`}{!failed && org && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
+          {!org && link && !isEnded(team) && <button className="row go" onClick={() => navigator.clipboard.writeText(link).then(() => toast("링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요"))}><span>초대 링크 복사</span><Icon n="chev" /></button>}
           <Link className="row go" href="?s=import"><span>대화 가져오기</span><span className="meta">{[...new Set(channels.map(c => c.kind === "SLACK" ? "슬랙" : "디스코드"))].join(", ") || "연결 없음"}</span><Icon n="chev" /></Link>
         </div>
         <div className="list mt">
           <Link className="row go" href="?s=data"><span>팀 데이터<span className="sub" style={{ display: "block", margin: 0 }}>내보내기, 지우는 때{org && ", 끝내기, 삭제"}</span></span><Icon n="chev" /></Link>
           <Link className="row go" href="?s=me"><span>내 정보<span className="sub" style={{ display: "block", margin: 0 }}>내 메시지 빼기, 팀 나가기, 로그아웃</span></span><Icon n="chev" /></Link>
         </div>
+        {!org && members.some(m => m.role === "ORGANIZER") && <p className="sub mt">변경은 정리 담당({members.filter(m => m.role === "ORGANIZER").map(m => m.chatName ?? m.writtenName).join(", ")})에게 요청해요</p>}
       </>}
 
       {sec === "members" && org && pending.length > 0 && <>

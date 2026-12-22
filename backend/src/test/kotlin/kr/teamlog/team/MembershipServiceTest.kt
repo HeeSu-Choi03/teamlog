@@ -123,7 +123,7 @@ class MembershipServiceTest {
         svc.joinByInvite(fresh, harin, "하린")
         svc.approve(team, minjae, svc.pending(team, minjae).single().id, "하린")
         assertEquals(team, svc.myRequest(fresh, harin)["teamId"])
-        assertEquals(null, svc.myTeams(harin).first()["invite"]) // 팀원에게는 링크 토큰을 안 준다
+        assertEquals(svc.myTeams(minjae).first()["invite"], svc.myTeams(harin).first()["invite"]) // 승인된 팀원도 링크를 복사해 줄 수 있다(D1m, 들어오려면 승인 필요)
     }
 
     @Test

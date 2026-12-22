@@ -144,7 +144,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     /** 내가 승인된 팀 목록(로그인 직후 어느 팀으로 갈지): id, 이름, 내 역할, 끝나는 날, 삭제 예약 시각, 내 팀원 id */
     fun myTeams(userId: Long): List<Map<String, Any?>> =
         db.sql("""select t.id, t.name, m.role, t.ends_on, t.deletion_scheduled_at, m.id, t.ends_on_extended, t.noticed_at + interval '6 hours',
-                         case when m.role = 'ORGANIZER' then t.invite_token end from team t join team_member m on m.team_id = t.id
+                         t.invite_token from team t join team_member m on m.team_id = t.id
                   where m.user_id = ? and m.status = 'APPROVED' order by t.ends_on desc, t.id""").param(userId)
             .query { rs, _ -> mapOf("id" to rs.getLong(1), "name" to rs.getString(2), "role" to rs.getString(3),
                 "endsOn" to rs.getObject(4, java.time.LocalDate::class.java), "deletionAt" to rs.getObject(5, java.time.OffsetDateTime::class.java), "memberId" to rs.getLong(6)).let { m ->
@@ -152,7 +152,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
                     val ends = m["endsOn"] as java.time.LocalDate
                     m + mapOf("ended" to ends.isBefore(RetentionService.today()), "extended" to rs.getBoolean(7),
                         "uploadsFrom" to rs.getObject(8, java.time.OffsetDateTime::class.java), // 단톡에 알린 뒤 대화를 올릴 수 있는 때(알리기 전이면 null)
-                        "invite" to rs.getString(9), // 참여 링크 토큰(정리 담당에게만)
+                        "invite" to rs.getString(9), // 참여 링크 토큰(승인된 팀원 모두. 새로 만들기는 정리 담당만)
                         "rawPurgeOn" to RetentionService.rawPurgeDay(ends), "teamPurgeOn" to RetentionService.teamPurgeDay(ends))
                 } }.list()
 
