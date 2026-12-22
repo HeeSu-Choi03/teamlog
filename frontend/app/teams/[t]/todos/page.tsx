@@ -102,7 +102,7 @@ export default function Todos() {
             </select>
           )}
         </div>
-        {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }), "내 할 일에 넣었어요")}>내가 할게요</button>}
+        {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" disabled={busy} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }), "내 할 일에 넣었어요")}>내가 할게요</button>}
         {mine && own && !ro && !x.done && <button className="btn ghost sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/release`, { method: "POST" }), "담당자 없음으로 옮겼어요")}>내 일이 아니에요</button>}
       </div>
     )

@@ -20,7 +20,7 @@ export default function Home() {
       if (r.status >= 500) { setDown(true); return }
       if (!r.ok) { setGuest(true); return } // 로그인 안 함
       api<Team[]>("/teams").then(ts => router.replace(ts.length === 1 ? `/teams/${ts[0].id}` : "/start")).catch(() => router.replace("/start"))
-    }).catch(() => setGuest(true))
+    }).catch(() => setDown(true)) // R103: 연결이 끊긴 것을 로그아웃으로 보이지 않게
   }, [router])
   if (down) return <main id="main" className="body plain" style={{ paddingTop: 56 }}><h1>팀로그</h1><LoadError /></main>
   if (!guest) return <div className="body plain landing"><div className="skel" style={{ marginTop: 80 }} /></div>
