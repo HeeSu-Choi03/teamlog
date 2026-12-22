@@ -2,6 +2,7 @@ package kr.teamlog.team
 
 import kr.teamlog.notice.notice
 import kr.teamlog.ledger.lockTeam
+import kr.teamlog.ledger.tryLockTeam
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -377,8 +378,9 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         var gone = 0
         for (id in ids) runCatching {
             tx.execute {
-                db.lockTeam(id)
-                db.sql("delete from team where id = ? and deletion_scheduled_at <= now()").param(id).update() // 그사이 취소됐으면 건너뜀
+                // CR#93: 다른 일이 이 팀을 잡고 있으면 기다리지 않고 다음 시간에(뒤 팀들의 삭제가 밀리지 않게)
+                if (!db.tryLockTeam(id)) 0
+                else db.sql("delete from team where id = ? and deletion_scheduled_at <= now()").param(id).update() // 그사이 취소됐으면 건너뜀
             } ?: 0
         }.onSuccess { gone += it }.onFailure { log.error("예약 삭제 실패 team={}: {}", id, it.javaClass.simpleName) }
         return gone

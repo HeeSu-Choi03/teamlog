@@ -100,6 +100,11 @@ export function safePath(n: string | null) {
 export const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 /** YYYY-MM-DD에 n일 더하기 */
 export const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10)
+/** CR#93: 서버 LocalDate.plusYears와 같게(2월 29일 → 2월 28일) */
+export const addYears = (iso: string, n: number) => {
+  const [y, m, d] = iso.split("-").map(Number), last = new Date(Date.UTC(y + n, m, 0)).getUTCDate()
+  return `${y + n}-${String(m).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`
+}
 /** 끝나는 날이 지난 팀(읽기 전용) */
 export const isEnded = (t: Team | null) => !!t?.ended
 /** R94: 끝났거나 삭제가 예약된 팀은 쓰기를 막는다(서버와 같게). 끝난 팀 안내·늘리기는 isEnded로 */

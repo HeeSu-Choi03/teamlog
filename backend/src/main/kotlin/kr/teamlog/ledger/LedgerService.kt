@@ -79,6 +79,9 @@ fun JdbcClient.lockTeam(teamId: Long) {
     sql("select pg_advisory_xact_lock(?)").param(teamId).query { _, _ -> 0 }.list()
 }
 
+/** 잠금을 기다리지 않는다: 다른 일이 잡고 있으면 false(배치 작업이 한 팀에 묶여 다음 팀을 못 하지 않게) */
+fun JdbcClient.tryLockTeam(teamId: Long): Boolean = sql("select pg_try_advisory_xact_lock(?)").param(teamId).query(Boolean::class.java).single()
+
 /**
  * 정리 결과를 결정 장부에 반영한다(기획안 4장):
  * - 같은 주제(공백·대소문자 무시)면 값이 바뀔 때만 바뀐 과정을 남기고, 걸린 할 일은 "다시 확인"
