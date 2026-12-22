@@ -1,0 +1,40 @@
+"use client"
+import { useEffect, useState } from "react"
+import { useParams } from "next/navigation"
+import { api, day, kstToday, type Decision, type Todo } from "@/lib/api"
+import { useTeam } from "@/components/team"
+
+const LABEL = { CONFIRMED: "확인됨", AI_CONFIDENT: "AI 정리", NEEDS_CHECK: "확인 필요" } as const
+
+/** D6 결정 장부 PDF: 인쇄용 화면을 띄우고 브라우저의 'PDF로 저장'에 맡긴다 */
+export default function PrintLedger() {
+  const { t } = useParams<{ t: string }>()
+  const team = useTeam()
+  const [data, setData] = useState<{ ds: Decision[]; todos: Todo[] } | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    Promise.all([api<Decision[]>(`/teams/${t}/decisions`), api<Todo[]>(`/teams/${t}/board`)])
+      .then(([ds, todos]) => setData({ ds, todos })).catch(e => setErr(e.message))
+  }, [t])
+  useEffect(() => { if (data && team) { const id = setTimeout(() => window.print(), 300); return () => clearTimeout(id) } }, [data, team])
+
+  if (err) return <main className="body"><p className="err" role="alert">{err}</p></main>
+  if (!data || !team) return <main className="body"><div className="skel" /></main>
+  return (
+    <main className="body print">
+      <div className="noprint info mt"><span>인쇄 창에서 &lsquo;PDF로 저장&rsquo;을 고르세요</span><button className="btn sm" onClick={() => window.print()}>다시 열기</button></div>
+      <h1>{team.name} 결정 장부</h1>
+      <p className="sub">{day(kstToday())} 기준, {day(team.endsOn)}까지인 팀</p>
+      <h2>결정 {data.ds.length}</h2>
+      {data.ds.length === 0 ? <p className="sub">아직 결정이 없어요</p> : (
+        <table className="tbl"><thead><tr><th>주제</th><th>지금 결정</th><th>상태</th><th>바뀐 과정</th></tr></thead>
+          <tbody>{data.ds.map(d => <tr key={d.id}><td>{d.topic}</td><td><b>{d.value}</b></td><td>{LABEL[d.status]}</td><td>{d.history.length > 1 ? d.history.join(" → ") : "—"}</td></tr>)}</tbody>
+        </table>)}
+      <h2>할 일 {data.todos.length}</h2>
+      {data.todos.length === 0 ? <p className="sub">아직 할 일이 없어요</p> : (
+        <table className="tbl"><thead><tr><th>할 일</th><th>담당</th><th>마감</th><th>상태</th></tr></thead>
+          <tbody>{data.todos.map(x => <tr key={x.id}><td>{x.task}</td><td>{x.ownerName ?? "—"}</td><td>{x.due ? day(x.due) : "—"}</td><td>{x.done ? "끝냄" : x.recheck ? "다시 확인" : "진행 중"}</td></tr>)}</tbody>
+        </table>)}
+    </main>
+  )
+}

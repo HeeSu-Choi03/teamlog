@@ -242,6 +242,7 @@ export default function TeamTab() {
         <div className="list">
           <button className="row go" disabled={busy} onClick={exportLedger}>
             <span>결정 장부 내보내기<span className="sub" style={{ display: "block", margin: 0 }}>노션·문서에 붙여 넣을 수 있는 마크다운</span></span><Icon n="chev" /></button>
+          <Link className="row go" href={`/teams/${t}/print`}><span>PDF로 저장<span className="sub" style={{ display: "block", margin: 0 }}>결정과 할 일 표, 인쇄 창에서 저장</span></span><Icon n="chev" /></Link>
         </div>
         <h2>지우는 때</h2>
         {deletionAt ? <p className="sub">삭제가 예약돼서 {new Date(deletionAt).toLocaleString("ko-KR")}에 모두 지워요</p> : <>
