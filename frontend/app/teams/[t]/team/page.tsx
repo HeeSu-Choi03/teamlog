@@ -243,6 +243,7 @@ export default function TeamTab() {
           </span></div>
         <div className="stat"><span>디스코드<span className="sub" style={{ display: "block", margin: 0 }}>{org ? "디스코드 서버 관리 권한이 있어야 해요" : "정리 담당이 연결해요"}</span></span>
           {discord && <span className="tag ok"><Icon n="check" />연결됨</span>}
+          {live && discord && <button className="btn ghost sm" onClick={() => confirm("디스코드 연결을 끊을까요? 연결한 디스코드 채널 목록도 지워지고, 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/discord`, { method: "DELETE" }), "디스코드 연결을 끊었어요")}>끊기</button>}
           {open && discord === false && <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/discord/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>}</div>
       </div>
       {channels.length > 0 && <><h2>가져오는 채널</h2>

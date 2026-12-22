@@ -179,6 +179,15 @@ class SlackInstallService(
         db.sql("delete from slack_channel where team_id = ?").param(teamId).update()
     }
 
+    /** R177: 디스코드 연결 끊기(슬랙과 같게). 봇을 서버에서 내보내는 일은 디스코드에서 한다 */
+    @Transactional
+    fun discordUninstall(teamId: Long, userId: Long) {
+        db.lockTeam(teamId)
+        members.requireOrganizer(teamId, userId)
+        db.sql("delete from discord_install where team_id = ?").param(teamId).update()
+        db.sql("delete from discord_channel where team_id = ?").param(teamId).update()
+    }
+
     /** 정리 담당이 누르는 '디스코드 연결': 서비스 봇을 팀 서버에 초대하는 주소(읽기 권한만) */
     fun discordInstallUrl(teamId: Long, userId: Long): String {
         members.requireOrganizer(teamId, userId)

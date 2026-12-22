@@ -385,6 +385,7 @@ class SlackApiRoutes(
     @PostMapping("/api/teams/{t}/channels/DISCORD/{channel}/sync") fun syncDiscord(me: Me, @PathVariable t: Long, @PathVariable channel: String, @RequestParam(required = false) consent: String?) = slack.syncDiscord(t, me.userId, channel, consent)
 
     @GetMapping("/api/teams/{t}/discord") fun discordState(me: Me, @PathVariable t: Long) = mapOf("connected" to slack.discordConnected(t, me.userId))
+    @DeleteMapping("/api/teams/{t}/discord") fun discordUninstall(me: Me, @PathVariable t: Long) = slack.discordUninstall(t, me.userId)
     @PostMapping("/api/teams/{t}/discord/install") fun discordInstall(me: Me, @PathVariable t: Long) = mapOf("url" to slack.discordInstallUrl(t, me.userId))
 
     private fun go(url: String) = org.springframework.http.ResponseEntity.status(302).location(java.net.URI.create(url)).build<Void>()

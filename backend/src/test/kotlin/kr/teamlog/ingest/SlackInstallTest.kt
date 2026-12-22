@@ -74,6 +74,10 @@ class SlackInstallTest {
         assertEquals(true, slack.discordConnected(team, me))
         val outsider = db.sql("insert into app_user(email, display_name) values (?, 'x') returning id").param("o${System.nanoTime()}@ex.test").query(Long::class.java).single()
         kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { slack.discordConnected(team, outsider) }
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { slack.discordUninstall(team, outsider) } // R177: 끊기
+        slack.discordUninstall(team, me)
+        assertEquals(false, slack.discordConnected(team, me))
+        db.sql("insert into discord_install(team_id, guild_id) values (?, 'G1')").param(team).update()
         db.sql("insert into discord_channel(team_id, channel_id) values (?, '523456789012345678'), (?, '623456789012345678')").params(team, team).update()
         slack.discordApi = { _ -> object : DiscordApi {
             override fun messages(channel: String, after: Long) = emptyList<Map<String, Any?>>()
