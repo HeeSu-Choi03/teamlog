@@ -10,19 +10,24 @@ export function Sheet({ label, onClose, busy = false, fallback, children }: {
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const opener = useRef<Element | null>(null)
+  const downOut = useRef(false) // R122: 입력칸에서 끌다가 바깥에서 놓은 클릭으로 닫히지 않게
   useEffect(() => {
     opener.current = document.activeElement
     ref.current?.showModal()
     ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus() // React autoFocus는 showModal 전에 돌아 빗나간다
     return () => {
-      const back = opener.current instanceof HTMLElement && opener.current.isConnected ? opener.current : fallback?.()
+      // R122: 클릭해도 버튼에 포커스가 안 가는 브라우저(Safari)는 opener가 body라 화면 제목으로
+      const o = opener.current
+      const back = o instanceof HTMLElement && o !== document.body && o.isConnected ? o : fallback?.() ?? document.querySelector<HTMLElement>("main h1")
+      if (back?.tagName === "H1" && !back.hasAttribute("tabindex")) back.tabIndex = -1
       back?.focus()
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번만
   return (
     <dialog ref={ref} className="sheet" aria-labelledby={label}
       onCancel={e => { e.preventDefault(); if (!busy) onClose() }}
-      onClick={e => { if (e.target === ref.current && !busy) onClose() }}>
+      onMouseDown={e => { downOut.current = e.target === ref.current }}
+      onClick={e => { if (e.target === ref.current && downOut.current && !busy) onClose() }}>
       <div className="sheet-body">{children}</div>
     </dialog>
   )

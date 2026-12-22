@@ -148,7 +148,7 @@ export default function Todos() {
       ))}
 
       {!ro && items && (adding ? (
-        <form className="list mt" style={{ padding: "var(--s4)" }} onSubmit={add}>
+        <form className="list mt" style={{ padding: "var(--s4)" }} onKeyDown={e => { if (e.key === "Escape") e.currentTarget.querySelector<HTMLButtonElement>(".btn.ghost")?.click() }} onSubmit={add}>
           <div className="field" style={{ marginTop: 0 }}><label htmlFor="task">{mine ? "빠진 내 일" : "할 일"}</label>
             <input id="task" className="input" value={task} onChange={e => setTask(e.target.value)} maxLength={200} required autoFocus disabled={saving} /></div>
           <div className="field"><label htmlFor="due">마감일 (없으면 비워 두세요)</label>
