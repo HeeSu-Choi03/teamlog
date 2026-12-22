@@ -31,11 +31,13 @@ class AskService(private val ledger: LedgerService, private val llm: LlmClient, 
         check(db.sql("select deletion_scheduled_at is null from team where id = ?").param(teamId).query(Boolean::class.java).list().firstOrNull() ?: false) { "삭제가 예약된 팀이라 물어볼 수 없어요" }
         // R65 P3-6: AI 비용이 드는 호출이라 사람마다 하루 50번까지(장부가 비어 AI를 안 부르면 세지 않는다)
         if (decisions.isNotEmpty()) {
-            val n = db.sql("insert into ask_use(user_id, day, n) values (?, ?, 1) on conflict (user_id, day) do update set n = ask_use.n + 1 returning n")
-                .params(userId, kr.teamlog.team.RetentionService.today()).query(Int::class.java).single()
-            check(n <= DAILY) { "물어보기는 하루 ${DAILY}번까지예요. 내일 다시 물어봐 주세요" }
+            val day = kr.teamlog.team.RetentionService.today() // R134: 자정을 넘겨 실패해도 센 날에 돌려준다
+            // R134: 한도에 닿으면 더 세지 않는다(넘친 횟수가 쌓여 돌려받아도 계속 막히지 않게)
+            val n = db.sql("insert into ask_use(user_id, day, n) values (?, ?, 1) on conflict (user_id, day) do update set n = ask_use.n + 1 where ask_use.n < ? returning n")
+                .params(userId, day, DAILY).query(Int::class.java).list()
+            check(n.isNotEmpty()) { "물어보기는 하루 ${DAILY}번까지예요. 내일 다시 물어봐 주세요" }
             try { return answer(decisions, question) } catch (e: RuntimeException) {
-                db.sql("update ask_use set n = n - 1 where user_id = ? and day = ?").params(userId, kr.teamlog.team.RetentionService.today()).update()
+                db.sql("update ask_use set n = n - 1 where user_id = ? and day = ?").params(userId, day).update()
                 throw e
             }
         }
@@ -46,17 +48,20 @@ class AskService(private val ledger: LedgerService, private val llm: LlmClient, 
         if (decisions.isEmpty()) return NOT_FOUND
         // 장부 값·질문은 팀원이 쓴 글에서 온다: 구분자(<>)와 줄바꿈을 지워 프롬프트 구조를 못 깨게
         fun clean(s: String) = kr.teamlog.extract.DecisionExtractor.clean(s).trim() // R70: 꺾쇠·줄 구분·제어 문자는 추출기와 같은 기준으로
-        val book = decisions.joinToString("\n") { d ->
+        // R134: 줄 단위로 넣다 한도에서 멈춘다(반쪽 줄 없이, 넣은 결정만 근거로)
+        var size = 0
+        val sent = decisions.map { d ->
             val hist = if (d.history.size > 1) " (바뀐 과정: ${d.history.takeLast(5).joinToString(" → ") { clean(it) }})" else "" // R119: 이력은 최근 5개만
-            "#${d.id} ${clean(d.topic)}: ${clean(d.value)} [${d.status}]$hist"
-        }.take(BOOK_MAX) // ponytail: 결정이 아주 많은 팀은 뒤쪽 결정이 잘린다, 그때는 질문과 비슷한 결정만 골라 보낸다
+            d.id to "#${d.id} ${clean(d.topic)}: ${clean(d.value)} [${d.status}]$hist"
+        }.takeWhile { size += it.second.length + 1; size <= BOOK_MAX } // ponytail: 결정이 아주 많은 팀은 뒤쪽 결정이 빠진다, 그때는 질문과 비슷한 결정만 골라 보낸다
+        val book = sent.joinToString("\n") { it.second }
         val raw = llm.complete(SYSTEM, "<ledger>\n$book\n</ledger>\n<question>${clean(question)}</question>")
-        val ids = decisions.map { it.id }.toSet()
+        val ids = sent.map { it.first }.toSet()
         return try {
             val node = json.readTree(raw.substring(raw.indexOf('{').coerceAtLeast(0)))
             val used = node["decisions"]?.filter { it.isIntegralNumber }?.map { it.asLong() }?.filter { it in ids }.orEmpty()
             val text = node["answer"]?.takeIf { it.isString }?.asString()?.trim().orEmpty()
-            if (used.isEmpty() || text.isEmpty()) NOT_FOUND else Answer(text, used.distinct())
+            if (used.isEmpty() || text.isEmpty()) NOT_FOUND else Answer(text, used.distinct().take(3)) // R134: 화면 근거 카드도 3개
         } catch (e: Exception) {
             throw IllegalStateException("AI 답을 읽지 못했어요. 다시 물어봐 주세요") // R125: 실패한 호출은 하루 횟수에서 돌려준다
         }
