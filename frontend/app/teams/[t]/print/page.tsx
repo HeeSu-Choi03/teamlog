@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
 import { api, day, kstToday, type Decision, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
@@ -18,7 +18,8 @@ export default function PrintLedger() {
     Promise.all([api<Decision[]>(`/teams/${t}/decisions`), api<Todo[]>(`/teams/${t}/board`)])
       .then(([ds, todos]) => { setData({ ds, todos }); setErr(null) }).catch(e => setErr(e.message))
   }, [t, tries])
-  useEffect(() => { if (data && team) { const id = setTimeout(() => window.print(), 300); return () => clearTimeout(id) } }, [data, team])
+  const printed = useRef(false) // 팀 정보가 다시 와도(연결 복구 등) 인쇄 창은 한 번만
+  useEffect(() => { if (data && team && !printed.current) { const id = setTimeout(() => { printed.current = true; window.print() }, 300); return () => clearTimeout(id) } }, [data, team])
 
   if (err) return <main id="main" className="body"><LoadError what="장부를" retry={() => setTries(n => n + 1)} /></main>
   if (!data || !team) return <main id="main" className="body"><div className="skel" /></main>
