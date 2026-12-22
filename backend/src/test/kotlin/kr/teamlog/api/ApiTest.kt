@@ -82,6 +82,9 @@ class ApiTest {
             .andExpect(status().isOk).andExpect(jsonPath("$.applied").value(true))
         mvc.perform(post("/api/teams/$t/notes?consent=upload-2026-12").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content(note("17일", now.minusHours(3).toString())))
             .andExpect(status().isOk).andExpect(jsonPath("$.applied").value(false))
+        // R92: 값에 보이지 않는 글자·줄바꿈은 거절(장부·프롬프트 구조를 흔들지 않게)
+        for (bad in listOf("18\\u202E일", "18\\u200B일", "18\\n일")) mvc.perform(post("/api/teams/$t/notes?consent=upload-2026-12").header("X-Dev-User", hr).contentType(MediaType.APPLICATION_JSON).content(note(bad, now.minusHours(1).toString())))
+            .andExpect(status().isBadRequest)
         mvc.perform(post("/api/teams/$t/uploads/kakao?consent=upload-2026-12").header("X-Dev-User", hr).contentType(MediaType.TEXT_PLAIN).content("형식 아님")).andExpect(status().`is`(422)).andExpect(jsonPath("$.code").value("NOT_KAKAO"))
         mvc.perform(post("/api/teams/$t/leave").header("X-Dev-User", mj)).andExpect(status().isConflict) // 마지막 정리 담당
         mvc.perform(get("/api/teams/$t/members").header("X-Dev-User", hr)).andExpect(status().isOk).andExpect(jsonPath("$.length()").value(2))
