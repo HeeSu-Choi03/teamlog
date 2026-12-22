@@ -220,7 +220,7 @@ export default function Ledger() {
               <div className="topic"><span><Hi text={d.topic} q={q} /></span>
                 <span className={`tag${d.proposed && hide ? " warn" : d.status === "CONFIRMED" ? " ok" : d.status === "AI_CONFIDENT" ? " guess" : ""}`}>{d.status === "CONFIRMED" && <Icon n="check" />}{d.proposed ? (hide ? "바뀌었을 수 있어요" : "바뀐 값 확인") : d.status === "CONFIRMED" && d.confirmedBy ? `${d.confirmedBy} 확인` : LABEL[d.status]}</span></div>
               <div className="now"><Hi text={d.value} q={q} /></div>
-              {d.history.length > 1 && <div className="was">{d.history[d.history.length - 2]}</div>}
+              {d.history.length > 1 && <div className="was"><span className="sr-only">이전 </span>{d.history[d.history.length - 2]}</div>}
             </Link>
           ))}
         </div>

@@ -38,6 +38,10 @@ class DataRequestTest {
         assertFailsWith<IllegalArgumentException> { send(detail = "본문\u202E") }
         send(detail = "줄바꿈\t탭\n은 괜찮다") // 줄바꿈·탭은 허용
         db.sql("delete from data_request").update()
+        repeat(10) { svc.submit("ACCESS", "하린", "ip$it-${System.nanoTime()}@ex.test", "", "하린", "x", ip = "10.7.7.7") }
+        assertFailsWith<IllegalStateException> { svc.submit("ACCESS", "하린", "ip-x${System.nanoTime()}@ex.test", "", "하린", "x", ip = "10.7.7.7") } // R113: 한 IP 하루 10건
+        svc.submit("ACCESS", "하린", "ip-y${System.nanoTime()}@ex.test", "", "하린", "x", ip = "10.7.7.8")
+        db.sql("delete from data_request").update()
         db.sql("insert into data_request(kind, name, contact, team_hint, chat_name, detail, due_on) select 'ACCESS', 'n', 'c' || g || '@ex.test', '', '', '', current_date from generate_series(1, 300) g").update()
         val e = assertFailsWith<IllegalStateException> { send() }
         assertEquals("지금은 요청을 받을 수 없어요. 내일 다시 보내 주세요", e.message)

@@ -114,7 +114,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
         <h2>걸린 할 일</h2>
         <div className="list">
           {todos.map(x => <div key={x.id} className="row">
-            <div className="topic"><span style={x.done ? { textDecoration: "line-through" } : undefined}>{x.task}</span>{x.recheck && <span className="tag guess">다시 확인</span>}</div>
+            <div className="topic"><span style={x.done ? { textDecoration: "line-through" } : undefined}>{x.task}</span>{x.done && <span className="tag">끝남</span>}{x.recheck && <span className="tag guess">다시 확인</span>}</div>
             <div className="sub">{x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"}{x.due && `, ${day(x.due)}까지`}</div>
           </div>)}
         </div>

@@ -70,7 +70,7 @@ export default function TeamTab() {
     if (busy) return false
     setBusy(true); setErr(null)
     try { await fn(); if (done) toast(done); load(); return true }
-    catch (x) { setErr((x as Error).message); toast((x as Error).message); return false } finally { setBusy(false) }
+    catch (x) { setErr((x as Error).message); toast((x as Error).message); return false } finally { setBusy(false) } // 위 알림은 화면 위에 있어 내려와 있을 때도 보이게 토스트를 같이 둔다
   }
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
@@ -142,9 +142,9 @@ export default function TeamTab() {
               <div style={{ fontWeight: 700 }}>{p.writtenName}님이 들어오려 해요</div>
               {p.requestedAt && <div className="sub" style={{ margin: 0 }}>{day(p.requestedAt)} {p.requestedAt.slice(11, 16)} 요청</div>}
               <div className="field" style={{ marginTop: 8 }}><label htmlFor={`c${p.id}`}>연결할 대화 속 이름</label>
-                <input id={`c${p.id}`} className="input" maxLength={50} list={`cl${p.id}`} value={names[p.id] ?? p.writtenName} onChange={e => setNames({ ...names, [p.id]: e.target.value })} />
+                <input id={`c${p.id}`} className="input" maxLength={50} list={`cl${p.id}`} value={names[p.id] ?? p.writtenName} onChange={e => setNames({ ...names, [p.id]: e.target.value })} aria-describedby={`ch${p.id}`} />
                 <datalist id={`cl${p.id}`}>{chat.filter(c => !c.linked).map(c => <option key={c.name} value={c.name} />)}</datalist>
-                <p className="help">{chatErr ? "대화 속 이름을 불러오지 못했어요. 직접 적어 주세요" : chat.length === 0 ? "아직 올린 대화가 없어요" : hit ? `이 이름의 마지막 메시지 ${day(hit.lastAt)} ${hit.lastAt.slice(11, 16)}${hit.linked ? ", 이미 팀원에 이어진 이름이에요" : ""}` : "올린 대화에 없는 이름이에요"}{same > 0 ? `. 같은 이름의 다른 요청 ${same}개` : ""}</p></div>
+                <p className="help" id={`ch${p.id}`}>{chatErr ? "대화 속 이름을 불러오지 못했어요. 직접 적어 주세요" : chat.length === 0 ? "아직 올린 대화가 없어요" : hit ? `이 이름의 마지막 메시지 ${day(hit.lastAt)} ${hit.lastAt.slice(11, 16)}${hit.linked ? ", 이미 팀원에 이어진 이름이에요" : ""}` : "올린 대화에 없는 이름이에요"}{same > 0 ? `. 같은 이름의 다른 요청 ${same}개` : ""}</p></div>
               {isEnded(team) && <p className="help">끝난 팀이라 승인할 수 없어요</p>}
               <div className="acts">
                 <button className="btn primary sm" disabled={!approver || isLocked(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
@@ -192,7 +192,7 @@ export default function TeamTab() {
       <div className="list">
         {members.map(m => (
           <div key={m.id} className="stat" style={{ flexWrap: "wrap" }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: "1 0 auto", maxWidth: "100%" }}><span className="av">{Array.from(m.chatName ?? m.writtenName)[0]}</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: "1 0 auto", maxWidth: "100%" }}><span className="av" aria-hidden="true">{Array.from(m.chatName ?? m.writtenName)[0]}</span>
               <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{m.chatName ?? m.writtenName}</span>{m.role === "ORGANIZER" && <span className="tag">정리 담당</span>}</span>
             {live && m.id !== team?.memberId && (
               <span style={{ display: "flex", gap: 4, marginLeft: "auto" }}>

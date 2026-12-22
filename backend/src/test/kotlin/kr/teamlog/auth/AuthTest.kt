@@ -161,10 +161,13 @@ class AuthTest {
     private fun start(mail: String, ip: String) = mvc.perform(post("/api/auth/email/start").with { it.remoteAddr = ip; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail"}"""))
 
     @Test
-    fun `같은 메일은 +태그를 바꿔도 시간당 다섯 번까지만 코드를 보낸다`() {
+    fun `같은 메일은 +태그를 바꿔도 한 곳에서 시간당 다섯 번, 모두 합쳐 열다섯 번까지만 코드를 보낸다`() {
         val n = System.nanoTime()
-        repeat(5) { start("t$n+$it@ex.test", "10.1.1.$it").andExpect(status().isOk) }
-        start("t$n+9@ex.test", "10.1.1.9").andExpect(status().isConflict)
+        repeat(5) { start("t$n+$it@ex.test", "10.1.1.1").andExpect(status().isOk) }
+        start("t$n+9@ex.test", "10.1.1.1").andExpect(status().isConflict)
+        start("t$n@ex.test", "10.1.2.1").andExpect(status().isOk) // R113: 남이 다섯 번 채워도 본인은 다른 곳에서 받는다
+        repeat(9) { start("t$n@ex.test", "10.1.3.$it").andExpect(status().isOk) }
+        start("t$n@ex.test", "10.1.4.1").andExpect(status().isConflict) // 주소 전체 15번
         start("o$n@ex.test", "10.1.1.9").andExpect(status().isOk) // 다른 메일은 그대로
     }
 

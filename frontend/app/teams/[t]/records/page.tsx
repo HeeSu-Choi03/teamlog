@@ -244,7 +244,7 @@ export default function Records() {
             }}>
             <label htmlFor="f">카톡에서 내보낸 대화 파일(.txt)<span className="wide-only">을 여기에 끌어다 놓거나 고르세요</span></label>
             <input id="f" type="file" accept=".txt,text/plain" className="input" style={{ paddingTop: 10 }} onChange={e => { pick(e.target.files?.[0]); e.target.value = "" }} />
-            {fileName && <p className="help">고른 파일: {fileName}</p>}
+            <p className="help" role="status">{fileName && `고른 파일: ${fileName}`}</p>
           </div>
         </>}
         {mode === "paste" && <>
@@ -302,7 +302,7 @@ export default function Records() {
       <h2>정리</h2>
       <p className="sub" style={{ marginTop: 0 }}>올린 대화에서 바뀐 결정과 할 일을 찾아요. 대화가 많으면 몇 분 걸려요</p>
       {job?.status === "RUNNING" && !watch
-        ? <div className="info mt" role="status"><span>정리하는 중{job.total ? ` (${job.done.toLocaleString()}/${job.total.toLocaleString()})` : ""}</span><button className="btn sm" onClick={() => setWatch(true)}>진행 보기</button></div>
+        ? <div className="info mt"><span><span role="status">정리하는 중</span><span aria-hidden="true">{job.total ? ` (${job.done.toLocaleString()}/${job.total.toLocaleString()})` : ""}</span></span><button className="btn sm" onClick={() => setWatch(true)}>진행 보기</button></div>
         : job?.status === "FAILED" && !watch
         ? <div className="info mt" role="alert"><span>정리를 끝내지 못했어요</span><button className="btn sm" onClick={summarize} disabled={busy}>다시 시도</button></div>
         : <button className={`btn${result ? " primary" : ""} block mt`} onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "시작하는 중" : "지금 정리하기"}</button>}

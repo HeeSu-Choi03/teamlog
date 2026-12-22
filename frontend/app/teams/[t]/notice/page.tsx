@@ -30,6 +30,7 @@ export default function Notice() {
     setErr(null)
     if (!manual) try { await navigator.clipboard.writeText(msg) } catch { setManual(true); setErr("복사하지 못했어요. 메시지를 길게 눌러 복사한 뒤 아래 버튼을 눌러 주세요"); return }
     setCopied(true)
+    requestAnimationFrame(() => document.getElementById("posted")?.focus()) // R114: 사라진 복사 버튼 대신 다음 할 일로
   }
   const refreshTeam = useContext(TeamRefresh)
   async function posted() {
@@ -58,7 +59,7 @@ export default function Notice() {
       <div className="foot">
         {copied || manual
           ? <>{!manual && <button className="btn" onClick={copy}><Icon n="copy" />다시 복사</button>}
-              <button className="btn primary" onClick={posted} disabled={done}>{org ? "단톡방에 올렸어요" : "다 했어요"}</button></>
+              <button id="posted" className="btn primary" onClick={posted} disabled={done}>{org ? "단톡방에 올렸어요" : "다 했어요"}</button></>
           : <button className="btn primary" onClick={copy} disabled={!team || !token}><Icon n="copy" />메시지 복사</button>}
       </div>
     </main>

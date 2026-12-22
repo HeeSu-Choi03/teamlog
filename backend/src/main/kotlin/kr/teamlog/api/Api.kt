@@ -283,8 +283,8 @@ class LedgerApi(private val ledger: LedgerService, private val jobs: kr.teamlog.
 /** 가입 없이 쓰는 열람·삭제 요청(로그인 없음) */
 @RestController
 class DataRequestApi(private val requests: kr.teamlog.team.DataRequestService) {
-    @PostMapping("/api/data-requests") fun submit(@RequestBody b: NewDataRequest) =
-        mapOf("dueOn" to requests.submit(b.kind, b.name, b.contact, b.teamHint, b.chatName, b.detail))
+    @PostMapping("/api/data-requests") fun submit(@RequestBody b: NewDataRequest, req: jakarta.servlet.http.HttpServletRequest) =
+        mapOf("dueOn" to requests.submit(b.kind, b.name, b.contact, b.teamHint, b.chatName, b.detail, req.remoteAddr ?: ""))
 }
 
 data class EmailStart(val email: String)

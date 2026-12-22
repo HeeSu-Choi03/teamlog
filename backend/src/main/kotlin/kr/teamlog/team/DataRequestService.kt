@@ -19,7 +19,7 @@ class DataRequestService(private val db: JdbcClient) {
     private val hidden = Regex("[\\p{Cc}\\p{Cf}&&[^\\n\\t]]")
 
     @org.springframework.transaction.annotation.Transactional
-    fun submit(kind: String, name: String, contact: String, teamHint: String, chatName: String, detail: String): LocalDate {
+    fun submit(kind: String, name: String, contact: String, teamHint: String, chatName: String, detail: String, ip: String = ""): LocalDate {
         require(kind == "ACCESS" || kind == "DELETE") { "열람과 삭제 중에 골라 주세요" }
         require(name.isNotBlank() && name.length <= 50) { "이름을 50자까지 적어 주세요" }
         require(email.matches(contact.trim()) && contact.length <= 200) { "답을 받을 메일 주소를 적어 주세요" }
@@ -31,12 +31,14 @@ class DataRequestService(private val db: JdbcClient) {
         val today = db.sql("select count(*) from data_request where lower(regexp_replace(trim(contact), '\\+[^@]*@', '@')) = ? and created_at > now() - interval '1 day'")
             .param(key).query(Long::class.java).single()
         check(today < 3) { "요청이 너무 많아요. 내일 다시 보내 주세요" }
-        // 연락처를 바꿔 가며 도배하지 못하게 전체 하루 상한(S-15). ponytail: IP별 한도는 요청에 IP를 남기게 되면
+        // R113: 연락처를 바꿔 가며 한 곳에서 전체 상한을 채우지 못하게 IP별 하루 10건
+        if (ip.isNotBlank()) check(db.sql("select count(*) from data_request where ip = ? and created_at > now() - interval '1 day'").param(ip).query(Long::class.java).single() < 10) { "요청이 너무 많아요. 내일 다시 보내 주세요" }
+        // 연락처를 바꿔 가며 도배하지 못하게 전체 하루 상한(S-15)
         val all = db.sql("select count(*) from data_request where created_at > now() - interval '1 day'").query(Long::class.java).single()
         check(all < 300) { "지금은 요청을 받을 수 없어요. 내일 다시 보내 주세요" }
         val due = LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(10)
-        db.sql("insert into data_request(kind, name, contact, team_hint, chat_name, detail, due_on) values (?, ?, ?, ?, ?, ?, ?)")
-            .params(kind, name.trim(), contact.trim(), teamHint.trim(), chatName.trim(), detail.trim(), due).update()
+        db.sql("insert into data_request(kind, name, contact, team_hint, chat_name, detail, due_on, ip) values (?, ?, ?, ?, ?, ?, ?, ?)")
+            .params(kind, name.trim(), contact.trim(), teamHint.trim(), chatName.trim(), detail.trim(), due, ip).update()
         return due
     }
 }
