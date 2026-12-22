@@ -27,7 +27,7 @@ export default function Ledger() {
     setExportErr(null); setExporting(true)
     try { await downloadLedger(t, team?.name) } catch { setExportErr("내보내지 못했어요. 잠시 뒤 다시 해 주세요") } finally { setExporting(false) }
   }
-  const [f, setF] = useState<"all" | "check" | "changed">("all")
+  const [f, setF] = useState<"all" | "check" | "changed" | "mine">("all")
   const [q, setQ] = useState("")
   const [answer, setAnswer] = useState<{ text: string; decisionIds: number[]; error?: boolean } | null>(null)
   const [asking, setAsking] = useState(false)
@@ -62,12 +62,16 @@ export default function Ledger() {
   const hide = member && !isEnded(team) // 끝난 팀은 확인할 수 없으니 팀원에게도 모두 보인다
   const [until, setUntil] = useState<string | null>(null)
   const [mine, setMine] = useState(0)
+  const [myDs, setMyDs] = useState<number[]>([]) // '내 관련': 내 할 일이 걸린 결정
   const [skip, setSkip] = useState<number[]>([])
+  const [joined, setJoined] = useState<number | null>(null) // A7 빈 팀 홈의 팀원 줄
+  const empty = ds?.length === 0
+  useEffect(() => { if (empty && team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/members`).then(m => setJoined(m.length)).catch(() => {}) }, [empty, team, t])
   // sessionStorage는 브라우저에만 있어 첫 렌더 뒤에 읽는다(ledger: 접두어라 로그아웃 때 같이 지워진다)
   useEffect(() => { try { setSkip(JSON.parse(sessionStorage.getItem(`ledger:skip:${t}`) ?? "[]")) } catch {} }, [t]) // eslint-disable-line react-hooks/set-state-in-effect
   useEffect(() => {
     api<{ coveredUntil: string | null }>(`/teams/${t}/sources/until`).then(x => setUntil(x.coveredUntil)).catch(() => {})
-    api<{ done: boolean }[]>(`/teams/${t}/board?mine=true`).then(x => setMine(x.filter(i => !i.done).length)).catch(() => {})
+    api<Todo[]>(`/teams/${t}/board?mine=true`).then(x => { setMine(x.filter(i => !i.done).length); setMyDs(x.flatMap(i => i.decisionId ? [i.decisionId] : [])) }).catch(() => {})
   }, [t])
   const unsure = (ds ?? []).filter(d => d.status === "NEEDS_CHECK")
   const q1 = hide && !savedAt ? unsure.find(d => !skip.includes(d.id)) : undefined
@@ -85,12 +89,12 @@ export default function Ledger() {
   // 팀원은 어긋난 말이 없으면 '바뀌었을 수 있어요' 칩이 사라지므로 전체로
   const fe = hide && f === "check" && !(ds ?? []).some(d => d.status === "CONFIRMED" && d.proposed) ? "all" : f
   const shown = useMemo(() => (ds ?? []).filter(d => !(hide && d.status === "NEEDS_CHECK") &&
-    (fe === "all" || (fe === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (fe === "changed" && d.history.length > 1)) &&
-    (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, fe, q, hide])
+    (fe === "all" || (fe === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (fe === "changed" && d.history.length > 1) || (fe === "mine" && myDs.includes(d.id))) &&
+    (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, fe, q, hide, myDs])
   const cur = wide ? ((ds ?? []).find(x => x.id === sel) ?? shown[0]) : undefined // 고른 결정은 필터에서 빠져도 그대로 둔다
   const clashes = (ds ?? []).filter(d => d.status === "CONFIRMED" && d.proposed) // B6: 확인된 결정과 다른 말이 새로 나옴
   const clash = clashes[0]
-  const count = (k: typeof f) => (ds ?? []).filter(d => !(hide && d.status === "NEEDS_CHECK")).filter(d => k === "all" || (k === "check" ? d.status === "NEEDS_CHECK" || d.proposed : d.history.length > 1)).length
+  const count = (k: typeof f) => (ds ?? []).filter(d => !(hide && d.status === "NEEDS_CHECK")).filter(d => k === "all" || (k === "check" ? d.status === "NEEDS_CHECK" || d.proposed : k === "mine" ? myDs.includes(d.id) : d.history.length > 1)).length
 
   // B10: 검색어가 있으면 할 일도 함께 찾는다(처음 한 번만 받아 둔다)
   const [todos, setTodos] = useState<Todo[] | null>(null)
@@ -130,7 +134,7 @@ export default function Ledger() {
       <div aria-live="polite">{answer && <AnswerCard t={t} answer={answer} ds={ds ?? []} hide={hide} />}</div>
 
       <div className="chips" role="tablist" onKeyDown={arrowKeys}>
-        {([["all", "전체"], ["check", hide ? "바뀌었을 수 있어요" : "확인 필요"], ["changed", "바뀐 것"]] as const).filter(([k]) => !hide || k !== "check" || clashes.length > 0).map(([k, l]) =>
+        {([["all", "전체"], ["check", hide ? "바뀌었을 수 있어요" : "확인 필요"], ["changed", "바뀐 것"], ["mine", "내 관련"]] as const).filter(([k]) => (!hide || k !== "check" || clashes.length > 0) && (k !== "mine" || myDs.length > 0)).map(([k, l]) =>
           <button key={k} role="tab" aria-selected={fe === k} tabIndex={fe === k ? 0 : -1} className={`chip${fe === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
       </div>
 
@@ -142,6 +146,7 @@ export default function Ledger() {
           <p style={{ marginTop: 4, overflowWrap: "anywhere" }}>{clash.topic}: 대화에서 &ldquo;{clash.proposed}&rdquo;</p>
           <p style={{ overflowWrap: "anywhere" }}>확인된 결정 <b>{clash.value}</b></p>
           <div className="acts"><Link className="btn sm" href={`/teams/${t}/d/${clash.id}`} onClick={e => { if (wide) { e.preventDefault(); setSel(clash.id) } }}>결정 보기</Link>
+            {!isEnded(team) && !savedAt && <button className="btn ghost sm" disabled={qBusy} onClick={() => sure(clash)}>괜찮아요</button>}
             {clashes.length > 1 && <button className="btn ghost sm" onClick={() => setF("check")}>외 {clashes.length - 1}건 보기</button>}</div>
         </div>
       )}
@@ -153,7 +158,11 @@ export default function Ledger() {
         <div className="empty">
           <p>아직 정리된 결정이 없어요</p>
           <p className="sub">단톡방 대화를 올리면 바뀐 결정을 모아 드려요</p>
-          <Link className="btn primary mt" href={`/teams/${t}/records`}><Icon n="up" />대화 올리기</Link>
+          <div className="acts mt" style={{ justifyContent: "center" }}>
+            <Link className="btn primary" href={`/teams/${t}/records`}><Icon n="up" />단톡 대화 올리기</Link>
+            <Link className="btn" href={`/teams/${t}/records?m=meeting`}>회의 기록 올리기</Link>
+          </div>
+          {team?.role === "ORGANIZER" && joined !== null && <p className="sub mt">{joined > 1 ? `들어온 팀원 ${joined - 1}명` : "아직 들어온 팀원이 없어요"}. <Link href={`/teams/${t}/team?s=invite`}>초대 링크 보기</Link></p>}
         </div>
       )}
       {ds && ds.length > 0 && shown.length === 0 && !answer && <div className="empty"><p>{hide && !q.trim() && fe === "all" ? "아직 확인된 결정이 없어요" : "맞는 결정이 없어요"}</p></div>}

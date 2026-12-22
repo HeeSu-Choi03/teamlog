@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api, ApiError, arrowKeys, day, useMedia, isEnded, UPLOAD_CONSENT, type IngestResult, type Plan, type Team } from "@/lib/api"
+import { api, ApiError, arrowKeys, day, useMedia, isEnded, UPLOAD_CONSENT, type IngestResult, type Member, type Plan, type Team } from "@/lib/api"
 import { Check } from "@/components/Check"
 import { useTeam, useUploadsFrom } from "@/components/team"
 
@@ -40,7 +40,12 @@ export default function Records() {
   const [mode, setMode] = useState<"file" | "paste" | "meeting">("file")
   const [text, setText] = useState(""); const [fileName, setFileName] = useState("")
   const [date, setDate] = useState(today())
-  const [start, setStart] = useState(hourAgo()); const [att, setAtt] = useState(""); const [ext, setExt] = useState("")
+  const [start, setStart] = useState(hourAgo()); const [att, setAtt] = useState<string[]>([]); const [ext, setExt] = useState("")
+  // C2: 참석자는 팀원 칩으로 고른다(이름을 손으로 맞춰 쓰다 틀리면 화자를 못 잇는다)
+  const [names, setNames] = useState<string[] | null>(null)
+  useEffect(() => { api<Member[]>(`/teams/${t}/members`).then(ms => setNames(ms.flatMap(m => m.chatName ? [m.chatName] : []))).catch(() => setNames([])) }, [t])
+  // A7 빈 팀 홈의 '회의 기록 올리기'에서 오면 회의 기록으로
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("m") === "meeting") Promise.resolve().then(() => setMode("meeting")) }, [])
   const [busy, setBusy] = useState(false)
   const [over, setOver] = useState(false) // W5 파일을 끌어 올리는 중
   const wide = useMedia("(min-width:1024px)")
@@ -84,7 +89,7 @@ export default function Records() {
       const q = `?consent=${UPLOAD_CONSENT}`
       const r = mode === "file" ? await api<IngestResult>(`/teams/${t}/uploads/kakao${q}${ok}`, { text })
         : mode === "paste" ? await api<IngestResult>(`/teams/${t}/uploads/paste${q}`, { body: { text, date } })
-        : await api<IngestResult>(`/teams/${t}/uploads/meeting${q}`, { body: { text, startedAt: `${start}:00`, attendees: split(att), externals: split(ext) } })
+        : await api<IngestResult>(`/teams/${t}/uploads/meeting${q}`, { body: { text, startedAt: `${start}:00`, attendees: att, externals: split(ext) } })
       setResult(`새 메시지 ${r.added}개를 넣었어요` + (r.duplicate ? `, 이미 있던 ${r.duplicate}개는 건너뛰었어요` : "") + (r.excluded ? `, 빼기를 요청한 ${r.excluded}개는 넣지 않았어요` : ""))
       setText(""); setFileName(""); setOkd(""); setStop(null); setTold(false); setAbroad(false) // 동의는 올리기마다
     } catch (x) {
@@ -230,7 +235,10 @@ export default function Records() {
         </>}
         {mode === "meeting" && <>
           <div className="field"><label htmlFor="s">회의 시작</label><input id="s" type="datetime-local" className="input" value={start} max={hourAgo().slice(0, 11) + "23:59"} onChange={e => setStart(e.target.value)} /></div>
-          <div className="field"><label htmlFor="a">참석한 팀원 (단톡방 이름, 쉼표로)</label><input id="a" className="input" value={att} onChange={e => setAtt(e.target.value)} /></div>
+          <fieldset className="field"><legend>참석한 팀원</legend>
+            {names === null ? <div className="skel" /> : names.length === 0 ? <p className="help">대화 속 이름이 이어진 팀원이 없어요. 팀 밖 참석자 칸에 적어 주세요</p>
+              : <div className="chips">{names.map(n => <button key={n} type="button" aria-pressed={att.includes(n)} className={`chip${att.includes(n) ? " on" : ""}`} onClick={() => setAtt(a => a.includes(n) ? a.filter(x => x !== n) : [...a, n])}>{n}</button>)}</div>}
+          </fieldset>
           <div className="field"><label htmlFor="x">팀 밖 참석자 (선택)</label><input id="x" className="input" value={ext} onChange={e => setExt(e.target.value)} placeholder="교수님" /></div>
           <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>
         </>}
