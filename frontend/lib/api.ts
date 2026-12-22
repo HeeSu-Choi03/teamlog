@@ -51,6 +51,7 @@ export type Team = {
   ended: boolean; extended: boolean; rawPurgeOn: string; teamPurgeOn: string // 끝남·지우는 날은 서버가 정한다
   uploadsFrom: string | null // 단톡에 알린(A6) 뒤 대화를 올릴 수 있는 때, 알리기 전이면 null
   invite: string | null // 참여 링크 토큰(승인된 팀원 모두, 새로 만들기는 정리 담당만)
+  anyoneApproves?: boolean // D4 팀원 누구나 승인
 }
 /** 올리기 화면의 두 가지 동의 문구 버전(서버 UPLOAD_CONSENT와 같아야 받는다) */
 export const UPLOAD_CONSENT = "upload-2026-12"

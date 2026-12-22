@@ -22,6 +22,7 @@ export default function TeamTab() {
   const org = team?.role === "ORGANIZER"
   const refreshTeam = useContext(TeamRefresh)
   const live = org && !isEnded(team) // 끝난 팀은 읽기 전용: 바꾸는 버튼을 숨긴다(나가기·내 메시지 빼기는 남김)
+  const approver = org || !!team?.anyoneApproves // D4: 팀이 '누구나'로 두면 팀원도 승인
   const raw = useSearchParams().get("s") // D1: 없으면 메뉴, 있으면 그 하위 화면
   const wide = useMedia("(min-width:1024px)") // W7: 넓은 화면은 왼쪽 메뉴 + 오른쪽 하위 화면(기본 멤버)
   const sec = (raw && raw in TITLE && (org || !["invite", "reports", "info"].includes(raw)) ? raw : null) ?? (wide ? "members" : null)
@@ -49,9 +50,9 @@ export default function TeamTab() {
     api<{ until: string | null }>(`/teams/${t}/sources/kakao`).then(x => setKakaoUntil(x.until ?? "")).catch(() => setKakaoUntil("?"))
     api<{ account: string; name: string }[]>(`/teams/${t}/accounts/unlinked`).then(setAccounts).catch(() => {})
     api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(fail)
-    if (org) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(fail)
+    if (approver) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(fail)
     if (org) api<typeof reports>(`/teams/${t}/reports`).then(setReports).catch(fail)
-  }, [t, org])
+  }, [t, org, approver])
   useEffect(() => { load() }, [load])
 
   const [busy, setBusy] = useState(false)
@@ -84,7 +85,7 @@ export default function TeamTab() {
       {wide && <nav className="subnav" aria-label="팀 설정">
         {Object.entries(TITLE).filter(([k]) => (org || !["invite", "reports", "info"].includes(k)) && (k !== "reports" || reports.length > 0 || sec === "reports"))
           .map(([k, v]) => <Link key={k} href={`?s=${k}`} aria-current={sec === k ? "page" : undefined}>{v}
-            {k === "members" && org && pending.length > 0 && <span className="meta">승인 대기 {pending.length}</span>}
+            {k === "members" && approver && pending.length > 0 && <span className="meta">승인 대기 {pending.length}</span>}
             {k === "reports" && !failed && <span className="meta">{reports.length}건</span>}</Link>)}
         {team && <p className="sub">{team.name}<br />{org ? "정리 담당" : "팀원"}, {day(team.endsOn)}까지</p>}
       </nav>}
@@ -105,7 +106,7 @@ export default function TeamTab() {
       {!sec && <>
         <div className="list mt">
           {org && <Link className="row go" href="?s=info"><span style={{ minWidth: 0 }}>팀 정보<span className="sub" style={{ display: "block", margin: 0, overflowWrap: "anywhere" }}>{team?.name}, {team && day(team.endsOn)}까지</span></span><Icon n="chev" /></Link>}
-          <Link className="row go" href="?s=members"><span>멤버</span><span className="meta">{failed ? "" : `${members.length}명`}{!failed && org && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
+          <Link className="row go" href="?s=members"><span>멤버</span><span className="meta">{failed ? "" : `${members.length}명`}{!failed && approver && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
           {!org && link && !isEnded(team) && <button className="row go" onClick={() => navigator.clipboard.writeText(link).then(() => toast("링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요"))}><span>초대 링크 복사</span><Icon n="chev" /></button>}
@@ -118,7 +119,7 @@ export default function TeamTab() {
         {!org && members.some(m => m.role === "ORGANIZER") && <p className="sub mt">변경은 정리 담당({members.filter(m => m.role === "ORGANIZER").map(m => m.chatName ?? m.writtenName).join(", ")})에게 요청해요</p>}
       </>}
 
-      {sec === "members" && org && pending.length > 0 && <>
+      {sec === "members" && approver && pending.length > 0 && <>
         <h2>승인을 기다리는 사람 {pending.length}</h2>
         <div className="list">
           {pending.map(p => (
@@ -127,8 +128,8 @@ export default function TeamTab() {
               <div className="field" style={{ marginTop: 8 }}><label htmlFor={`c${p.id}`}>단톡방에서 이 사람 이름</label>
                 <input id={`c${p.id}`} className="input" value={names[p.id] ?? p.writtenName} onChange={e => setNames({ ...names, [p.id]: e.target.value })} /></div>
               <div className="acts">
-                <button className="btn primary sm" disabled={!live} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
-                <button className="btn sm" disabled={!live} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }))}>거절</button>
+                <button className="btn primary sm" disabled={!approver || isEnded(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
+                <button className="btn sm" disabled={!approver || isEnded(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }))}>거절</button>
               </div>
             </div>
           ))}
@@ -152,7 +153,7 @@ export default function TeamTab() {
 
       {sec === "reports" && org && reports.length === 0 && <p className="sub">처리할 신고가 없어요</p>}
       {sec === "members" && <>
-      {org && pending.length > 0 && <h2>멤버</h2>}
+      {approver && pending.length > 0 && <h2>멤버</h2>}
       {wide ? (
         <div className="list"><table className="tbl" aria-label="멤버">
           <thead><tr><th>단톡 속 이름</th><th>적은 이름</th><th>역할</th><th>들어온 날</th>{org && <th><span className="sr-only">바꾸기</span></th>}</tr></thead>
@@ -189,6 +190,14 @@ export default function TeamTab() {
         <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
           <button className="btn sm" onClick={() => navigator.clipboard.writeText(link).then(() => toast("링크를 복사했어요"))}><Icon n="copy" />복사</button></div>
         <Link className="row go list mt" href={`/teams/${t}/notice`}><span>단톡방에 알릴 메시지</span><Icon n="chev" /></Link>
+        <fieldset className="field mt2"><legend>누가 승인할 수 있나요</legend>
+          <div className="list">
+            {([[false, "정리 담당만", members.filter(m => m.role === "ORGANIZER").map(m => m.chatName ?? m.writtenName).join(", ")], [true, "들어온 팀원 누구나", null]] as const).map(([v, l, sub]) =>
+              <label key={l} className="row" style={{ display: "flex", gap: 12, alignItems: "center", cursor: "pointer" }}>
+                <input type="radio" name="appr" value={String(v)} checked={!!team?.anyoneApproves === v} disabled={busy || !live} style={{ width: 20, height: 20, accentColor: "var(--accent)" }}
+                  onChange={() => act(async () => { await api(`/teams/${t}/approvers`, { method: "PUT", body: { anyone: v } }); refreshTeam() }, "승인할 수 있는 사람을 바꿨어요")} />
+                <span>{l}{sub && <span className="sub" style={{ display: "block", margin: 0 }}>{sub}</span>}</span></label>)}
+          </div></fieldset>
         <button className="btn block mt" disabled={busy || !live} onClick={() => confirm("링크를 새로 만들까요? 지금 링크로는 더 들어올 수 없어요") &&
           act(async () => { const r = await api<{ invite: string }>(`/teams/${t}/invite/reset`, { method: "POST" }); setInvite(r.invite); refreshTeam() }, "새 링크를 만들었어요. 단톡 공지도 바꿔 주세요")}>새 링크 만들기</button>
       </>}

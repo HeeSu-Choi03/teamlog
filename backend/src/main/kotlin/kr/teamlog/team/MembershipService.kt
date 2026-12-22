@@ -144,7 +144,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     /** 내가 승인된 팀 목록(로그인 직후 어느 팀으로 갈지): id, 이름, 내 역할, 끝나는 날, 삭제 예약 시각, 내 팀원 id */
     fun myTeams(userId: Long): List<Map<String, Any?>> =
         db.sql("""select t.id, t.name, m.role, t.ends_on, t.deletion_scheduled_at, m.id, t.ends_on_extended, t.noticed_at + interval '6 hours',
-                         t.invite_token from team t join team_member m on m.team_id = t.id
+                         t.invite_token, t.anyone_approves from team t join team_member m on m.team_id = t.id
                   where m.user_id = ? and m.status = 'APPROVED' order by t.ends_on desc, t.id""").param(userId)
             .query { rs, _ -> mapOf("id" to rs.getLong(1), "name" to rs.getString(2), "role" to rs.getString(3),
                 "endsOn" to rs.getObject(4, java.time.LocalDate::class.java), "deletionAt" to rs.getObject(5, java.time.OffsetDateTime::class.java), "memberId" to rs.getLong(6)).let { m ->
@@ -153,6 +153,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
                     m + mapOf("ended" to ends.isBefore(RetentionService.today()), "extended" to rs.getBoolean(7),
                         "uploadsFrom" to rs.getObject(8, java.time.OffsetDateTime::class.java), // 단톡에 알린 뒤 대화를 올릴 수 있는 때(알리기 전이면 null)
                         "invite" to rs.getString(9), // 참여 링크 토큰(승인된 팀원 모두. 새로 만들기는 정리 담당만)
+                        "anyoneApproves" to rs.getBoolean(10),
                         "rawPurgeOn" to RetentionService.rawPurgeDay(ends), "teamPurgeOn" to RetentionService.teamPurgeDay(ends))
                 } }.list()
 
@@ -178,10 +179,24 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     fun requireOrganizer(teamId: Long, userId: Long): Member =
         requireApproved(teamId, userId).takeIf { it.role == "ORGANIZER" } ?: throw AccessDenied("정리 담당만 할 수 있어요")
 
+    /** D4: 팀 설정이 '누구나'면 승인된 팀원 누구나, 아니면 정리 담당만 승인·거절 */
+    fun requireApprover(teamId: Long, userId: Long): Member {
+        val anyone = db.sql("select anyone_approves from team where id = ?").param(teamId).query(Boolean::class.java).list().firstOrNull() ?: false
+        return if (anyone) requireApproved(teamId, userId) else requireOrganizer(teamId, userId)
+    }
+
+    @Transactional
+    fun setAnyoneApproves(teamId: Long, userId: Long, anyone: Boolean) {
+        db.lockTeam(teamId)
+        requireOrganizer(teamId, userId)
+        db.requireOpen(teamId)
+        db.sql("update team set anyone_approves = ? where id = ?").params(anyone, teamId).update()
+    }
+
     @Transactional
     fun approve(teamId: Long, organizerUserId: Long, memberId: Long, chatName: String) {
         db.lockTeam(teamId) // 잠금 먼저, 그다음 권한(그사이 나간 정리 담당이 승인하지 못하게)
-        val by = requireOrganizer(teamId, organizerUserId)
+        val by = requireApprover(teamId, organizerUserId)
         val name = chatName.trim()
         require(name.length in 1..50) { "대화 속 이름을 1~50자로 골라 주세요" }
         // 같은 대화 속 이름의 승인된 팀원이 이미 있으면 유일 인덱스로 500이 나지 않게 먼저 409
@@ -195,16 +210,16 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     @Transactional
     fun reject(teamId: Long, organizerUserId: Long, memberId: Long) {
         db.lockTeam(teamId)
-        val by = requireOrganizer(teamId, organizerUserId)
+        val by = requireApprover(teamId, organizerUserId)
         val n = db.sql("update team_member set status = 'REJECTED', decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'PENDING'")
             .params(by.id, memberId, teamId).update()
         check(n == 1) { "거절할 요청이 없어요" }
         db.sql("delete from notice where member_id = ? and kind = 'JOIN_REQUEST'").param(memberId).update()
     }
 
-    /** 승인 대기 목록은 정리 담당만 */
+    /** 승인 대기 목록은 승인할 수 있는 사람만(D4) */
     fun pending(teamId: Long, organizerUserId: Long): List<Member> {
-        requireOrganizer(teamId, organizerUserId)
+        requireApprover(teamId, organizerUserId)
         return db.sql("select id, team_id, user_id, role, status, written_name, chat_name from team_member where team_id = ? and status = 'PENDING' order by requested_at")
             .param(teamId)
             .query { rs, _ -> Member(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)) }

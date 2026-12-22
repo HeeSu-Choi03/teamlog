@@ -140,6 +140,19 @@ class MembershipServiceTest {
         svc.requireFormerOrCurrent(team, dy) // 승인 전에도 내 메시지 빼기
     }
 
+    @Test
+    fun `D4 - 누구나 승인으로 바꾸면 팀원도 승인할 수 있고, 바꾸기는 정리 담당만`() {
+        joinHarin()
+        val third = user("지민")
+        svc.requestJoin(team, third, "지민")
+        assertFailsWith<AccessDenied> { svc.pending(team, harin) }
+        assertFailsWith<AccessDenied> { svc.setAnyoneApproves(team, harin, true) }
+        svc.setAnyoneApproves(team, minjae, true)
+        assertEquals(true, svc.myTeams(harin).single { it["id"] == team }["anyoneApproves"])
+        svc.approve(team, harin, svc.pending(team, harin).single().id, "지민")
+        svc.requireApproved(team, third)
+    }
+
     private fun joinHarin(): Long {
         svc.requestJoin(team, harin, "하린")
         val id = svc.pending(team, minjae).single().id
