@@ -62,13 +62,22 @@ class MembershipServiceTest {
     }
 
     @Test
+    fun `팀 만들 때 끝나는 날은 1년 안, 이름은 길이 제한`() {
+        val today = RetentionService.today()
+        assertFailsWith<IllegalArgumentException> { svc.createTeam("길게", minjae, "민재", today.plusYears(1).plusDays(1)) }
+        assertFailsWith<IllegalArgumentException> { svc.createTeam("가".repeat(51), minjae, "민재", today.plusMonths(1)) }
+        assertFailsWith<IllegalArgumentException> { svc.createTeam("팀", minjae, "가".repeat(31), today.plusMonths(1)) }
+        svc.createTeam("1년 꽉", minjae, "민재", today.plusYears(1))
+    }
+
+    @Test
     fun `대화 속 이름 하나에는 승인된 사람 한 명만`() {
         val fake = user("가짜하린")
         svc.requestJoin(team, harin, "하린")
         svc.requestJoin(team, fake, "하린")
         val (a, b) = svc.pending(team, minjae)
         svc.approve(team, minjae, a.id, "하린")
-        assertFailsWith<DuplicateKeyException> { svc.approve(team, minjae, b.id, "하린") }
+        assertFailsWith<IllegalStateException> { svc.approve(team, minjae, b.id, "하린") } // 500 대신 409
     }
 
     @Test

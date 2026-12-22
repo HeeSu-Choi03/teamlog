@@ -17,7 +17,8 @@ data class Member(val id: Long, val teamId: Long, val userId: Long, val role: St
  * - 승인 전에는 멤버 목록·들어온 사람 수도 보여 주지 않는다 → 모든 읽기는 requireApproved를 거친다
  */
 @Service
-class MembershipService(private val db: JdbcClient) {
+class MembershipService(private val db: JdbcClient, private val tx: org.springframework.transaction.support.TransactionTemplate) {
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     private fun find(teamId: Long, userId: Long): Member? =
         db.sql("select id, team_id, user_id, role, status, written_name, chat_name from team_member where team_id = ? and user_id = ?")
@@ -28,9 +29,13 @@ class MembershipService(private val db: JdbcClient) {
     @Transactional
     fun createTeam(name: String, creatorUserId: Long, creatorName: String, endsOn: java.time.LocalDate): Long {
         require(!endsOn.isBefore(RetentionService.today())) { "끝나는 날은 오늘 이후로 정해 주세요" }
-        val teamId = db.sql("insert into team(name, ends_on) values (?, ?) returning id").params(name, endsOn).query(Long::class.java).single()
+        // 끝나는 날이 곧 지우는 날의 기준이라 상한을 둔다(학기 팀, 늘리기도 한 번 30일까지)
+        require(!endsOn.isAfter(RetentionService.today().plusYears(1))) { "끝나는 날은 1년 안으로 정해 주세요" }
+        require(name.trim().length in 1..50) { "팀 이름은 1~50자로 써 주세요" }
+        require(creatorName.trim().length in 1..30) { "단톡방 속 이름은 1~30자로 써 주세요" }
+        val teamId = db.sql("insert into team(name, ends_on) values (?, ?) returning id").params(name.trim(), endsOn).query(Long::class.java).single()
         db.sql("insert into team_member(team_id, user_id, role, status, written_name, chat_name, decided_at) values (?, ?, 'ORGANIZER', 'APPROVED', ?, ?, now())")
-            .params(teamId, creatorUserId, creatorName, creatorName).update()
+            .params(teamId, creatorUserId, creatorName.trim(), creatorName.trim()).update()
         return teamId
     }
 
@@ -164,9 +169,12 @@ class MembershipService(private val db: JdbcClient) {
 
     @Transactional
     fun approve(teamId: Long, organizerUserId: Long, memberId: Long, chatName: String) {
+        db.lockTeam(teamId) // 잠금 먼저, 그다음 권한(그사이 나간 정리 담당이 승인하지 못하게)
         val by = requireOrganizer(teamId, organizerUserId)
         val name = chatName.trim()
-        require(name.isNotEmpty()) { "대화 속 이름을 골라 주세요" }
+        require(name.length in 1..50) { "대화 속 이름을 1~50자로 골라 주세요" }
+        // 같은 대화 속 이름의 승인된 팀원이 이미 있으면 유일 인덱스로 500이 나지 않게 먼저 409
+        check(db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "대화 속 이름이 '$name'인 팀원이 이미 있어요" }
         val n = db.sql("update team_member set status = 'APPROVED', chat_name = ?, decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'PENDING'")
             .params(name, by.id, memberId, teamId).update()
         check(n == 1) { "승인할 요청이 없어요" }
@@ -175,6 +183,7 @@ class MembershipService(private val db: JdbcClient) {
 
     @Transactional
     fun reject(teamId: Long, organizerUserId: Long, memberId: Long) {
+        db.lockTeam(teamId)
         val by = requireOrganizer(teamId, organizerUserId)
         val n = db.sql("update team_member set status = 'REJECTED', decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'PENDING'")
             .params(by.id, memberId, teamId).update()
@@ -206,7 +215,7 @@ class MembershipService(private val db: JdbcClient) {
         db.sql("update todo set owner_id = null where owner_id = ? and not done").param(me.id).update()
     }
 
-    /** 내보내기(정리 담당). 접근이 바로 끊기고 다시 들어올 수 없다. 맡은 할 일은 담당 없음으로. 마지막 정리 담당은 내보낼 수 없다 */
+    /** 내보내기(정리 담당). 접근이 바로 끊긴다. 하루 뒤 링크로 다시 요청할 수 있고 다시 승인이 있어야 들어온다(D3 안내와 같음). 맡은 할 일은 담당 없음으로. 마지막 정리 담당은 내보낼 수 없다 */
     @Transactional
     fun remove(teamId: Long, organizerUserId: Long, memberId: Long) {
         db.lockTeam(teamId)
@@ -291,6 +300,16 @@ class MembershipService(private val db: JdbcClient) {
     /** 예약 시각이 지난 팀을 지운다(원문·장부·할 일은 외래 키 cascade). 지운 팀 수 */
     // ponytail: 백업 30일 안 삭제는 DB 백업 보관 설정으로(코드 밖)
     @org.springframework.scheduling.annotation.Scheduled(cron = "0 0 * * * *", zone = "Asia/Seoul")
-    fun purgeDeletedTeams(): Int =
-        db.sql("delete from team where deletion_scheduled_at <= now()").update()
+    fun purgeDeletedTeams(): Int {
+        // 팀마다 잠금을 잡고 따로 지운다(정리·올리기가 쓰는 도중 끼어들지 않게, 한 팀이 실패해도 다음 팀은)
+        val ids = db.sql("select id from team where deletion_scheduled_at <= now()").query(Long::class.java).list().filterNotNull()
+        var gone = 0
+        for (id in ids) runCatching {
+            tx.execute {
+                db.lockTeam(id)
+                db.sql("delete from team where id = ? and deletion_scheduled_at <= now()").param(id).update() // 그사이 취소됐으면 건너뜀
+            } ?: 0
+        }.onSuccess { gone += it }.onFailure { log.error("예약 삭제 실패 team={}: {}", id, it.javaClass.simpleName) }
+        return gone
+    }
 }
