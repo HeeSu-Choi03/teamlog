@@ -5,6 +5,7 @@ import { addDays, api, arrowKeys, day, kstToday, useMedia, type Decision, type M
 import { TodoTable } from "@/components/TodoTable"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
+import { LoadError } from "@/components/LoadError"
 
 /** 이번 주 마지막 날(일요일, KST) */
 const sunday = () => { const d = kstToday(); return addDays(d, (7 - new Date(`${d}T00:00:00Z`).getUTCDay()) % 7) }
@@ -119,7 +120,7 @@ export default function Todos() {
         <button role="tab" aria-selected={mine} tabIndex={mine ? 0 : -1} className={mine ? "on" : ""} onClick={() => { setMine(true); setAdding(false) }}>내 할 일</button>
         <button role="tab" aria-selected={!mine} tabIndex={mine ? -1 : 0} className={!mine ? "on" : ""} onClick={() => { setMine(false); setAdding(false) }}>팀 전체</button>
       </div>
-      {err && <p className="err" role="alert">{err}</p>}
+      {err && (items === null ? <LoadError msg={err} /> : <p className="err" role="alert">{err}</p>)}
       {items === null && !err && <><div className="skel" /><div className="skel" /></>}
       {items && view.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p></div>}
       {mine ? mineGroups.filter(([, xs]) => xs.length > 0).map(([name, xs, reason]) => (

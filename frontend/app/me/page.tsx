@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { api } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 import { disablePush } from "@/lib/push"
+import { LoadError } from "@/components/LoadError"
 
 type Me = { id: number; name: string; email: string | null; kakao: boolean; marketing: boolean }
 
@@ -22,7 +23,7 @@ export default function MyAccount() {
   return (
     <main className="body plain">
       <button className="back" onClick={() => router.back()}><Icon n="back" />닫기</button>
-      {!me ? (err ? <p className="err" role="alert">{err}</p> : <div className="skel" />) : <>
+      {!me ? (err ? <LoadError msg={err} /> : <div className="skel" />) : <>
         <div className="mt" style={{ display: "flex", gap: "var(--s3)", alignItems: "center" }}>
           <span className="av" style={{ width: 56, height: 56, fontSize: 20 }} aria-hidden>{me.name.slice(0, 1)}</span>
           <div style={{ minWidth: 0 }}><h1 style={{ margin: 0, overflowWrap: "anywhere" }}>{me.name}</h1><p className="sub" style={{ margin: 0, overflowWrap: "anywhere" }}>{me.kakao ? "카카오 계정으로 로그인" : `${me.email}로 로그인`}</p></div>

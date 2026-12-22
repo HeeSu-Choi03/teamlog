@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { api, day, kstToday, jo } from "@/lib/api"
 import { Icon } from "@/components/Icon"
+import { LoadError } from "@/components/LoadError"
 
 type Notice = {
   id: number; teamId: number; team: string; kind: string; who: string | null; memberId: number | null; pending: boolean
@@ -63,7 +64,7 @@ export default function Notices() {
       <button className="back" onClick={() => history.length > 1 ? router.back() : router.push("/")}><Icon n="back" />닫기</button>
       <h1>알림</h1>
       <Link className="row go list mt" href="/me/notifications"><span>휴대폰으로도 받기</span><Icon n="chev" /></Link>
-      {err ? <p className="err" role="alert">알림을 못 불러왔어요</p>
+      {err ? <LoadError what="알림을" />
         : list === null ? <><div className="skel" /><div className="skel" /></>
         : list.length === 0 ? <p className="sub">아직 알림이 없어요</p>
         : groups.filter(([, xs]) => xs.length).map(([label, xs]) => (

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { api } from "@/lib/api"
 import { disablePush, enablePush, pushOn, type PushPrefs } from "@/lib/push"
 import { Icon } from "@/components/Icon"
+import { LoadError } from "@/components/LoadError"
 
 const KINDS: [string, string, string?][] = [
   ["RECHECK", "내 할 일을 다시 확인해야 할 때", "걸린 결정이 바뀌었을 때"],
@@ -54,7 +55,7 @@ export default function Notifications() {
       <button className="back" onClick={() => window.history.length > 1 ? router.back() : router.replace("/me")}><Icon n="back" />내 계정</button>
       <h1>알림</h1>
       <p className="sub">알림마다 팀 이름이 붙어요. 팀마다 끌 수 있어요</p>
-      {p === null ? (err ? <p className="err" role="alert">{err}</p> : <div className="skel" aria-busy="true" />) : (
+      {p === null ? (err ? <LoadError msg={err} /> : <div className="skel" aria-busy="true" />) : (
         <>
           {!p.ready ? <p className="sub mt">휴대폰 알림은 준비 중이에요. 그동안은 앱의 알림 목록에서 볼 수 있어요</p> : (
             <div className="list mt">

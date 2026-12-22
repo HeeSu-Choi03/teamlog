@@ -7,6 +7,7 @@ import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
 import { AnswerCard, Hi } from "@/components/AnswerCard"
+import { LoadError } from "@/components/LoadError"
 
 const md = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`
 const LABEL = { NEEDS_CHECK: "확인 필요", AI_CONFIDENT: "AI 정리", CONFIRMED: "확인됨" } as const
@@ -146,7 +147,7 @@ export default function Ledger() {
       )}
 
       {savedAt && <p className="sub mt">{day(new Date(savedAt + 9 * 36e5).toISOString())} {new Date(savedAt + 9 * 36e5).toISOString().slice(11, 16)}까지 받은 내용이에요. 확인·고치기는 연결된 뒤에 할 수 있어요</p>}
-      {err && <p className="err" role="alert">{err}</p>}
+      {err && (ds === null ? <LoadError msg={err} /> : <p className="err" role="alert">{err}</p>)}
       {ds === null && !err && <><div className="skel" /><div className="skel" /></>}
       {ds && ds.length === 0 && (
         <div className="empty">

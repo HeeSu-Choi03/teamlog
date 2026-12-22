@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { addDays, api, ApiError, day, kstToday, type Team } from "@/lib/api"
 import { Icon } from "@/components/Icon"
+import { LoadError } from "@/components/LoadError"
 
 /** A4 시작 방법 + A5 팀 만들기 + A4b 팀 링크 붙여넣기 + B11 팀 전환 */
 export default function Start() {
@@ -41,8 +42,8 @@ export default function Start() {
       {notice && <div className="info" role="status">{notice}</div>}
       {mode === "pick" && <>
         <h1>{teams && teams.length ? "어느 팀으로 갈까요?" : "팀로그를 시작해요"}</h1>
-        {err && mode === "pick" && <p className="err" role="alert">{err}</p>}
-        {teams === null ? (err ? null : <div className="skel" />) : teams.length > 0 && (
+        {err && mode === "pick" && teams !== null && <p className="err" role="alert">{err}</p>}
+        {teams === null ? (err ? <LoadError msg={err} /> : <div className="skel" />) : teams.length > 0 && (
           <div className="list mt">
             {teams.map(t => (
               <Link key={t.id} className="row" href={`/teams/${t.id}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 56 }}>

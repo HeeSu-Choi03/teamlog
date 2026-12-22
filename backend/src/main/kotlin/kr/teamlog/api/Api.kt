@@ -320,8 +320,12 @@ class AuthApi(
             .header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie("tl_oauth_state", state, java.time.Duration.ofMinutes(10))).build()
     }
 
-    @GetMapping("/kakao/callback") fun kakaoBack(@RequestParam code: String, @RequestParam state: String,
+    @GetMapping("/kakao/callback") fun kakaoBack(@RequestParam(required = false) code: String?, @RequestParam(required = false) state: String?, @RequestParam(required = false) error: String?,
                                                  @CookieValue("tl_oauth_state", required = false) expected: String?): org.springframework.http.ResponseEntity<Void> {
+        // 카카오 화면에서 취소하면 code 없이 error만 온다: 오류 화면 대신 로그인으로 돌려보내 한 줄 안내(A2)
+        if (code == null || state == null)
+            return org.springframework.http.ResponseEntity.status(302).location(java.net.URI.create(webUrl.trimEnd('/') + "/login?kakao=" + (if (error == "access_denied") "cancel" else "fail")))
+                .header(org.springframework.http.HttpHeaders.SET_COOKIE, cookie("tl_oauth_state", "", java.time.Duration.ZERO)).build()
         if (expected == null || !java.security.MessageDigest.isEqual(expected.toByteArray(), state.toByteArray())) throw kr.teamlog.team.AccessDenied("로그인 요청이 맞지 않아요. 처음부터 다시 해 주세요")
         val token = auth.kakaoLogin(code, callback)
         return org.springframework.http.ResponseEntity.status(302).location(java.net.URI.create(webUrl))
