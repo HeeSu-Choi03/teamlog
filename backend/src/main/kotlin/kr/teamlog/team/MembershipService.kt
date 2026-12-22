@@ -218,6 +218,8 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
             require(db.sql("select not was_removed from team_member where id = ?").param(memberId).query(Boolean::class.java).list().firstOrNull() ?: true) { "내보내졌거나 거절된 적이 있는 사람은 정리 담당이 승인해요" }
             require(db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "메시지를 뺀 이름이라 정리 담당이 승인해요" }
         }
+        // R100: 없거나 이미 처리된 요청이면 이름 겹침보다 그 사실을 먼저 알린다
+        check(db.sql("select exists(select 1 from team_member where id = ? and team_id = ? and status = 'PENDING')").params(memberId, teamId).query(Boolean::class.java).single()) { "승인할 요청이 없어요" }
         // 같은 대화 속 이름의 승인된 팀원이 이미 있으면 유일 인덱스로 500이 나지 않게 먼저 409
         // R89: 같은 사람 판정(빼기·근거 가리기)과 같은 normName으로 비교한다(Hana·hana를 둘 다 승인하면 한 사람의 빼기가 남의 메시지까지 지움)
         check(db.sql("select chat_name from team_member where team_id = ? and status = 'APPROVED' and chat_name is not null").param(teamId).query(String::class.java).list()

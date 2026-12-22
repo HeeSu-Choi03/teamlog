@@ -14,6 +14,7 @@ export default function Start() {
   const setMode = (m: "pick" | "new" | "link") => { setErr(null); setMode0(m); requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus()) } // 다른 모드의 오류가 남지 않게, R88: 눌렀던 버튼이 사라지면 새 제목으로 포커스
   const [listErr, setListErr] = useState<string | null>(null) // 팀 목록 오류는 폼 오류와 따로
   const [name, setName] = useState(""); const [me, setMe] = useState(""); const [ends, setEnds] = useState("")
+  const [today] = useState(kstToday) // R100: 렌더마다 시계를 읽지 않게 한 번만
   const [link, setLink] = useState("")
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -69,7 +70,7 @@ export default function Start() {
         <div className="field"><label htmlFor="n">팀 이름</label><input id="n" className="input" required maxLength={50} value={name} onChange={e => setName(e.target.value)} placeholder="도시재생 캡스톤 3조" /></div>
         <div className="field"><label htmlFor="m">대화 속 내 이름</label><input id="m" className="input" autoComplete="name" required maxLength={30} value={me} onChange={e => setMe(e.target.value)} placeholder="예: 민재" />
           <p className="help">단톡방에 보이는 이름 그대로 적어 주세요. 내 말을 찾는 데 써요</p></div>
-        <div className="field"><label htmlFor="e">팀이 끝나는 날</label><input id="e" className="input" type="date" required min={kstToday()} max={addDays(kstToday(), 365)} value={ends} onChange={e => setEnds(e.target.value)} /></div>
+        <div className="field"><label htmlFor="e">팀이 끝나는 날</label><input id="e" className="input" type="date" required min={today} max={addDays(today, 365)} value={ends} onChange={e => setEnds(e.target.value)} /></div>
         {/* A5: 서버(RetentionService)와 같은 규칙. 날짜는 만든 뒤 팀 데이터 화면에서 서버가 계산해 보여 준다 */}
         <h2>지우는 때</h2>
         <dl className="list kv">
