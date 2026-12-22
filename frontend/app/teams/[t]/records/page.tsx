@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { readText, transcriptText } from "@/lib/transcript"
-import { api, ApiError, arrowKeys, day, useMedia, isEnded, UPLOAD_CONSENT, type IngestResult, type Member, type Plan } from "@/lib/api"
+import { api, ApiError, arrowKeys, day, useMedia, isEnded, isLocked, UPLOAD_CONSENT, type IngestResult, type Member, type Plan } from "@/lib/api"
 import { Check } from "@/components/Check"
 import { useTeam, useUploadsFrom } from "@/components/team"
 
@@ -213,7 +213,7 @@ export default function Records() {
   return (
     <main id="main" className="body">
       <h1 className="mt">대화 올리기</h1>
-      {isEnded(team) ? <p className="sub">끝난 팀이라 더 올리거나 정리할 수 없어요</p> : <>
+      {isLocked(team) ? <p className="sub">{isEnded(team) ? "끝난 팀이라 더 올리거나 정리할 수 없어요" : "삭제가 예약된 팀이라 더 올리거나 정리할 수 없어요"}</p> : <>
       {plan && <p className="sub">{plan.plan === "PAID" ? "결제한 팀이에요" : plan.billing ? `무료로 ${Math.max(0, plan.freeLimit - plan.used)}번 더 올릴 수 있어요` : `지금은 무료로 쓰는 기간이에요 (${plan.used}번 올림)`}</p>}
       <div className="seg" role="radiogroup" aria-label="올리는 방식" onKeyDown={arrowKeys}>
         {([["file", "카톡 파일"], ["paste", "붙여넣기"], ["meeting", "회의 기록"]] as const).map(([k, l]) =>
@@ -304,7 +304,7 @@ export default function Records() {
         ? <div className="info mt" role="alert"><span>정리를 끝내지 못했어요</span><button className="btn sm" onClick={summarize} disabled={busy}>다시 시도</button></div>
         : <button className={`btn${result ? " primary" : ""} block mt`} onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "시작하는 중" : "지금 정리하기"}</button>}
       </>}
-      {!isEnded(team) && <Link className="row go list mt" href={`/teams/${t}/record`}><span>메시지 하나로 결정 기록</span><Icon n="chev" /></Link>}
+      {!isLocked(team) && <Link className="row go list mt" href={`/teams/${t}/record`}><span>메시지 하나로 결정 기록</span><Icon n="chev" /></Link>}
       <h2>올린 기록</h2>
       {srcErr ? <div className="info" role="alert"><span>올린 기록을 못 불러왔어요</span><button className="btn sm" onClick={() => setSrcTry(n => n + 1)}>다시 불러오기</button></div> :
         sources === null ? <div className="skel" /> : sources.length === 0 ? <p className="sub">아직 올린 대화가 없어요</p> : (
@@ -433,7 +433,7 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
             {fresh.some(x => x.ownerId == null) && <p className="sub" style={{ margin: "6px 0 0" }}>담당은 할 일 탭에서 정해요</p>}
           </div>}
           {fresh.length > 0 && fresh.length <= 5 && fresh.map(x => {
-            const ask = x.ownerId == null && !x.done && !skipOwn.includes(x.id) && !isEnded(team)
+            const ask = x.ownerId == null && !x.done && !skipOwn.includes(x.id) && !isLocked(team)
             return <div key={x.id} className="row">
               <div className="topic">{ask ? "이 일은 누가 맡았나요?" : "할 일"}</div>
               <div className="now">{x.task}{!ask && `, ${x.ownerName ?? "담당자 없음"}`}{x.due && !ask ? `, ${day(x.due)}` : ""}</div>

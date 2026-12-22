@@ -38,7 +38,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
   const [busy, setBusy] = useState(false)
   useEffect(() => { load() }, [load])
   const online = useOnline()
-  const canConfirm = team != null && !team.ended && online // 승인된 팀원 누구나 확인할 수 있다(백엔드와 같게), 끝난 팀·끊겼을 때는 읽기만
+  const canConfirm = team != null && !team.ended && !team.deletionAt && online // 승인된 팀원 누구나 확인할 수 있다(백엔드와 같게), 끝난 팀·끊겼을 때는 읽기만
 
   const [acting, setActing] = useState(false) // 확인·풀기·고치기 연타 막기
   async function confirm(value: string) {

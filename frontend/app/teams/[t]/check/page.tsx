@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api, ApiError, day, isEnded, type Decision } from "@/lib/api"
+import { api, ApiError, day, isLocked, type Decision } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 import { useTeam } from "@/components/team"
 import { LoadError } from "@/components/LoadError"
@@ -66,7 +66,7 @@ export default function Check() {
     )
   }
 
-  const ro = isEnded(team)
+  const ro = isLocked(team)
   return (
     <main id="main" className="body">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>

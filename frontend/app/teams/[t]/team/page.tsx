@@ -2,7 +2,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, useContext } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { addDays, api, ApiError, day, downloadLedger, isEnded, kstToday, useMedia, type Member } from "@/lib/api"
+import { addDays, api, ApiError, day, downloadLedger, isEnded, isLocked, kstToday, useMedia, type Member } from "@/lib/api"
 import { useTeam, TeamRefresh } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { disablePush } from "@/lib/push"
@@ -141,8 +141,8 @@ export default function TeamTab() {
                 <p className="help">{chat.length === 0 ? "아직 올린 대화가 없어요" : hit ? `이 이름의 마지막 메시지 ${day(hit.lastAt)} ${hit.lastAt.slice(11, 16)}${hit.linked ? ", 이미 팀원에 이어진 이름이에요" : ""}` : "올린 대화에 없는 이름이에요"}{same > 0 ? `. 같은 이름의 다른 요청 ${same}개` : ""}</p></div>
               {isEnded(team) && <p className="help">끝난 팀이라 승인할 수 없어요</p>}
               <div className="acts">
-                <button className="btn primary sm" disabled={!approver || isEnded(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
-                <button className="btn sm" disabled={!approver || isEnded(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }), "거절했어요")}>거절</button>
+                <button className="btn primary sm" disabled={!approver || isLocked(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
+                <button className="btn sm" disabled={!approver || isLocked(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }), "거절했어요")}>거절</button>
               </div>
             </div>
           )})}
@@ -237,7 +237,7 @@ export default function TeamTab() {
           <div key={c.kind + c.channel} className="stat">
             <span className="sub" style={{ marginTop: 0 }}>{c.kind === "SLACK" ? "슬랙" : "디스코드"} 채널 {c.channel}</span>
             <span style={{ display: "flex", gap: 4 }}>
-              <button className="btn sm" disabled={isEnded(team)} onClick={() => act(async () => { const r = await api<{ added: number } | null>(`/teams/${t}/channels/${c.kind}/${c.channel}/sync`, { method: "POST" }); toast(r ? `새 메시지 ${r.added}개를 가져왔어요` : "새 메시지가 없어요") })}>가져오기</button>
+              <button className="btn sm" disabled={isLocked(team)} onClick={() => act(async () => { const r = await api<{ added: number } | null>(`/teams/${t}/channels/${c.kind}/${c.channel}/sync`, { method: "POST" }); toast(r ? `새 메시지 ${r.added}개를 가져왔어요` : "새 메시지가 없어요") })}>가져오기</button>
               {live && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/channels/${c.kind}/${c.channel}`, { method: "DELETE" }), "채널 연결을 풀었어요")} aria-label={`${c.channel} 연결 해제`}><Icon n="x" /></button>}
             </span>
           </div>
@@ -257,7 +257,7 @@ export default function TeamTab() {
         <div className="list">
           {accounts.map(a => (
             <div key={a.account} className="stat"><span>{a.name} <span className="sub">{a.account.startsWith("slack") ? "슬랙" : "디스코드"}</span></span>
-              <button className="btn sm" disabled={isEnded(team)} onClick={() => act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "POST" }), "내 계정으로 연결했어요")}>이건 나예요</button></div>
+              <button className="btn sm" disabled={isLocked(team)} onClick={() => act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "POST" }), "내 계정으로 연결했어요")}>이건 나예요</button></div>
           ))}
         </div>
       </>}

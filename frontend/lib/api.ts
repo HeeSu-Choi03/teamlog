@@ -100,6 +100,8 @@ export const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().sl
 export const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10)
 /** 끝나는 날이 지난 팀(읽기 전용) */
 export const isEnded = (t: Team | null) => !!t?.ended
+/** R94: 끝났거나 삭제가 예약된 팀은 쓰기를 막는다(서버와 같게). 끝난 팀 안내·늘리기는 isEnded로 */
+export const isLocked = (t: Team | null) => !!t?.ended || !!t?.deletionAt
 
 // 받침 있으면 a, 없으면 b. 끝의 괄호·따옴표는 건너뛰고, 숫자는 읽는 소리로(1·3·6·7·8·0은 받침). 영문 등은 b
 export const jo = (w: string, a: string, b: string) => {

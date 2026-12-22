@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { addDays, api, ApiError, downloadLedger, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member, type Quote, type Todo } from "@/lib/api"
+import { addDays, api, ApiError, downloadLedger, day, isEnded, isLocked, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member, type Quote, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
@@ -180,7 +180,7 @@ export default function Ledger() {
           <p style={{ marginTop: 4, overflowWrap: "anywhere" }}>{clash.topic}: 대화에서 &ldquo;{clash.proposed}&rdquo;</p>
           <p style={{ overflowWrap: "anywhere" }}>확인된 결정 <b>{clash.value}</b></p>
           <div className="acts"><Link className="btn sm" href={`/teams/${t}/d/${clash.id}`} onClick={e => { if (wide) { e.preventDefault(); setSel(clash.id) } }}>결정 보기</Link>
-            {!isEnded(team) && !savedAt && <button className="btn ghost sm" disabled={qBusy} onClick={() => sure(clash, false)}>괜찮아요</button>}
+            {!isLocked(team) && !savedAt && <button className="btn ghost sm" disabled={qBusy} onClick={() => sure(clash, false)}>괜찮아요</button>}
             {clashes.length > 1 && <button className="btn ghost sm" onClick={() => setF("check")}>외 {clashes.length - 1}건 보기</button>}</div>
         </div>
       )}
@@ -191,7 +191,7 @@ export default function Ledger() {
       {ds && ds.length === 0 && (
         <div className="empty">
           <p>아직 정리된 결정이 없어요</p>
-          {!isEnded(team) && <><p className="sub">{team?.uploadsFrom == null
+          {!isLocked(team) && <><p className="sub">{team?.uploadsFrom == null
             ? (team?.role === "ORGANIZER" ? "단톡방에 팀로그를 먼저 알리고, 6시간 뒤부터 대화를 올릴 수 있어요" : "정리 담당이 단톡방에 알린 뒤 대화를 올릴 수 있어요")
             : new Date(team.uploadsFrom) > new Date()
               ? `${new Date(team.uploadsFrom).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}부터 단톡 대화를 올릴 수 있어요. 회의 기록은 지금 올려도 돼요`
@@ -230,7 +230,7 @@ export default function Ledger() {
         {todoHits.map(x => <Link key={x.id} className="row" href={`/teams/${t}/todos`}><div style={{ overflowWrap: "anywhere" }}><Hi text={x.task} q={q} /></div>
           <div className="sub" style={{ margin: 0 }}>{x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"}, {x.due ? `${day(x.due)}까지` : "날짜 없음"}{x.done ? ", 끝남" : ""}</div></Link>)}
       </div></section>}
-      {unsure.length > 0 && !isEnded(team) && !savedAt && <Link className="btn block mt" href={`/teams/${t}/check`}>{hide ? `AI가 확신하지 못한 결정 ${unsure.length}개 보기` : `확인 필요 ${unsure.length}개 한 장씩 보기`}</Link>}
+      {unsure.length > 0 && !isLocked(team) && !savedAt && <Link className="btn block mt" href={`/teams/${t}/check`}>{hide ? `AI가 확신하지 못한 결정 ${unsure.length}개 보기` : `확인 필요 ${unsure.length}개 한 장씩 보기`}</Link>}
       {isEnded(team) && <Retention />}
     </main>
   )

@@ -132,7 +132,6 @@ export default function Todos() {
         {until && <p className="sub">{day(until)} {until.slice(11, 16)} 대화까지</p>}
       </> : <h1 className="mt" tabIndex={-1}>할 일</h1>}
       <p role="status" className="sr-only">{said}</p>
-      {team?.deletionAt && !team.ended && <p className="sub mt">삭제가 예약된 팀이라 읽기만 할 수 있어요</p>}
       <div className="seg" role="radiogroup" aria-label="할 일 보기" onKeyDown={arrowKeys}>
         <button role="radio" aria-checked={mine} tabIndex={mine ? 0 : -1} className={mine ? "on" : ""} onClick={() => { setMine(true); setAdding(false) }}>내 할 일</button>
         <button role="radio" aria-checked={!mine} tabIndex={mine ? -1 : 0} className={!mine ? "on" : ""} onClick={() => { setMine(false); setAdding(false) }}>팀 전체</button>
