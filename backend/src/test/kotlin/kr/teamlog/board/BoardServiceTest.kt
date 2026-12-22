@@ -72,6 +72,20 @@ class BoardServiceTest {
     }
 
     @Test
+    fun `마감은 정리 담당은 아무 일이나, 팀원은 자기 일만 바꾼다`() {
+        val mine = board.board(team, harin, mineOnly = true).single().id
+        val other = board.board(team, minjae).first { it.ownerId != memberId(harin) }.id
+        val d3 = java.time.LocalDate.now().plusDays(3)
+        board.setDue(team, harin, mine, d3)
+        assertEquals(d3, board.board(team, harin).single { it.id == mine }.due)
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { board.setDue(team, harin, other, null) }
+        board.setDue(team, minjae, other, d3)
+        assertEquals(d3, board.board(team, minjae).single { it.id == other }.due)
+        board.setDue(team, minjae, other, null)
+        assertEquals(null, board.board(team, minjae).single { it.id == other }.due)
+    }
+
+    @Test
     fun `완료 체크는 담당자 본인만`() {
         assertFailsWith<AccessDenied> { board.setDone(team, harin, mjTodo, true) }
         board.setDone(team, minjae, mjTodo, true)

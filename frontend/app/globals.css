@@ -200,3 +200,20 @@ li+li>.row.note{border-top:1px solid var(--line)}
 .prog .dot{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);background:none}
 .prog li.now .dot{border-color:var(--line);border-top-color:var(--accent)}
 @media (prefers-reduced-motion:no-preference){.prog li.now .dot{animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}}
+
+/* W4: 넓은 화면 할 일 표 */
+@media (min-width:1024px){.app:has(.wide-todos)>.body,.app:has(.wide-todos)>.apphead{max-width:1120px}}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th{text-align:left;font-weight:500;font-size:13px;color:var(--ink-2);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:12px;border-top:1px solid var(--line);vertical-align:middle}
+.tbl tbody tr:first-child td{border-top:0}
+.tbl tr.on{background:var(--accent-weak)}
+.tbl td>.tag,.tbl td>span+.btn,.tbl td>.tag+.btn{margin-right:6px}
+.tbl input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);margin:0}
+.th-sort{background:none;border:0;font:inherit;color:inherit;padding:0;min-height:32px;cursor:pointer}
+.bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:var(--r-lg);background:var(--ink);color:#fff}
+.bulk>span{margin-right:auto;font-weight:500}
+.bulk .input{width:auto;min-height:40px;margin:0}
+.bulk .btn.ghost{color:#fff}
+.bulk :focus-visible{outline-color:#fff}
+.tbl tr.on .sub{color:var(--ink-2)}
