@@ -13,7 +13,8 @@ function TeamSheet({ current, onClose }: { current: string; onClose: () => void 
   const [ts, setTs] = useState<Team[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [old, setOld] = useState(false)
-  useEffect(() => { api<Team[]>("/teams").then(setTs).catch(e => setErr(e.message)) }, [])
+  const [tries, setTries] = useState(0)
+  useEffect(() => { api<Team[]>("/teams").then(x => { setTs(x); setErr(null) }).catch(e => setErr(e.message)) }, [tries])
   // 지금 팀은 끝났어도 맨 위에 보인다
   const here = (x: Team) => String(x.id) === current
   const live = (ts ?? []).filter(x => !isEnded(x) || here(x)).sort((a, b) => Number(here(b)) - Number(here(a))), ended = (ts ?? []).filter(x => isEnded(x) && !here(x))
@@ -30,7 +31,7 @@ function TeamSheet({ current, onClose }: { current: string; onClose: () => void 
   return (
     <Sheet label="team-sheet-title" onClose={onClose} fallback={() => document.querySelector<HTMLElement>(".teamsw")}>
       <h2 id="team-sheet-title" style={{ marginTop: 0 }}>내 팀</h2>
-      {err && <p className="err" role="alert">{err}</p>}
+      {err && <LoadError msg={err} retry={() => setTries(n => n + 1)} />}
       {ts === null && !err && <div className="skel" />}
       {live.length > 0 && <div className="list">{live.map(row)}</div>}
       <div className="list mt">

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
 import { api, day, kstToday, type Decision, type Todo } from "@/lib/api"
 import { useTeam } from "@/components/team"
+import { LoadError } from "@/components/LoadError"
 
 const LABEL = { CONFIRMED: "확인됨", AI_CONFIDENT: "AI 정리", NEEDS_CHECK: "확인 필요" } as const
 
@@ -12,23 +13,24 @@ export default function PrintLedger() {
   const team = useTeam()
   const [data, setData] = useState<{ ds: Decision[]; todos: Todo[] } | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     Promise.all([api<Decision[]>(`/teams/${t}/decisions`), api<Todo[]>(`/teams/${t}/board`)])
-      .then(([ds, todos]) => setData({ ds, todos })).catch(e => setErr(e.message))
-  }, [t])
+      .then(([ds, todos]) => { setData({ ds, todos }); setErr(null) }).catch(e => setErr(e.message))
+  }, [t, tries])
   useEffect(() => { if (data && team) { const id = setTimeout(() => window.print(), 300); return () => clearTimeout(id) } }, [data, team])
 
-  if (err) return <main id="main" className="body"><p className="err" role="alert">{err}</p></main>
+  if (err) return <main id="main" className="body"><LoadError what="장부를" retry={() => setTries(n => n + 1)} /></main>
   if (!data || !team) return <main id="main" className="body"><div className="skel" /></main>
   return (
     <main id="main" className="body print">
-      <div className="noprint info mt"><span>인쇄 창에서 &lsquo;PDF로 저장&rsquo;을 고르세요</span><button className="btn sm" onClick={() => window.print()}>다시 열기</button></div>
+      <div className="noprint info mt"><span>인쇄 창에서 &lsquo;PDF로 저장&rsquo;을 고르세요</span><button className="btn sm" onClick={() => window.print()}>인쇄 창 다시 열기</button></div>
       <h1>{team.name} 결정 장부</h1>
       <p className="sub">{day(kstToday())} 기준, {day(team.endsOn)}까지인 팀</p>
       <h2>결정 {data.ds.length}</h2>
       {data.ds.length === 0 ? <p className="sub">아직 결정이 없어요</p> : (
         <table className="tbl"><thead><tr><th>주제</th><th>지금 결정</th><th>상태</th><th>바뀐 과정</th></tr></thead>
-          <tbody>{data.ds.map(d => <tr key={d.id}><td>{d.topic}</td><td><b>{d.value}</b></td><td>{LABEL[d.status]}</td><td>{d.history.length > 1 ? d.history.join(" → ") : "—"}</td></tr>)}</tbody>
+          <tbody>{data.ds.map(d => <tr key={d.id}><td>{d.topic}</td><td><b>{d.value}</b></td><td>{LABEL[d.status]}</td><td>{d.history.length > 1 ? d.history.join(", ") : "없음"}</td></tr>)}</tbody>
         </table>)}
       <h2>할 일 {data.todos.length}</h2>
       {data.todos.length === 0 ? <p className="sub">아직 할 일이 없어요</p> : (
