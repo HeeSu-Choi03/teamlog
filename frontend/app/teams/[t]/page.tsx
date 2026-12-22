@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { addDays, api, ApiError, arrowKeys, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member } from "@/lib/api"
+import { addDays, api, ApiError, downloadLedger, arrowKeys, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { DecisionDetail } from "@/components/DecisionDetail"
 import { Icon } from "@/components/Icon"
@@ -23,13 +23,7 @@ export default function Ledger() {
   // 실패하면 오류 JSON이 파일로 받아지지 않게 먼저 받아 본다
   async function download() {
     setExportErr(null); setExporting(true)
-    try {
-      const r = await fetch(`/api/teams/${t}/export`)
-      if (!r.ok) throw new Error()
-      const url = URL.createObjectURL(await r.blob())
-      const a = Object.assign(document.createElement("a"), { href: url, download: `${(team?.name ?? "팀로그").replace(/[\\/:*?"<>|]/g, "_")} 결정 장부.md` })
-      a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) // 바로 지우면 사파리·파이어폭스에서 못 받는다
-    } catch { setExportErr("내보내지 못했어요. 잠시 뒤 다시 해 주세요") } finally { setExporting(false) }
+    try { await downloadLedger(t, team?.name) } catch { setExportErr("내보내지 못했어요. 잠시 뒤 다시 해 주세요") } finally { setExporting(false) }
   }
   const [f, setF] = useState<"all" | "check" | "changed">("all")
   const [q, setQ] = useState("")

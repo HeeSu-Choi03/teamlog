@@ -170,6 +170,8 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
     /** A6: 정리 담당이 단톡 고지 메시지를 복사했다. 처음 한 번만 기록(대화 올리기는 6시간 뒤부터) */
     @PostMapping("/{t}/noticed") fun noticed(me: Me, @PathVariable t: Long) = members.noticed(t, me.userId)
     @PutMapping("/{t}/ends-on") fun endsOn(me: Me, @PathVariable t: Long, @RequestBody b: EndsOn) = retention.setEndsOn(t, me.userId, b.endsOn)
+    // 지금 끝내기: 어제를 서버(KST) 날짜로 정한다(기기 시계가 틀려도 보관 기간이 맞게)
+    @PostMapping("/{t}/end") fun end(me: Me, @PathVariable t: Long) = retention.setEndsOn(t, me.userId, RetentionService.today().minusDays(1))
 }
 
 @RestController

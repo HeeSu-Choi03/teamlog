@@ -37,7 +37,7 @@ class NoticeService(private val db: JdbcClient) {
      */
     private val from = """
            from notice n
-           join team t on t.id = n.team_id and t.deletion_scheduled_at is null
+           join team t on t.id = n.team_id and (t.deletion_scheduled_at is null or n.kind = 'DELETION')
            join team_member me on me.team_id = n.team_id and me.user_id = :u and me.status = 'APPROVED'
            join app_user u on u.id = :u
            left join team_member w on w.id = n.member_id

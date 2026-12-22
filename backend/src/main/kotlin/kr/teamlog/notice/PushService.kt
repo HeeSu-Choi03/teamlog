@@ -130,7 +130,7 @@ class PushService(
     fun targets(noticeId: Long, quiet: Boolean): List<Sub> = db.sql(
             """select s.id, s.endpoint, s.p256dh, s.auth
                from notice n
-               join team t on t.id = n.team_id and t.deletion_scheduled_at is null
+               join team t on t.id = n.team_id and (t.deletion_scheduled_at is null or n.kind = 'DELETION')
                join team_member m on m.team_id = n.team_id and m.status = 'APPROVED' and not m.push_muted
                join app_user u on u.id = m.user_id and u.deleted_at is null
                join push_subscription s on s.user_id = u.id
@@ -162,6 +162,7 @@ class PushService(
             "CONFIRMED" -> "확인된 결정: $topic $value" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
             "RECHECK" -> "다시 확인할 할 일: $value ($topic 바뀜)" to "/teams/$t/todos"
             "DUE_SOON" -> "내일 마감: $value" to "/teams/$t/todos"
+            "DELETION" -> "$who 님이 팀 삭제를 예약했어요 ($value)" to "/teams/$t/team"
             else -> return@query null
         }
         mapOf("title" to rs.getString(2).take(60), "body" to body.take(200), "url" to url) // 암호화 한도(3800바이트) 안에
