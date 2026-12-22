@@ -38,6 +38,8 @@ class BodyLimitTest {
         assertEquals(403, run("POST", "Referer" to "http://teamlog.example.evil.example/x"))
         assertEquals(200, run("POST", "Origin" to "https://teamlog.example"))
         assertEquals(200, run("POST", "Origin" to "http://localhost:3210", "X-Forwarded-Host" to "localhost:3210")) // 화면 프록시 뒤
+        assertEquals(200, run("POST", "Origin" to "https://app.example", "X-Forwarded-Host" to "app.example", "X-Forwarded-Proto" to "https"))
+        assertEquals(403, run("POST", "Origin" to "https://app.example:8443", "X-Forwarded-Host" to "app.example", "X-Forwarded-Proto" to "https")) // 같은 호스트 다른 포트
         assertEquals(200, run("POST")) // 슬랙 이벤트 같은 서버 간 호출
         assertEquals(200, run("GET", "Origin" to "https://evil.example"))
     }

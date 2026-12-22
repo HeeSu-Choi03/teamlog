@@ -35,7 +35,8 @@ class SameOrigin(@Value("\${teamlog.web-url:/}") webUrl: String) : org.springfra
             val from = (req.getHeader("Origin")?.takeIf { it != "null" } ?: req.getHeader("Referer"))
                 ?.let { runCatching { java.net.URI(it) }.getOrNull() }
             val bad = req.getHeader("Origin") == "null" || (from != null && from.host != null && "${from.host}:${port(from)}" !in setOfNotNull(
-                web, req.getHeader("X-Forwarded-Host")?.let { h -> if (':' in h) h else "$h:${port(from)}" }, "${req.serverName}:${req.serverPort}"))
+                // 포트는 확인할 Origin이 아니라 프록시가 알려 준 스킴에서(같은 호스트의 다른 포트를 통과시키지 않게)
+                web, req.getHeader("X-Forwarded-Host")?.let { h -> if (':' in h) h else "$h:${if ((req.getHeader("X-Forwarded-Proto") ?: req.scheme) == "https") 443 else 80}" }, "${req.serverName}:${req.serverPort}"))
             if (bad) { res.sendError(403, "다른 사이트에서 보낸 요청이에요"); return }
         }
         chain.doFilter(req, res)
