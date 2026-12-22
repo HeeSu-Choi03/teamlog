@@ -299,3 +299,4 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
   .print .tbl{font-size:12px}.print .tbl tr{break-inside:avoid}
   .print h2{break-after:avoid}
 }
+kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--line);border-radius:4px;font:inherit;font-size:12px;line-height:18px;text-align:center;color:var(--ink-2,inherit)}

@@ -92,6 +92,23 @@ export default function Ledger() {
     (fe === "all" || (fe === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (fe === "changed" && d.history.length > 1) || (fe === "mine" && myDs.includes(d.id))) &&
     (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, fe, q, hide, myDs])
   const cur = wide ? ((ds ?? []).find(x => x.id === sel) ?? shown[0]) : undefined // 고른 결정은 필터에서 빠져도 그대로 둔다
+  // W3 키보드: J·K 이동, Y 맞아요, E 고치기(입력 중이거나 시트가 열려 있으면 그대로)
+  useEffect(() => {
+    if (!wide) return
+    const key = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || el.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return
+      const k = e.key.toLowerCase()
+      if (k === "j" || k === "k") {
+        const i = shown.findIndex(d => d.id === cur?.id), n = shown[Math.min(shown.length - 1, Math.max(0, i + (k === "j" ? 1 : -1)))]
+        if (n) { e.preventDefault(); setSel(n.id); document.querySelector<HTMLElement>(`a.row[href$="/d/${n.id}"]`)?.focus() }
+      } else if (k === "y" || k === "e") {
+        const b = [...document.querySelectorAll<HTMLButtonElement>("#detail .foot button")].find(x => x.textContent?.includes(k === "y" ? "맞아요" : "고치기"))
+        if (b && !b.disabled) { e.preventDefault(); b.click() }
+      }
+    }
+    window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key)
+  }, [wide, shown, cur])
   const clashes = (ds ?? []).filter(d => d.status === "CONFIRMED" && d.proposed) // B6: 확인된 결정과 다른 말이 새로 나옴
   const clash = clashes[0]
   const count = (k: typeof f) => (ds ?? []).filter(d => !(hide && d.status === "NEEDS_CHECK")).filter(d => k === "all" || (k === "check" ? d.status === "NEEDS_CHECK" || d.proposed : k === "mine" ? myDs.includes(d.id) : d.history.length > 1)).length
@@ -183,7 +200,8 @@ export default function Ledger() {
             </Link>
           ))}
         </div>
-        {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} /></aside>}
+        {cur && <aside className="pane" id="detail" tabIndex={-1} aria-label="결정 상세"><DecisionDetail key={cur.id} t={t} d={String(cur.id)} embedded onChange={() => { setSel(cur.id); load() }} />
+          <p className="help mt2" aria-hidden="true"><kbd>J</kbd> <kbd>K</kbd> 위아래 이동, <kbd>Y</kbd> 맞아요, <kbd>E</kbd> 고치기</p></aside>}
       </div>}
       {todoHits.length > 0 && <section><h2>할 일 {todoHits.length}</h2><div className="list">
         {todoHits.map(x => <Link key={x.id} className="row" href={`/teams/${t}/todos`}><div style={{ overflowWrap: "anywhere" }}><Hi text={x.task} q={q} /></div>
