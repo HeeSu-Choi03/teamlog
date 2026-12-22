@@ -42,6 +42,9 @@ private val BLANK_LOOKING = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
 /** parts: 나눈 조각 수, failed: 읽지 못해 다음 정리로 미룬 조각 수 */
 data class SummarizeResult(val parts: Int, val failed: Int)
 
+/** 정리 진행(B2): step 1 메시지 읽기 … 4 이어 붙이기, done은 정리를 마친 메시지 수 */
+data class SummarizeProgress(val step: Int, val total: Int, val done: Int, val authors: Int, val firstAt: String?, val lastAt: String?)
+
 /** 메시지를 순서대로 본문 글자 수 limit 안팎으로 나눈다(메시지 하나가 limit보다 길면 그 하나로 한 조각) */
 fun chunks(msgs: List<KakaoMessage>, limit: Int): List<List<KakaoMessage>> {
     val out = mutableListOf<MutableList<KakaoMessage>>()
@@ -82,13 +85,23 @@ class LedgerService(
      * 아직 정리하지 않은 메시지(빼기 제외)만 모아, 글자 수 limit 단위로 나눠 차례로 정리한다.
      * 조각마다 지금 장부를 같이 보내 주제 이름을 맞추고, 반영과 "정리함" 표시는 한 트랜잭션에서. AI 호출은 트랜잭션 밖에서.
      */
-    fun summarize(teamId: Long, userId: Long, limit: Int = CHUNK_CHARS): SummarizeResult {
+    /** 정리해도 되는 팀인지(백그라운드로 넘기기 전에 바로 알려 준다) */
+    fun requireSummarizable(teamId: Long, userId: Long): Long {
         val me = members.requireApproved(teamId, userId)
         db.requireOpen(teamId)
         val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
         check(!scheduled) { "삭제가 예약된 팀은 정리하지 않아요" } // 지울 대화를 AI로 보내지 않게
         check(!retention.rawExpired(teamId)) { "보관 기간이 지난 팀은 정리하지 않아요" }
+        return me.id
+    }
+
+    fun summarize(teamId: Long, userId: Long, limit: Int = CHUNK_CHARS, progress: (SummarizeProgress) -> Unit = {}): SummarizeResult {
+        val meId = requireSummarizable(teamId, userId)
         val msgs = read(teamId, "not summarized", emptyMap())
+        var p = SummarizeProgress(1, msgs.size, 0, 0, msgs.firstOrNull()?.at, msgs.lastOrNull()?.at)
+        progress(p)
+        p = p.copy(step = 2, authors = msgs.map { it.author }.toSet().size); progress(p)
+        p = p.copy(step = 3); progress(p)
         // ponytail: 같은 팀이 동시에 정리를 누르면 같은 조각을 두 번 보낼 수 있다(먼저 끝난 쪽만 반영). 비용이 문제되면 팀별 실행 중 표시로
         val parts = chunks(msgs, limit)
         var failed = 0
@@ -96,31 +109,38 @@ class LedgerService(
             .query { rs, _ -> rs.getInt(1) to rs.getInt(2) }.single()
         val before = counts()
         for (planned in parts) {
+            // 조각마다 다시 확인한다: 정리 도중 삭제 예약·끝남·내보내짐이면 더 보내지 않는다
+            requireSummarizable(teamId, userId)
+            progress(p) // 작업이 실패로 바뀌었으면 여기서 멈춘다(보내기 전)
             // 보내기 직전에 다시 읽는다: 그사이 빼기된 메시지는 보내지 않는다
             val keys = planned.map { it.key }
             val chunk = read(teamId, "msg_key in (:k)", mapOf("k" to keys))
-            if (chunk.isEmpty()) { apply(teamId, Extraction(), keys); continue }
+            if (chunk.isEmpty()) { apply(teamId, Extraction(), keys); p = p.copy(done = p.done + planned.size); progress(p); continue }
             val known = db.sql("select topic, value, evidence_at from decision where team_id = ? order by updated_at desc").param(teamId)
                 // 값을 먼저 자르고 기준 시각을 붙인다(긴 값에 기준 시각이 잘려 사라지지 않게)
                 .query { rs, _ -> rs.getString(1) to (DecisionExtractor.clean(rs.getString(2), 200) + (rs.getTimestamp(3)?.let { " (기준 ${it.toLocalDateTime().toString().take(16)})" } ?: "")) }
                 .list().toMap()
             // 한 조각이 계속 실패해도 뒤 조각은 간다(AI 응답·연결·저장 실패 모두). 실패 조각은 표시하지 않아 다음 정리에서 다시 보낸다
-            try {
-                apply(teamId, extractor.extract(chunk, known), keys)
+            val ok = try {
+                val ex = extractor.extract(chunk, known)
+                progress(p) // AI를 기다리는 사이 실패로 바뀌었으면 저장하지 않는다
+                apply(teamId, ex, keys); true
             } catch (e: ExtractionFailed) {
-                failed++
+                failed++; false
             } catch (e: org.springframework.web.client.RestClientException) {
-                failed++; log.warn("정리 조각 실패(AI 연결) team={}: {}", teamId, e.javaClass.simpleName)
+                failed++; log.warn("정리 조각 실패(AI 연결) team={}: {}", teamId, e.javaClass.simpleName); false
             } catch (e: org.springframework.dao.DataAccessException) {
                 // 우리 쪽 버그(스키마·제약)일 수 있어 남긴다. 메시지에는 SQL 값이 들어갈 수 있어 종류만
-                failed++; log.error("정리 조각 실패(저장) team={}: {}", teamId, e.javaClass.simpleName)
+                failed++; log.error("정리 조각 실패(저장) team={}: {}", teamId, e.javaClass.simpleName); false
             }
+            if (ok) { p = p.copy(done = p.done + planned.size); progress(p) } // 진행 기록은 조각 성공·실패와 따로
         }
+        progress(p.copy(step = 4))
         val after = counts()
         // 새로 생긴 결정·할 일이 있을 때만 알린다
         // ponytail: 같은 팀 정리가 동시에 돌면 개수가 섞인다(알림 문구만 틀림). 정확해야 하면 apply가 넣은 행 수를 모아서
         if (after.first > before.first || after.second > before.second)
-            db.notice(teamId, "SUMMARIZED", actorId = me.id, decisions = maxOf(0, after.first - before.first), todos = maxOf(0, after.second - before.second))
+            db.notice(teamId, "SUMMARIZED", actorId = meId, decisions = maxOf(0, after.first - before.first), todos = maxOf(0, after.second - before.second))
         return SummarizeResult(parts.size, failed)
     }
 

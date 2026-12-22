@@ -181,3 +181,12 @@ li+li>.row.note{border-top:1px solid var(--line)}
 .steps{list-style:none;counter-reset:st;padding:0;margin:var(--s3) 0}
 .steps li{counter-increment:st;display:flex;align-items:center;gap:12px;min-height:40px;font-size:16px}
 .steps li::before{content:counter(st);flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent-weak);color:var(--accent);font-weight:700;font-size:14px;display:grid;place-items:center}
+/* B2 정리 진행 단계: 끝남(체크)·지금(돌아가는 원)·남음(빈 원) */
+.prog{list-style:none;padding:0;margin:var(--s4) 0}
+.prog li{display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px;color:var(--ink-3)}
+.prog li.done{color:var(--ink)}
+.prog li.done svg{color:var(--accent)}
+.prog li.now{color:var(--ink);font-weight:700}
+.prog .dot{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);background:none}
+.prog li.now .dot{border-color:var(--line);border-top-color:var(--accent)}
+@media (prefers-reduced-motion:no-preference){.prog li.now .dot{animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}}
