@@ -114,10 +114,12 @@ export default function Records() {
     let live = true // 멈춘 뒤(끝남·닫음) 늦게 온 응답은 버린다
     let id: ReturnType<typeof setTimeout>
     // 앞 요청이 끝난 뒤 2초 있다 다시 묻는다(느린 연결에서 요청이 쌓이거나 옛 진행률이 덮지 않게)
-    const tick = () => { id = setTimeout(() => api<Job>(`/teams/${t}/summarize`).then(j => { if (live) got(j) }).catch(x => {
+    let slow = false // R142: 서버·연결 오류 뒤와 숨은 탭에서는 천천히 묻는다
+    const tick = () => { id = setTimeout(() => api<Job>(`/teams/${t}/summarize`).then(j => { slow = false; if (live) got(j) }).catch(x => {
+      slow = true
       // 권한이 없어졌거나(내보내짐 등) 요청이 잘못되면 더 묻지 않는다. 서버·연결 오류는 다음 차례에 다시
       if (live && x instanceof ApiError && x.status < 500) { setJob(null); setWatch(false); setErr(x.message) }
-    }).finally(() => { if (live) tick() }), 2000) }
+    }).finally(() => { if (live) tick() }), slow || document.visibilityState === "hidden" ? 10000 : 2000) }
     tick()
     return () => { live = false; clearTimeout(id) }
   }, [t, job?.status])
@@ -140,11 +142,11 @@ export default function Records() {
       <main id="main" className="body">
         <h1 className="mt" id="stop" tabIndex={-1}>정리를 끝내지 못했어요</h1>
         <p className="sub">메시지 {job.total.toLocaleString()}개 중 {job.done.toLocaleString()}개까지 읽었어요</p>
-        <p className="mt">다시 시도하면 읽은 곳 다음부터 이어서 해요</p>
+        <p className="mt">다시 시도하면 못 끝낸 부분만 다시 정리해요</p>
         {err && <p className="err" role="alert">{err}</p>}
         <div className="foot">
           <button className="btn" onClick={() => { setWatch(false); setJob(null) }}>나중에</button>
-          <button className="btn primary" onClick={summarize} disabled={busy}>읽은 곳부터 다시 시도</button>
+          <button className="btn primary" onClick={summarize} disabled={busy}>다시 시도</button>
         </div>
       </main>
     )

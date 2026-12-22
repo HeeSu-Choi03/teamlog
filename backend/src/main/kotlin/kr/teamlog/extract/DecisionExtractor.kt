@@ -48,12 +48,16 @@ class DecisionExtractor(private val llm: LlmClient) {
                 "[${m.key}] ${m.at} ${clean(m.author, 100)}${if (i > 0) "(이어서)" else ""}: $part"
             }.joinToString("\n")
         } + "\n</chat>"
-        var last: ExtractionFailed? = null
+        var last: RuntimeException? = null
         repeat(attempts) {
             try {
                 return filter(parse(llm.complete(SYSTEM, input)), keys, strict = it < attempts - 1)
             } catch (e: ExtractionFailed) {
                 last = e
+            } catch (e: kr.teamlog.llm.AiUnavailable) {
+                last = e // R142: 빈 응답·일시 오류도 한 번 더
+            } catch (e: org.springframework.web.client.ResourceAccessException) {
+                last = e // R142: 연결 끊김·읽기 시간 초과도 한 번 더
             }
         }
         throw last!!
