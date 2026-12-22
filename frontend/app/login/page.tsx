@@ -72,7 +72,7 @@ function Login() {
           <button type="button" className="btn ghost block mt" onClick={() => { setSent(false); setCode(""); setErr(null) }}>메일 주소 바꾸기</button>
         </form>
       )}
-      <p className="help mt2"><a href="/request" style={{ textDecoration: "underline" }}>가입 없이 내 정보 삭제·열람 요청</a></p>
+      <p className="help mt2"><a href="/request" style={{ textDecoration: "underline" }}>가입 없이 내 정보 열람·삭제 요청</a></p>
     </main>
   )
 }

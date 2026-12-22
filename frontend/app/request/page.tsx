@@ -17,7 +17,7 @@ export default function Request() {
   if (due) return <main className="body plain" style={{ paddingTop: 56 }}><h1>요청을 받았어요</h1><p className="sub">{due}까지 적어 주신 메일로 답을 드려요</p></main>
   return (
     <main className="body plain" style={{ paddingTop: 32 }}>
-      <h1>내 정보 삭제·열람 요청</h1>
+      <h1>내 정보 열람·삭제 요청</h1>
       <p className="sub">팀로그를 쓰지 않아도 요청할 수 있어요. 10일 안에 메일로 답해요</p>
       <form onSubmit={send}>
         <div className="mt" role="radiogroup" onKeyDown={arrowKeys}>

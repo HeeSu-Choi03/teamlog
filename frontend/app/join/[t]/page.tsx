@@ -95,7 +95,7 @@ export default function Join() {
         <a className="btn primary kakao" href="/api/auth/kakao" onClick={() => sessionStorage.setItem("next", `/join/${token}`)}>카카오 로그인</a>
         <div style={{ display: "flex", justifyContent: "space-between" }}>
           <Link className="btn ghost" href={`/login?next=${next}`}>이메일로 로그인</Link>
-          <Link className="btn ghost" href="/request">가입 없이 삭제 요청</Link>
+          <Link className="btn ghost" href="/request">가입 없이 열람·삭제 요청</Link>
         </div>
       </div>
     </main>
