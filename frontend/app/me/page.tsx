@@ -31,7 +31,7 @@ export default function MyAccount() {
         <div className="list mt2">
           {go("/me/notifications", "알림")}
           <button className="check" role="switch" aria-checked={me.marketing} onClick={() => api("/auth/marketing", { method: "PUT", body: { on: !me.marketing } }).then(() => setMe({ ...me, marketing: !me.marketing })).catch(e => setErr(e.message))}>
-            <span>새 기능 소식 받기</span><span className="meta" style={{ marginLeft: "auto", color: "var(--ink-3)" }}>{me.marketing ? "받음" : "안 받음"}</span>
+            <span>새 기능 소식 받기</span><span className="meta" style={{ marginLeft: "auto", color: "var(--ink-3)" }}>{me.marketing ? "받아요" : "안 받아요"}</span>
           </button>
         </div>
         <h2>개인정보</h2>

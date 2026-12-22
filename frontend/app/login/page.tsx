@@ -74,7 +74,7 @@ function Login() {
             <p className="help">메일이 안 보이면 스팸함도 확인해 주세요</p>
           </div>
           {err && <p className="err" role="alert">{err}</p>}
-          {!expired && <button className="btn primary block mt" disabled={busy || code.length !== 6}>확인</button>}
+          {!expired && <button className="btn primary block mt" disabled={busy || code.length !== 6}>코드 확인하기</button>}
           <button id="resend" type="button" className={`btn block mt${expired ? " primary" : ""}`} disabled={busy || !canResend} onClick={send}>{canResend ? "코드 다시 보내기" : `${Math.ceil((30_000 - (now - sentAt)) / 1000)}초 뒤 다시 보낼 수 있어요`}</button>
           <button type="button" className="btn ghost block mt" onClick={() => { setSent(false); setCode(""); setErr(null); setResent(false) }}>메일 주소 바꾸기</button>
         </form>

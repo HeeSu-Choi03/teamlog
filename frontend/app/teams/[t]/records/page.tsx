@@ -204,7 +204,7 @@ export default function Records() {
         </> : stop.code === "OTHER_ROOM" ? <>
           <h1 className="mt" id="stop" tabIndex={-1}>다른 단톡방 대화 같아요</h1>
           <p className="sub">참여자 {stop.authors}명 중 &quot;{stop.team}&quot;{jo(stop.team ?? "", "과", "와")} 겹치는 사람은 {stop.overlap}명이에요</p>
-          <p className="mt">이 파일은 정리하지 않고 지워요. 무료 횟수는 차감 없어요</p>
+          <p className="mt">이 파일은 정리하지 않고 지워요. 무료 횟수는 줄지 않아요</p>
           {err && <p className="err" role="alert">{err}</p>}
           <div className="foot">
             <button className="btn" onClick={() => upload(undefined, "&other=true")} disabled={busy}>{busy ? "올리는 중" : "그래도 올리기"}</button>
@@ -213,8 +213,8 @@ export default function Records() {
         </> : <>
           <h1 className="mt" id="stop" tabIndex={-1}>새로 넣을 메시지가 없어요</h1>
           <p className="sub">이미 올린 메시지이거나 ‘내 메시지 빼기’를 한 팀원의 메시지예요{stop.until && ` (지난번 대화는 ${at(stop.until)}까지)`}</p>
-          <p className="mt">무료 횟수는 차감 없어요</p>
-          <div className="foot"><button className="btn primary" onClick={reset}>확인</button></div>
+          <p className="mt">무료 횟수는 줄지 않아요</p>
+          <div className="foot"><button className="btn primary" onClick={reset}>알겠어요</button></div>
         </>}
       </main>
     )

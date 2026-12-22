@@ -63,7 +63,7 @@ export default function TeamTab() {
     api<{ account: string; name: string }[]>(`/teams/${t}/accounts/unlinked`).then(setAccounts).catch(() => {})
     ps.push(api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(fail))
     // 정리 담당이 '정리 담당만'으로 되돌린 뒤의 403은 조용히(팀 정보만 다시 받는다)
-    if (approver) api<typeof chat>(`/teams/${t}/chat-names`).then(setChat).catch(() => setChatErr(true)) // R110: 못 받은 것을 "대화 없음"으로 보이지 않게
+    if (approver) api<typeof chat>(`/teams/${t}/chat-names`).then(c => { setChat(c); setChatErr(false) }).catch(() => setChatErr(true)) // R110: 못 받은 것을 "대화 없음"으로 보이지 않게
     if (approver) ps.push(api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(x => { if (x instanceof ApiError && x.status === 403) { setPending([]); refreshTeam() } else fail() }))
     if (org) ps.push(api<typeof reports>(`/teams/${t}/reports`).then(setReports).catch(fail))
     Promise.all(ps).then(() => setFailed(bad))
@@ -117,7 +117,7 @@ export default function TeamTab() {
       {failed && <LoadError what="팀 정보를" retry={() => { setFailed(false); load() }} />}
       {err && <p className="err" role="alert">{err}</p>}
 
-      {deletionAt && <div className="warn mt"><div className="topic">삭제 예약됨</div><p style={{ marginTop: 4 }}>{day(new Date(Date.parse(deletionAt) + 9 * 3600e3).toISOString())}에 팀의 모든 기록을 지워요</p>
+      {deletionAt && <div className="warn mt"><div className="topic">삭제를 예약했어요</div><p style={{ marginTop: 4 }}>{day(new Date(Date.parse(deletionAt) + 9 * 3600e3).toISOString())}에 팀의 모든 기록을 지워요</p>
         {org && <div className="acts"><button className="btn sm" onClick={() => act(async () => { await api(`/teams/${t}/deletion`, { method: "DELETE" }); refreshTeam() }, "삭제 예약을 취소했어요")}>예약 취소</button></div>}</div>}
 
       {!sec && <>
@@ -153,8 +153,8 @@ export default function TeamTab() {
               {isEnded(team) && <p className="help">끝난 팀이라 승인할 수 없어요</p>}
               {!org && !p.chatName && <p className="help">처음 들어오는 사람은 정리 담당이 승인해요</p>}
               <div className="acts">
-                <button className="btn primary sm" disabled={!approver || isLocked(team) || (!org && !p.chatName)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? dflt(p) } }), "승인했어요")}>승인</button>
-                <button className="btn sm" disabled={!approver || isLocked(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }), "거절했어요")}>거절</button>
+                <button className="btn primary sm" disabled={busy || !approver || isLocked(team) || (!org && !p.chatName)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? dflt(p) } }), "승인했어요")}>승인</button>
+                <button className="btn sm" disabled={busy || !approver || isLocked(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }), "거절했어요")}>거절</button>
               </div>
             </div>
           )})}
@@ -171,7 +171,7 @@ export default function TeamTab() {
               {r.note && <p style={{ marginTop: 4, overflowWrap: "anywhere" }}>{r.note}</p>}
               <div className="acts">
                 <Link className="btn sm" href={`/teams/${t}/d/${r.decisionId}`}>결정 보기</Link>
-                <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/reports/${r.id}/resolve`, { method: "POST" }), "처리했어요")}>처리 완료</button>
+                <button className="btn sm" disabled={busy} onClick={() => act(() => api(`/teams/${t}/reports/${r.id}/resolve`, { method: "POST" }), "처리했어요")}>처리 완료</button>
               </div>
             </div>
           ))}
@@ -189,8 +189,8 @@ export default function TeamTab() {
               <td><b>{m.chatName ?? m.writtenName}</b>{m.id === team?.memberId && " (나)"}</td><td>{m.writtenName}</td>
               <td>{m.role === "ORGANIZER" ? "정리 담당" : "팀원"}</td><td>{m.joinedOn ? day(m.joinedOn) : "—"}</td>
               {org && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{org && !team?.deletionAt && m.id !== team?.memberId && <>
-                <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>{" "}
-                <button className="btn sm danger" onClick={() => setOut(m)}>팀에서 내보내기</button></>}</td>}
+                <button className="btn sm" disabled={busy} aria-label={`${m.chatName ?? m.writtenName} ${m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}`} onClick={() => (m.role === "ORGANIZER" || confirm(`${m.chatName ?? m.writtenName}님에게 정리 담당을 맡길까요?\n\n팀원 내보내기, 초대 링크 바꾸기, 팀 삭제도 할 수 있게 돼요`)) && act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>{" "}
+                <button className="btn sm danger" aria-label={`${m.chatName ?? m.writtenName} 팀에서 내보내기`} onClick={() => setOut(m)}>팀에서 내보내기</button></>}</td>}
             </tr>
           ))}</tbody>
         </table></div>
@@ -198,12 +198,12 @@ export default function TeamTab() {
       <div className="list">
         {members.map(m => (
           <div key={m.id} className="stat" style={{ flexWrap: "wrap" }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: "1 0 auto", maxWidth: "100%" }}><span className="av" aria-hidden="true">{Array.from(m.chatName ?? m.writtenName)[0]}</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: "1 0 auto", maxWidth: "100%" }}><span className="av" aria-hidden="true">{[...new Intl.Segmenter("ko", { granularity: "grapheme" }).segment(m.chatName ?? m.writtenName)][0]?.segment}</span>
               <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{m.chatName ?? m.writtenName}</span>{m.role === "ORGANIZER" && <span className="tag">정리 담당</span>}</span>
             {org && !team?.deletionAt && m.id !== team?.memberId && (
               <span style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
-                <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>
-                <button className="btn sm danger" onClick={() => setOut(m)}>팀에서 내보내기</button>
+                <button className="btn sm" disabled={busy} aria-label={`${m.chatName ?? m.writtenName} ${m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}`} onClick={() => (m.role === "ORGANIZER" || confirm(`${m.chatName ?? m.writtenName}님에게 정리 담당을 맡길까요?\n\n팀원 내보내기, 초대 링크 바꾸기, 팀 삭제도 할 수 있게 돼요`)) && act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>
+                <button className="btn sm danger" aria-label={`${m.chatName ?? m.writtenName} 팀에서 내보내기`} onClick={() => setOut(m)}>팀에서 내보내기</button>
               </span>
             )}
           </div>
