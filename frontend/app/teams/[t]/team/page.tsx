@@ -41,6 +41,7 @@ export default function TeamTab() {
   const [discord, setDiscord] = useState<boolean | null>(null)
   const [kakaoUntil, setKakaoUntil] = useState<string | null>(null) // null 불러오는 중, "" 없음, "?" 실패
   const [accounts, setAccounts] = useState<{ account: string; name: string }[]>([])
+  const [linked, setLinked] = useState<{ account: string; name: string; member: string }[]>([]) // R177: 연결된 계정(정리 담당이 풀거나 대신 연결)
   // R124: 팀원은 내 대화 속 이름과 같은 이름의 계정만 스스로 이을 수 있다(서버 linkAccount). 다른 이름은 정리 담당이 잇는다
   const nm = (s: string | null | undefined) => (s ?? "").replace(/\s/g, "").toLowerCase()
   const myChat = nm(members.find(m => m.id === team?.memberId)?.chatName)
@@ -61,6 +62,7 @@ export default function TeamTab() {
     // D11: 카톡은 마지막으로 올린 대화가 어디까지인지
     api<{ until: string | null }>(`/teams/${t}/sources/kakao`).then(x => setKakaoUntil(x.until ?? "")).catch(() => setKakaoUntil("?"))
     api<{ account: string; name: string }[]>(`/teams/${t}/accounts/unlinked`).then(setAccounts).catch(() => {})
+    if (org) api<{ account: string; name: string; member: string }[]>(`/teams/${t}/accounts/linked`).then(setLinked).catch(() => {})
     ps.push(api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(fail))
     // 정리 담당이 '정리 담당만'으로 되돌린 뒤의 403은 조용히(팀 정보만 다시 받는다)
     if (approver) api<typeof chat>(`/teams/${t}/chat-names`).then(c => { setChat(c); setChatErr(false) }).catch(() => setChatErr(true)) // R110: 못 받은 것을 "대화 없음"으로 보이지 않게
@@ -268,11 +270,22 @@ export default function TeamTab() {
       )}
 
       {mineAcc.length > 0 && <>
-        <h2>슬랙·디스코드에서 내 계정 찾기</h2>
+        <h2>{org ? "아직 연결하지 않은 슬랙·디스코드 계정" : "슬랙·디스코드에서 내 계정 찾기"}</h2>
         <div className="list">
           {mineAcc.map(a => (
             <div key={a.account} className="stat"><span>{a.name} <span className="sub">{a.account.startsWith("slack") ? "슬랙" : "디스코드"}</span></span>
-              <button className="btn sm" disabled={isLocked(team)} onClick={() => act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "POST" }), "내 계정으로 연결했어요")}>이건 나예요</button></div>
+              {org ? <select className="btn sm" aria-label={`${a.name} 계정을 연결할 팀원`} disabled={isLocked(team) || busy} value="" onChange={e => { const id = e.target.value; if (id) act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link?member=${id}`, { method: "POST" }), "계정을 연결했어요") }}>
+                <option value="">연결할 팀원</option>{members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}</select>
+                : <button className="btn sm" disabled={isLocked(team)} onClick={() => act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "POST" }), "내 계정으로 연결했어요")}>이건 나예요</button>}</div>
+          ))}
+        </div>
+      </>}
+      {org && linked.length > 0 && <>
+        <h2>연결된 슬랙·디스코드 계정</h2>
+        <div className="list">
+          {linked.map(a => (
+            <div key={a.account} className="stat"><span>{a.name} <span className="sub">{a.account.startsWith("slack") ? "슬랙" : "디스코드"}, {a.member}에게 연결</span></span>
+              <button className="btn ghost sm" disabled={isLocked(team) || busy} onClick={() => confirm(`${a.name} 계정 연결을 풀까요? 이미 뺀 메시지는 그대로 빠져 있어요`) && act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "DELETE" }), "연결을 풀었어요")}>연결 풀기</button></div>
           ))}
         </div>
       </>}

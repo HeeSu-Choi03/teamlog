@@ -153,6 +153,7 @@ class DiscordSyncTest {
         members.approve(team, me, hrMember, "하린")
         kotlin.test.assertFailsWith<IllegalStateException> { svc.linkAccount(team, hr, "discord:1") }
         svc.linkAccount(team, hr, "discord:2") // 이름이 같으면 직접
+        kotlin.test.assertEquals(listOf("discord:2"), svc.linkedAccounts(team, me).map { it["account"] }) // R177: 연결 목록
         svc.unlinkAccount(team, me, "discord:2")
         svc.linkAccount(team, me, "discord:1")
         svc.optOut(team, me)

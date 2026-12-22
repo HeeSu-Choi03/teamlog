@@ -211,6 +211,7 @@ class IngestApi(private val ingest: IngestService) {
     @GetMapping("/accounts/unlinked") fun unlinked(me: Me, @PathVariable t: Long) = ingest.unlinkedAccounts(t, me.userId).map { mapOf("account" to it.first, "name" to it.second) }
     @PostMapping("/accounts/{account}/link") fun link(me: Me, @PathVariable t: Long, @PathVariable account: String, @RequestParam(required = false) member: Long?) =
         ingest.linkAccount(t, me.userId, account, member)
+    @GetMapping("/accounts/linked") fun linked(me: Me, @PathVariable t: Long) = ingest.linkedAccounts(t, me.userId)
     @DeleteMapping("/accounts/{account}/link") fun unlink(me: Me, @PathVariable t: Long, @PathVariable account: String) = ingest.unlinkAccount(t, me.userId, account)
     @GetMapping("/channels") fun channels(me: Me, @PathVariable t: Long) = ingest.channels(t, me.userId).map { Channel(it.first, it.second) }
     @PostMapping("/channels") fun connect(me: Me, @PathVariable t: Long, @RequestBody b: Channel) = ingest.connectChannel(t, me.userId, b.kind, b.channel)

@@ -442,6 +442,15 @@ class IngestService(
                          order by a, m.at desc""").param(teamId).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list()
     }
 
+    /** R177: 연결된 슬랙·디스코드 계정과 누구에게 연결됐는지(잘못 연결하면 드러나고 정리 담당이 풀 수 있게) */
+    fun linkedAccounts(teamId: Long, userId: Long): List<Map<String, Any?>> {
+        members.requireApproved(teamId, userId)
+        return db.sql("""select x.provider || ':' || x.ext_id, coalesce(tm.chat_name, tm.written_name),
+                                (select m.author_name from message m where m.team_id = x.team_id and m.author_aliases @> array[x.provider || ':' || x.ext_id] order by m.at desc limit 1)
+                         from member_account x join team_member tm on tm.id = x.member_id where x.team_id = ? order by 2, 1""").param(teamId)
+            .query { rs, _ -> mapOf("account" to rs.getString(1), "member" to rs.getString(2), "name" to (rs.getString(3) ?: rs.getString(1))) }.list()
+    }
+
     /**
      * "이건 나예요": 팀원이 자기 슬랙·디스코드 ID를 연결한다. 한 ID는 팀 안에서 한 사람에게만.
      * ponytail: 본인 확인 없이 자기 신고로 연결(목록이 팀원 모두에게 보여 잘못 연결하면 드러남). 슬랙 로그인으로 확인은 앱 설치 뒤
