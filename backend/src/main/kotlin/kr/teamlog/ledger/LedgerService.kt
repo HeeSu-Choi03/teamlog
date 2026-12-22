@@ -30,6 +30,7 @@ data class LedgerDecision(
 private val log = org.slf4j.LoggerFactory.getLogger(LedgerService::class.java)
 
 const val CHUNK_CHARS = 12_000
+const val MAX_PARTS = 40 // ponytail: 조각 수 상한만. 팀별 하루 토큰 상한은 비용을 재 보고
 
 private val BAD_TYPES = setOf(Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.PRIVATE_USE, Character.UNASSIGNED)
 private val SEEN_TYPES = setOf(
@@ -114,7 +115,7 @@ class LedgerService(
         p = p.copy(step = 2, authors = msgs.map { it.author }.toSet().size); progress(p)
         p = p.copy(step = 3); progress(p)
         // ponytail: 같은 팀이 동시에 정리를 누르면 같은 조각을 두 번 보낼 수 있다(먼저 끝난 쪽만 반영). 비용이 문제되면 팀별 실행 중 표시로
-        val parts = chunks(msgs, limit)
+        val parts = chunks(msgs, limit).take(MAX_PARTS) // R125: 한 번에 보내는 조각 상한. 나머지는 정리 안 된 채 남아 다음 정리로
         var failed = 0
         val added = IntArray(2) // 이번 정리가 실제로 넣은 결정·할 일(그사이 다른 사람이 빼거나 넣어도 섞이지 않게)
         for (planned in parts) {
@@ -125,7 +126,7 @@ class LedgerService(
             val keys = planned.map { it.key }
             val chunk = read(teamId, "msg_key in (:k)", mapOf("k" to keys))
             if (chunk.isEmpty()) { apply(teamId, Extraction(), keys); p = p.copy(done = p.done + planned.size); progress(p); continue }
-            val known = db.sql("select topic, value, evidence_at from decision where team_id = ? and status <> 'DISMISSED' order by updated_at desc").param(teamId)
+            val known = db.sql("select topic, value, evidence_at from decision where team_id = ? and status <> 'DISMISSED' order by updated_at desc limit 300").param(teamId) // R125: 프롬프트가 장부 크기만큼 커지지 않게
                 // 값을 먼저 자르고 기준 시각을 붙인다(긴 값에 기준 시각이 잘려 사라지지 않게)
                 .query { rs, _ -> rs.getString(1) to (DecisionExtractor.clean(rs.getString(2), 200) + (rs.getTimestamp(3)?.let { " (기준 ${it.toLocalDateTime().toString().take(16)})" } ?: "")) }
                 .list().toMap()
@@ -136,6 +137,8 @@ class LedgerService(
                 apply(teamId, ex, keys).forEachIndexed { i, n -> added[i] += n }; true
             } catch (e: ExtractionFailed) {
                 failed++; false
+            } catch (e: kr.teamlog.llm.AiUnavailable) { // R125: 빈 응답도 그 조각만 실패로
+                failed++; log.warn("정리 조각 실패(AI 빈 응답) team={}", teamId); false
             } catch (e: org.springframework.web.client.RestClientException) {
                 failed++; log.warn("정리 조각 실패(AI 연결) team={}: {}", teamId, e.javaClass.simpleName); false
             } catch (e: org.springframework.dao.DataAccessException) {

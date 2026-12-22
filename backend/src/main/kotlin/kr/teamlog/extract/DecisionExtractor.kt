@@ -59,7 +59,12 @@ class DecisionExtractor(private val llm: LlmClient) {
         throw last!!
     }
 
-    private fun filter(p: Extraction, keys: Set<String>): Extraction {
+    private fun filter(p: Extraction, keys: Set<String>): Extraction =
+        filterAll(p, keys).also { // R125: 항목을 냈는데 근거가 모두 틀리면 정리됨으로 찍지 않고 실패로
+            if (p.decisions.size + p.todos.size > 0 && it.decisions.isEmpty() && it.todos.isEmpty()) throw ExtractionFailed("근거가 맞는 항목이 없음")
+        }
+
+    private fun filterAll(p: Extraction, keys: Set<String>): Extraction {
         fun ok(ev: List<String>) = ev.isNotEmpty() && ev.all { it in keys }
         // AI가 낸 글은 저장 전에 다듬는다(NUL 등으로 DB 저장이 실패해 정리가 멈추지 않게, 숨은 문자가 장부에 남지 않게)
         fun t(s: String?, max: Int = 200) = s?.let { tidy(it, max) }?.takeIf { it.isNotBlank() }
@@ -79,7 +84,9 @@ class DecisionExtractor(private val llm: LlmClient) {
         val root = firstObject(raw) ?: throw ExtractionFailed("모델 응답에서 결과 JSON을 찾지 못함(${raw.length}자)")
         fun <T : Any> items(field: String, type: Class<T>): List<T> {
             val arr = root[field]?.takeIf { it.isArray } ?: return emptyList()
-            return arr.mapNotNull { runCatching { json.treeToValue(it, type) }.getOrNull() }
+            val out = arr.mapNotNull { runCatching { json.treeToValue(it, type) }.getOrNull() }
+            if (arr.size() > 0 && out.isEmpty()) throw ExtractionFailed("모델이 낸 $field 항목을 하나도 읽지 못함") // R125: 다 깨졌으면 빈 결과가 아니라 실패로(다시 보낸다)
+            return out
         }
         return Extraction(items("decisions", Decision::class.java), items("todos", Todo::class.java))
     }

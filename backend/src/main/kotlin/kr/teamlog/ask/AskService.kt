@@ -58,7 +58,7 @@ class AskService(private val ledger: LedgerService, private val llm: LlmClient, 
             val text = node["answer"]?.takeIf { it.isString }?.asString()?.trim().orEmpty()
             if (used.isEmpty() || text.isEmpty()) NOT_FOUND else Answer(text, used.distinct())
         } catch (e: Exception) {
-            NOT_FOUND
+            throw IllegalStateException("AI 답을 읽지 못했어요. 다시 물어봐 주세요") // R125: 실패한 호출은 하루 횟수에서 돌려준다
         }
     }
 

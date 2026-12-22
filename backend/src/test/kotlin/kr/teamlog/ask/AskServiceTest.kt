@@ -24,10 +24,10 @@ class AskServiceTest {
     }
 
     @Test
-    fun `근거가 없거나 없는 번호를 대거나 응답이 깨지면 장부에 없어요`() {
+    fun `근거가 없거나 없는 번호를 대면 장부에 없어요, 응답이 깨지면 실패`() {
         assertFalse(svc("""{"answer":"제주도요","decisions":[]}""").answer(book, "MT 어디?").found)
         assertFalse(svc("""{"answer":"제주도요","decisions":[99]}""").answer(book, "MT 어디?").found)
-        assertFalse(svc("이상한 응답").answer(book, "MT 어디?").found)
+        kotlin.test.assertFailsWith<IllegalStateException> { svc("이상한 응답").answer(book, "MT 어디?") } // R125: 깨진 응답은 실패로(하루 횟수를 돌려준다)
         assertFalse(svc("x").answer(emptyList(), "MT 어디?").found)
     }
 

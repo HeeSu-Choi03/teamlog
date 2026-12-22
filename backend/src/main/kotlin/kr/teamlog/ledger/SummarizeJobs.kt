@@ -20,6 +20,7 @@ class SummarizeJobs(private val db: JdbcClient, private val ledger: LedgerServic
         // 이미 돌고 있으면 한도와 상관없이 그 작업을 보여 준다
         if (db.sql("select count(*) from summarize_job where team_id = ? and status = 'RUNNING'").param(teamId).query(Long::class.java).single() > 0) return latest(teamId, userId)!!
         // R80·R82: 실패한 정리는 세지 않는다. AI 비용 상한(팀마다 하루 30번). ponytail: 동시에 누르면 한두 번 넘을 수 있음, 엄격히 하려면 팀 잠금 안에서
+        check(db.sql("select count(*) from summarize_job where team_id = ? and started_at > now() - interval '1 day' and status = 'FAILED'").param(teamId).query(Long::class.java).single() < 10) { "오늘 정리가 여러 번 실패했어요. 내일 다시 해 주세요" } // R125: 실패만 계속되면 AI 비용이 끝없이 들지 않게
         check(db.sql("select count(*) from summarize_job where team_id = ? and started_at > now() - interval '1 day' and status <> 'FAILED' and not (status = 'DONE' and total = 0)").param(teamId).query(Long::class.java).single() < 30) { "정리는 팀마다 하루 30번까지예요. 내일 다시 해 주세요" }
         val id = db.sql("insert into summarize_job(team_id, todo_from) values (?, (select coalesce(max(id), 0) from todo where team_id = ?)) on conflict (team_id) where status = 'RUNNING' do nothing returning id")
             .params(teamId, teamId).query(Long::class.java).optional().orElse(null)
