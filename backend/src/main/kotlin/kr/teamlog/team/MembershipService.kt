@@ -56,10 +56,10 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
 
     /** 요청 확인·취소는 바로 전 링크로도 된다(기다리는 사이 정리 담당이 링크를 새로 만들어도). 새 요청은 지금 링크로만 */
     private fun teamOfAny(token: String) = db.sql("select id from team where invite_token = ? or invite_prev = ?").params(token, token).query(Long::class.java).list().firstOrNull()
-        ?: throw AccessDenied("이 링크는 더 쓸 수 없어요")
+        ?: throw AccessDenied("이 초대 링크는 더 쓸 수 없어요")
 
     private fun teamOf(token: String) = db.sql("select id from team where invite_token = ?").param(token).query(Long::class.java).list().firstOrNull()
-        ?: throw AccessDenied("이 링크는 더 쓸 수 없어요")
+        ?: throw AccessDenied("이 초대 링크는 더 쓸 수 없어요")
 
     /** 링크로 들어온 사람의 요청 상태(A11 기다리는 중, A12 거절·내보내짐). 승인됐을 때만 팀 번호를 준다 */
     fun myRequest(token: String, userId: Long): Map<String, Any?> {
@@ -219,7 +219,9 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
             require(db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "메시지를 뺀 이름이라 정리 담당이 승인해요" }
         }
         // 같은 대화 속 이름의 승인된 팀원이 이미 있으면 유일 인덱스로 500이 나지 않게 먼저 409
-        check(db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "대화 속 이름이 '$name'인 팀원이 이미 있어요" }
+        // R89: 같은 사람 판정(빼기·근거 가리기)과 같은 normName으로 비교한다(Hana·hana를 둘 다 승인하면 한 사람의 빼기가 남의 메시지까지 지움)
+        check(db.sql("select chat_name from team_member where team_id = ? and status = 'APPROVED' and chat_name is not null").param(teamId).query(String::class.java).list()
+            .none { it != null && kr.teamlog.ingest.normName(it) == kr.teamlog.ingest.normName(name) }) { "대화 속 이름이 '$name'인 팀원이 이미 있어요" }
         val n = db.sql("update team_member set status = 'APPROVED', chat_name = ?, decided_by = ?, decided_at = now(), was_removed = false where id = ? and team_id = ? and status = 'PENDING'")
             .params(name, by.id, memberId, teamId).update()
         check(n == 1) { "승인할 요청이 없어요" }

@@ -68,9 +68,9 @@ export default function Join() {
   // A12b·없는 링크
   if (pre.state === "CHANGED" || pre.state === "NONE") return (
     <main id="main" className="body plain" style={{ paddingTop: 56 }}>
-      <h1>이 링크는 더 쓸 수 없어요</h1>
-      <p className="sub">{pre.state === "CHANGED" ? "정리 담당이 초대 링크를 새로 만들었어요" : "링크 주소가 맞는지 확인해 주세요"}</p>
-      {pre.state === "CHANGED" && <p className="mt">단톡 공지의 새 링크로 다시 들어와 주세요</p>}
+      <h1>이 초대 링크는 더 쓸 수 없어요</h1>
+      <p className="sub">{pre.state === "CHANGED" ? "정리 담당이 초대 링크를 새로 만들었어요" : "초대 링크가 맞는지 확인해 주세요"}</p>
+      {pre.state === "CHANGED" && <p className="mt">단톡 공지의 새 초대 링크로 다시 들어와 주세요</p>}
       <div className="foot"><button className="btn primary" onClick={close}>닫기</button></div>
     </main>
   )
@@ -145,7 +145,7 @@ export default function Join() {
   return (
     <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>대화 속 내 이름을 적어 주세요</h1>
-      <p className="sub">{team ? `${team}에 참여를 요청해요. ` : ""}단톡방에 보이는 이름 그대로 적어요</p>
+      <p className="sub">{team ? `${team}에 들어가기를 요청해요. ` : ""}단톡방에 보이는 이름 그대로 적어요</p>
       <form onSubmit={send}>
         <div className="field"><label htmlFor="w">대화 속 내 이름</label>
           <input id="w" className="input" required maxLength={30} value={name} onChange={e => setName(e.target.value)} autoComplete="nickname" placeholder="예: 김민재" />

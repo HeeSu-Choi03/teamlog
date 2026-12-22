@@ -62,7 +62,7 @@ export default function Start() {
       {mode === "new" && <form onSubmit={create}>
         <button type="button" className="back" onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
         {teams?.length === 0 && <ol className="stage" aria-label="시작하는 순서">
-          <li aria-current="step"><span>1</span>팀 만들기</li><li><span>2</span>링크 공유</li><li><span>3</span>대화 올리기</li>
+          <li aria-current="step"><span>1</span>팀 만들기</li><li><span>2</span>초대 링크 공유</li><li><span>3</span>대화 올리기</li>
         </ol>}
         <h1 tabIndex={-1} style={{ outline: "none" }}>팀 만들기</h1>
         <div className="field"><label htmlFor="n">팀 이름</label><input id="n" className="input" required maxLength={50} value={name} onChange={e => setName(e.target.value)} placeholder="도시재생 캡스톤 3조" /></div>
@@ -82,7 +82,7 @@ export default function Start() {
       {mode === "link" && <form onSubmit={go}>
         <button type="button" className="back" onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
         <h1 tabIndex={-1} style={{ outline: "none" }}>초대 링크 붙여넣기</h1>
-        <div className="field"><label htmlFor="l">정리 담당에게 받은 링크</label><input id="l" className="input" required value={link} onChange={e => setLink(e.target.value)} /></div>
+        <div className="field"><label htmlFor="l">받은 초대 링크</label><input id="l" className="input" required value={link} onChange={e => setLink(e.target.value)} /></div>
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn primary block mt2">들어가기</button>
       </form>}

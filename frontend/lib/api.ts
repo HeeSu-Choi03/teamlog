@@ -39,7 +39,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     return new Promise<T>(() => {})
   }
   if (!res.ok) {
-    let msg = "잠시 문제가 생겼어요. 다시 해 주세요"
+    let msg = "서버가 요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요"
     let data: Record<string, unknown> | undefined
     try { data = await res.json(); if (data?.detail) msg = String(data.detail) } catch {}
     throw new ApiError(res.status, msg, data)

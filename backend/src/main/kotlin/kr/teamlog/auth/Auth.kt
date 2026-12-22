@@ -144,7 +144,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         val (id, nick) = kakao.user(code, redirectUri)
         val user = db.sql("""insert into app_user(kakao_id, display_name, agreed_at) values (?, ?, null)
                              on conflict (kakao_id) do update set kakao_id = excluded.kakao_id returning id""")
-            .params(id, (nick ?: "카카오 사용자").take(30)).query(Long::class.java).single()
+            .params(id, (nick ?: "카카오 계정").take(30)).query(Long::class.java).single()
         return newSession(user)
     }
 
@@ -194,7 +194,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
                 val orgs = db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and role = 'ORGANIZER'").param(teamId).query(Long::class.java).single()
                 if (others > 0 && orgs == 1L) throw IllegalStateException("'$name'의 정리 담당을 다른 팀원에게 넘기거나 팀 삭제를 예약한 뒤 탈퇴할 수 있어요")
             }
-            db.sql("update team_member set status = 'LEFT', role = 'MEMBER', written_name = '탈퇴한 사용자', decided_at = now() where id = ?").param(memberId).update()
+            db.sql("update team_member set status = 'LEFT', role = 'MEMBER', written_name = '탈퇴한 팀원', decided_at = now() where id = ?").param(memberId).update()
             db.sql("update todo set owner_id = null where owner_id = ? and not done").param(memberId).update()
             // 승인된 사람이 아무도 안 남으면 7일 뒤 삭제, 기다리던 요청은 닫는다
             val left = db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED'").param(teamId).query(Long::class.java).single()
@@ -205,11 +205,11 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         }
         // R70: 먼저 나갔거나 거절·내보내진 팀에 남은 내가 적은 이름도 지운다. 대화 속 이름과 계정 연결(슬랙·디스코드 ID)은
         // 남긴다(R80: 근거 인용에서 탈퇴자 글을 가리는 데 쓴다. ID는 이미 그 사람 글에도 있다)
-        db.sql("update team_member set written_name = '탈퇴한 사용자' where user_id = ?").param(user).update()
+        db.sql("update team_member set written_name = '탈퇴한 팀원' where user_id = ?").param(user).update()
         val mail = db.sql("select email from app_user where id = ?").param(user).query(String::class.java).list().firstOrNull()
         if (mail != null) { db.sql("delete from login_code where email = ?").param(mail).update(); db.sql("delete from login_fail where email = ?").param(mail).update() }
         db.sql("delete from login_session where user_id = ?").param(user).update()
-        db.sql("update app_user set email = null, kakao_id = null, display_name = '탈퇴한 사용자', marketing = false, deleted_at = now() where id = ?").param(user).update()
+        db.sql("update app_user set email = null, kakao_id = null, display_name = '탈퇴한 팀원', marketing = false, deleted_at = now() where id = ?").param(user).update()
     }
 
     fun setMarketing(user: Long, on: Boolean) { db.sql("update app_user set marketing = ? where id = ?").params(on, user).update() }

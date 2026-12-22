@@ -231,7 +231,7 @@ class AuthTest {
         assertEquals(0L, db.sql("select count(*) from push_subscription where user_id = ?").param(a).query(Long::class.java).single())
         assertEquals(1L, db.sql("select count(*) from todo where team_id = ? and owner_id is null and not done").param(team).query(Long::class.java).single())
         assertEquals(1L, db.sql("select count(*) from todo where team_id = ? and owner_id = ? and done").params(team, myMember).query(Long::class.java).single()) // 끝낸 일은 그대로
-        assertEquals("탈퇴한 사용자", db.sql("select written_name from team_member where team_id = ? and user_id = ?").params(old, a).query(String::class.java).single())
+        assertEquals("탈퇴한 팀원", db.sql("select written_name from team_member where team_id = ? and user_id = ?").params(old, a).query(String::class.java).single())
         assertEquals(null, auth.userOf(token))
         assertEquals(0L, db.sql("select count(*) from login_code where email = ?").param(mail).query(Long::class.java).single())
         // 같은 메일로 다시 가입하면 새 계정

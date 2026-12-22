@@ -113,7 +113,7 @@ export default function TeamTab() {
           <Link className="row go" href="?s=members"><span>팀원</span><span className="meta">{failed || !got ? "" : `${members.length}명`}{!failed && approver && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
-          {!org && link && !isEnded(team) && <button className="row go" onClick={() => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast(team?.anyoneApproves ? "링크를 복사했어요. 요청이 오면 팀 탭에서 승인할 수 있어요" : "링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요. 정리 담당에게 링크를 받아 주세요"))}><span>초대 링크 복사</span><Icon n="chev" /></button>}
+          {!org && link && !isEnded(team) && <button className="row go" onClick={() => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast(team?.anyoneApproves ? "초대 링크를 복사했어요. 요청이 오면 팀 탭에서 승인할 수 있어요" : "초대 링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요. 정리 담당에게 링크를 받아 주세요"))}><span>초대 링크 복사</span><Icon n="chev" /></button>}
           <Link className="row go" href="?s=import"><span>대화 가져오기</span><span className="meta">{[...new Set(channels.map(c => c.kind === "SLACK" ? "슬랙" : "디스코드"))].join(", ") || "연결 없음"}</span><Icon n="chev" /></Link>
         </div>
         <div className="list mt">
@@ -145,7 +145,7 @@ export default function TeamTab() {
             </div>
           )})}
           {!org && <div className="row sub" style={{ margin: 0 }}>처음 들어오는 사람은 정리 담당이 승인해요. 팀원은 전에 팀에 있던 사람만 다시 승인할 수 있어요</div>}
-          {chat.length > 0 && <div className="row sub" style={{ margin: 0 }}>단톡 사람 {chat.length}명 중 {chat.filter(c => c.linked).length}명 들어옴{chat.some(c => !c.linked) ? `, 아직: ${chat.filter(c => !c.linked).slice(0, 5).map(c => c.name).join(", ")}${chat.filter(c => !c.linked).length > 5 ? " 등" : ""}` : ""}</div>}
+          {chat.length > 0 && <div className="row sub" style={{ margin: 0 }}>대화에 나온 사람 {chat.length}명 중 {chat.filter(c => c.linked).length}명이 들어왔어요{chat.some(c => !c.linked) ? `. 아직 안 들어온 사람: ${chat.filter(c => !c.linked).slice(0, 5).map(c => c.name).join(", ")}${chat.filter(c => !c.linked).length > 5 ? " 등" : ""}` : ""}</div>}
         </div>
       </>}
 
@@ -169,7 +169,7 @@ export default function TeamTab() {
       {approver && pending.length > 0 && <h2>팀원</h2>}
       {wide ? (
         <div className="list"><table className="tbl" aria-label="팀원">
-          <thead><tr><th>단톡 속 이름</th><th>적은 이름</th><th>역할</th><th>들어온 날</th>{org && <th><span className="sr-only">바꾸기</span></th>}</tr></thead>
+          <thead><tr><th>대화 속 이름</th><th>적은 이름</th><th>역할</th><th>들어온 날</th>{org && <th><span className="sr-only">바꾸기</span></th>}</tr></thead>
           <tbody>{members.map(m => (
             <tr key={m.id}>
               <td><b>{m.chatName ?? m.writtenName}</b>{m.id === team?.memberId && " (나)"}</td><td>{m.writtenName}</td>
@@ -201,7 +201,7 @@ export default function TeamTab() {
       {sec === "info" && org && team && <TeamInfo key={team.id} />}
       {sec === "invite" && org && <>
         <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
-          <button className="btn sm" onClick={() => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast("링크를 복사했어요"), () => toast("복사하지 못했어요. 링크를 길게 눌러 복사해 주세요"))}><Icon n="copy" />복사</button></div>
+          <button className="btn sm" onClick={() => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast("초대 링크를 복사했어요"), () => toast("복사하지 못했어요. 초대 링크를 길게 눌러 복사해 주세요"))}><Icon n="copy" />복사</button></div>
         <Link className="row go list mt" href={`/teams/${t}/notice`}><span>단톡방에 알릴 메시지</span><Icon n="chev" /></Link>
         <fieldset className="field mt2"><legend>누가 승인할 수 있나요</legend>
           <div className="list">
@@ -211,14 +211,14 @@ export default function TeamTab() {
                   onChange={() => act(async () => { await api(`/teams/${t}/approvers`, { method: "PUT", body: { anyone: v } }); refreshTeam() }, "승인할 수 있는 사람을 바꿨어요")} />
                 <span>{l}{sub && <span className="sub" style={{ display: "block", margin: 0 }}>{sub}</span>}</span></label>)}
           </div></fieldset>
-        <button className="btn block mt" disabled={busy || !live} onClick={() => confirm("링크를 새로 만들까요? 지금 링크로는 더 들어올 수 없어요") &&
-          act(async () => { const r = await api<{ invite: string }>(`/teams/${t}/invite/reset`, { method: "POST" }); setInvite(r.invite); refreshTeam() }, "새 링크를 만들었어요. 단톡 공지도 바꿔 주세요")}>새 링크 만들기</button>
+        <button className="btn block mt" disabled={busy || !live} onClick={() => confirm("초대 링크를 새로 만들까요? 지금 초대 링크로는 더 들어올 수 없어요") &&
+          act(async () => { const r = await api<{ invite: string }>(`/teams/${t}/invite/reset`, { method: "POST" }); setInvite(r.invite); refreshTeam() }, "새 초대 링크를 만들었어요. 단톡 공지도 바꿔 주세요")}>새 링크 만들기</button>
       </>}
 
       {sec === "import" && <>
       <p className="sub" style={{ marginTop: 0 }}>카톡·슬랙·디스코드에서 가져온 결정이 한 장부에 같이 쌓여요</p>
       <div className="list">
-        <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>카카오톡<span className="sub" style={{ display: "block", margin: 0 }}>{kakaoUntil === null ? " " : kakaoUntil === "?" ? "불러오지 못했어요" : kakaoUntil ? `${day(kakaoUntil)} ${kakaoUntil.slice(11, 16)}까지 올림` : "아직 올리지 않았어요"}</span></span>
+        <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>카카오톡<span className="sub" style={{ display: "block", margin: 0 }}>{kakaoUntil === null ? " " : kakaoUntil === "?" ? "불러오지 못했어요" : kakaoUntil ? `${day(kakaoUntil)} ${kakaoUntil.slice(11, 16)}까지 올렸어요` : "아직 올리지 않았어요"}</span></span>
           <Link className="btn sm" href={`/teams/${t}/records`}>올리기</Link></div>
         <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>슬랙<span className="sub" style={{ display: "block", margin: 0 }}>{slack ? `${slack} 워크스페이스` : "채널에 봇을 넣으면 새 메시지를 가져와요"}</span></span>
           <span style={{ display: "flex", gap: 4, alignItems: "center", flex: "none" }}>

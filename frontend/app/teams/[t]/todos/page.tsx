@@ -21,7 +21,8 @@ export default function Todos() {
   const [members, setMembers] = useState<Member[]>([])
   const ro = !!team?.ended || !!team?.deletionAt // 끝난 팀·삭제 예약된 팀은 읽기만(서버 requireOpen과 같게)
   const org = team?.role === "ORGANIZER" && !ro
-  useEffect(() => { api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {}) }, [t])
+  const loadMembers = useCallback(() => api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {}), [t])
+  useEffect(() => { loadMembers() }, [loadMembers])
   const load = useCallback(() => api<Todo[]>(`/teams/${t}/board`).then(setItems).catch(e => setErr(e.message)), [t])
   useEffect(() => { load() }, [load])
   // 다시 확인 이유(걸린 결정)와 기준 시각
@@ -44,7 +45,7 @@ export default function Todos() {
       await fn(); await load(); setSaid(msg)
       requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>("main h1")?.focus() })
       return true
-    } catch (x) { setErr((x as Error).message); window.scrollTo({ top: 0 }); return false } finally { acting.current = false; setBusy(false) }
+    } catch (x) { setErr((x as Error).message); window.scrollTo({ top: 0 }); loadMembers(); return false } finally { acting.current = false; setBusy(false) } // R84: 나간 팀원이 담당 목록에 남지 않게
   }
   const me = team?.memberId
   const wide = useMedia("(min-width:1024px)")
@@ -68,7 +69,7 @@ export default function Todos() {
     setSaving(true); setFormErr(null)
     const memberId = mine ? me : owner ? Number(owner) : null
     try { await api(`/teams/${t}/todos`, { body: { task, due: due || null, memberId } }); setTask(""); setDue(""); await load(); close() }
-    catch (x) { setFormErr((x as Error).message) } finally { setSaving(false) }
+    catch (x) { setFormErr((x as Error).message); loadMembers() } finally { setSaving(false) }
   }
 
   // 서버(LocalDate.plusYears)와 같은 달력 연도: 2월 29일은 없는 해에 28일로
@@ -163,7 +164,7 @@ export default function Todos() {
       ) : (
         <div className="acts">
           {(mine || org) && <button ref={opener} className="btn sm" onClick={() => setAdding(true)}>{mine ? "빠진 내 일 추가" : "할 일 추가"}</button>}
-          {mine && unowned > 0 && <button className="btn sm" onClick={() => { setMine(false); setAdding(false) }}>담당자 없는 일 {unowned}개 보기</button>}
+          {mine && unowned > 0 && <button className="btn sm" onClick={() => { setMine(false); setAdding(false); requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus()) }}>담당자 없는 일 {unowned}개 보기</button>}
         </div>
       ))}
     </main>

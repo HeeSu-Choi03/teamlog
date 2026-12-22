@@ -80,7 +80,7 @@ function Landing() {
           : <form onSubmit={open} className="field" style={{ marginTop: 0 }}>
               <label htmlFor="link">받은 초대 링크</label>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <input id="link" style={{ flex: "1 1 200px" }} className="input" autoFocus inputMode="url" value={link} onChange={e => { setLink(e.target.value); setBad(false) }} placeholder="링크 붙여 넣기" />
+                <input id="link" style={{ flex: "1 1 200px" }} className="input" autoFocus inputMode="url" value={link} onChange={e => { setLink(e.target.value); setBad(false) }} placeholder="초대 링크 붙여 넣기" />
                 <button className="btn primary" style={{ flex: "none" }} disabled={!link.trim()}>열기</button>
                 <button type="button" className="btn ghost" style={{ flex: "none" }} onClick={() => { setLink(null); setBad(false) }}>닫기</button>
               </div>
@@ -93,7 +93,7 @@ function Landing() {
         <ol role="list">
           <li><b>단톡 대화 내보내기</b><span>카톡 대화방 메뉴에서 대화를 내보내 팀로그에 올려요</span></li>
           <li><b>결정 장부 받기</b><span>몇 분 뒤 결정, 바뀐 과정, 할 일이 나와요</span></li>
-          <li><b>단톡 공지에 링크 고정</b><span>팀원은 승인받은 뒤 결정과 내 할 일을 봐요</span></li>
+          <li><b>단톡 공지에 초대 링크 고정</b><span>팀원은 승인받은 뒤 결정과 내 할 일을 봐요</span></li>
         </ol>
       </section>
       <section className="land-more" aria-label="알아 둘 것">

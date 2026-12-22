@@ -51,6 +51,7 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
         setEndsOn(teamId, organizerUserId, today().minusDays(1))
     }
 
+    @Transactional // R89: 잠금이 요청 끝까지 유지되게
     fun setEndsOn(teamId: Long, organizerUserId: Long, endsOn: LocalDate) {
         db.lockTeam(teamId)
         members.requireOrganizer(teamId, organizerUserId)

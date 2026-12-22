@@ -303,7 +303,7 @@ class LedgerService(
             members.requireApproved(teamId, userId)
             db.requireOpen(teamId)
             current(teamId, decisionId)
-            check(db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status in ('CONFIRMED', 'AI_CONFIDENT')").params(decisionId, teamId).update() == 1) { "이미 확인 필요예요" }
+            check(db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status in ('CONFIRMED', 'AI_CONFIDENT')").params(decisionId, teamId).update() == 1) { "이미 확인 필요 상태예요" }
         }
     }
 

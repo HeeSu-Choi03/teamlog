@@ -163,7 +163,7 @@ class PushService(
             // R86: 잠금 화면에 뜨므로 사람 이름·결정 값·할 일 내용은 싣지 않는다(앱을 열면 목록에 다 있음)
             "JOIN_REQUEST" -> "승인 요청이 왔어요" to "/teams/$t/team?s=members"
             "JOINED" -> "새 팀원이 들어왔어요" to "/teams/$t/team?s=members"
-            "SUMMARIZED" -> "정리를 마쳤어요. 결정 ${rs.getInt(8)}개, 할 일 ${rs.getInt(9)}개" to "/teams/$t"
+            "SUMMARIZED" -> "정리가 끝났어요. 결정 ${rs.getInt(8)}개, 할 일 ${rs.getInt(9)}개" to "/teams/$t"
             "PROPOSED" -> "확인된 결정과 다른 말이 나왔어요" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
             "CONFIRMED" -> "결정이 확인됐어요" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
             "RECHECK" -> "다시 확인할 할 일이 있어요" to "/teams/$t/todos"

@@ -122,7 +122,7 @@ export default function Records() {
     setJob(j)
     // 보고 있던 정리가 끝나면 결과 화면(B4), 정리할 게 없었으면 한 줄
     if (j.status === "DONE" && !j.total) { setWatch(false); setResult("새로 정리할 대화가 없어요") }
-    else if (j.status === "DONE") setResult("정리를 마쳤어요")
+    else if (j.status === "DONE") setResult("정리가 끝났어요")
   }
   useEffect(() => { if (stop || watch) document.getElementById("stop")?.focus() }, [stop, watch, job?.status])
   async function summarize() {
@@ -449,7 +449,7 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
             <p className="sub" style={{ margin: "6px 0 0" }}>확인된 결정: {clash[0].value}</p>
           </div>}
         </div>
-        {link && <p className="sub mt">팀원은 같은 링크에서 새 내용을 봐요</p>}
+        {link && <p className="sub mt">팀원은 같은 초대 링크로 들어와 새 내용을 봐요</p>}
       </>}
       {view}
       <div className="foot col">{foot}</div>

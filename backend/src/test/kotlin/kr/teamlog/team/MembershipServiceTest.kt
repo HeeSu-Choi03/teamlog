@@ -88,6 +88,7 @@ class MembershipServiceTest {
         val (a, b) = svc.pending(team, minjae)
         svc.approve(team, minjae, a.id, "하린")
         assertFailsWith<IllegalStateException> { svc.approve(team, minjae, b.id, "하린") } // 500 대신 409
+        assertFailsWith<IllegalStateException> { svc.approve(team, minjae, b.id, "하 린") } // R89: 빼기와 같은 기준(공백·대소문자 무시)으로 같은 이름
     }
 
     @Test

@@ -105,7 +105,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
       {quotes.length > 0 && <>
         <h2>근거 대화</h2>
         <ul className="plain">{quotes.map((q, i) => <li key={i} className="mt">
-          <div className="sub" style={{ margin: "0 0 4px" }}>{day(q.at)} {q.at.slice(11, 16)}, {q.author}{q.recordedBy && q.recordedBy !== q.author && ` (${q.recordedBy}${jo(q.recordedBy, "이", "가")} 붙여 넣음)`}</div>
+          <div className="sub" style={{ margin: "0 0 4px" }}>{day(q.at)} {q.at.slice(11, 16)}, {q.author}{q.recordedBy && q.recordedBy !== q.author && ` (${q.recordedBy}${jo(q.recordedBy, "이", "가")} 붙여 넣었어요)`}</div>
           <div className="quote" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{q.body}</div>
         </li>)}</ul>
       </>}

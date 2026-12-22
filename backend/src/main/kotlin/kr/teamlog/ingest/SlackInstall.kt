@@ -27,8 +27,8 @@ class SlackOAuthApi(private val clientId: String, private val secret: String) : 
     override fun exchange(code: String, redirectUri: String): SlackGrant {
         val form = LinkedMultiValueMap<String, String>().apply { add("client_id", clientId); add("client_secret", secret); add("code", code); add("redirect_uri", redirectUri) }
         val r = http.post().uri("https://slack.com/api/oauth.v2.access").contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED)
-            .body(form).retrieve().body(Map::class.java) ?: throw IllegalStateException("슬랙 연결에 실패했어요")
-        if (r["ok"] != true) throw IllegalStateException("슬랙 연결에 실패했어요. 다시 해 주세요")
+            .body(form).retrieve().body(Map::class.java) ?: throw IllegalStateException("슬랙에 연결하지 못했어요. 잠시 뒤 다시 해 주세요")
+        if (r["ok"] != true) throw IllegalStateException("슬랙에 연결하지 못했어요. 잠시 뒤 다시 해 주세요")
         val team = r["team"] as? Map<*, *> ?: emptyMap<String, Any>()
         return SlackGrant(r["access_token"] as String, team["id"] as? String ?: "", team["name"] as? String ?: "")
     }
@@ -42,8 +42,8 @@ class DiscordOAuthApi(private val clientId: String, private val secret: String) 
     override fun guild(code: String, redirectUri: String): String {
         val form = LinkedMultiValueMap<String, String>().apply { add("client_id", clientId); add("client_secret", secret); add("grant_type", "authorization_code"); add("code", code); add("redirect_uri", redirectUri) }
         val r = http.post().uri("https://discord.com/api/v10/oauth2/token").contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED)
-            .body(form).retrieve().body(Map::class.java) ?: throw IllegalStateException("디스코드 연결에 실패했어요")
-        return ((r["guild"] as? Map<*, *>)?.get("id") as? String) ?: throw IllegalStateException("디스코드 연결에 실패했어요")
+            .body(form).retrieve().body(Map::class.java) ?: throw IllegalStateException("디스코드에 연결하지 못했어요. 잠시 뒤 다시 해 주세요")
+        return ((r["guild"] as? Map<*, *>)?.get("id") as? String) ?: throw IllegalStateException("디스코드에 연결하지 못했어요. 잠시 뒤 다시 해 주세요")
     }
 }
 
