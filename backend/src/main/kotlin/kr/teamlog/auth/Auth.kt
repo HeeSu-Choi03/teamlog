@@ -85,7 +85,9 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         val to = norm(address)
         require(email.matches(to) && to.length <= 200) { "메일 주소를 확인해 주세요" }
         val key = limitKey(to)
-        db.sql("select pg_advisory_xact_lock(1, hashtext(?))").param("login:$key") // R89: 두 정수 키라 팀 잠금(bigint 하나)과 겹치지 않는다.query { _, _ -> 1 }.list()
+        db.sql("select pg_advisory_xact_lock(1, hashtext(?))").param("login:$key").query { _, _ -> 1 }.list() // R89: 두 정수 키라 팀 잠금(bigint 하나)과 겹치지 않는다
+        // R89: 같은 IP의 다른 메일 요청이 동시에 와도 IP 한도를 넘지 않게(메일 잠금 다음에만 잡아 교착 없음)
+        if (ip.isNotBlank()) db.sql("select pg_advisory_xact_lock(2, hashtext(?))").param(ip).query { _, _ -> 1 }.list()
         // 메일 폭탄 막기: 같은 주소(+태그 무시) 시간당 5번, 같은 IP 시간당 20번. ponytail: 프록시 뒤면 X-Forwarded-For를 믿게 설정해야 IP가 맞음
         val recent = db.sql("select count(*) from login_code where regexp_replace(email, '\\+[^@]*@', '@') = ? and created_at > now() - interval '1 hour'").param(key).query(Long::class.java).single()
         val fromIp = if (ip.isBlank()) 0L else db.sql("select count(*) from login_code where ip = ? and created_at > now() - interval '1 hour'").param(ip).query(Long::class.java).single()
