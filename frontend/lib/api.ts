@@ -115,7 +115,9 @@ export const useOnline = () => useSyncExternalStore(onlineSub, () => navigator.o
 
 /** 결정 장부를 마크다운 파일로 받는다. 실패하면 오류 JSON이 파일로 받아지지 않게 먼저 받아 본다 */
 export async function downloadLedger(t: string | number, name?: string) {
-  const r = await fetch(`/api/teams/${t}/export`)
+  const r = await fetch(`/api/teams/${t}/export`).catch(() => { throw new Error("인터넷 연결을 확인하고 다시 해 주세요") })
+  // 로그인 풀림·동의 전이면 api()처럼 그 화면으로
+  if (r.status === 401 || r.status === 428) { window.location.href = `${r.status === 401 ? "/login" : "/consent"}?next=${encodeURIComponent(window.location.pathname)}`; return }
   if (!r.ok) throw new Error("내보내지 못했어요. 잠시 뒤 다시 해 주세요")
   const url = URL.createObjectURL(await r.blob())
   const a = Object.assign(document.createElement("a"), { href: url, download: `${(name ?? "팀로그").replace(/[\\/:*?"<>|]/g, "_")} 결정 장부.md` })

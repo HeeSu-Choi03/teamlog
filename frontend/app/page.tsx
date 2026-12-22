@@ -79,8 +79,8 @@ function Landing() {
           ? <button className="btn ghost block" onClick={() => setLink("")}>초대 링크를 받았어요</button>
           : <form onSubmit={open} className="field" style={{ marginTop: 0 }}>
               <label htmlFor="link">받은 초대 링크</label>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input id="link" className="input" autoFocus inputMode="url" value={link} onChange={e => { setLink(e.target.value); setBad(false) }} placeholder="링크 붙여 넣기" />
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                <input id="link" style={{ flex: "1 1 200px" }} className="input" autoFocus inputMode="url" value={link} onChange={e => { setLink(e.target.value); setBad(false) }} placeholder="링크 붙여 넣기" />
                 <button className="btn primary" style={{ flex: "none" }} disabled={!link.trim()}>열기</button>
                 <button type="button" className="btn ghost" style={{ flex: "none" }} onClick={() => { setLink(null); setBad(false) }}>닫기</button>
               </div>

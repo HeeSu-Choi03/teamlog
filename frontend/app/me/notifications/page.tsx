@@ -60,7 +60,7 @@ export default function Notifications() {
           {!p.ready ? <p className="sub mt">휴대폰 알림은 준비 중이에요. 그동안은 앱의 알림 목록에서 볼 수 있어요</p> : (
             <div className="list mt">
               <button className="check" role="switch" aria-checked={!!on} disabled={busy || on === null} onClick={device}>
-                <span>이 기기에서 알림 받기<span className="sub" style={{ display: "block", margin: 0 }}>아이폰은 Safari 공유 → 홈 화면에 추가한 뒤 그 앱에서 켜요</span></span><span className="tog" aria-hidden />
+                <span>이 기기에서 알림 받기<span className="sub" style={{ display: "block", margin: 0 }}>아이폰은 Safari 공유 메뉴에서 홈 화면에 추가한 뒤 그 앱에서 켜요</span></span><span className="tog" aria-hidden />
               </button>
             </div>
           )}

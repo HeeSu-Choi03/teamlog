@@ -148,12 +148,12 @@ export default function Todos() {
               {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
             </select></div>}
           {formErr && <p className="err" role="alert">{formErr}</p>}
-          <div className="acts"><button className="btn primary sm" disabled={!task.trim() || saving}>더하기</button><button type="button" className="btn ghost sm" onClick={close} disabled={saving}>취소</button></div>
+          <div className="acts"><button className="btn primary sm" disabled={!task.trim() || saving}>추가하기</button><button type="button" className="btn ghost sm" onClick={close} disabled={saving}>취소</button></div>
         </form>
       ) : (
         <div className="acts">
           {(mine || org) && <button ref={opener} className="btn sm" onClick={() => setAdding(true)}>{mine ? "빠진 내 일 추가" : "할 일 추가"}</button>}
-          {mine && unowned > 0 && <button className="btn sm" onClick={() => { setMine(false); setAdding(false) }}>담당자 없는 일 {unowned}</button>}
+          {mine && unowned > 0 && <button className="btn sm" onClick={() => { setMine(false); setAdding(false) }}>담당자 없는 일 {unowned}개 보기</button>}
         </div>
       ))}
     </main>

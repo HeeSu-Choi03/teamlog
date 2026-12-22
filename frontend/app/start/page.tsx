@@ -49,7 +49,7 @@ export default function Start() {
           <div className="list mt">
             {teams.map(t => (
               <Link key={t.id} className="row" href={`/teams/${t.id}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 56 }}>
-                <span><b>{t.name}</b><span className="sub" style={{ display: "block" }}>{t.role === "ORGANIZER" ? "정리 담당" : "팀원"}, {day(t.endsOn)}까지</span></span>
+                <span style={{ minWidth: 0, overflowWrap: "anywhere" }}><b>{t.name}</b><span className="sub" style={{ display: "block" }}>{t.role === "ORGANIZER" ? "정리 담당" : "팀원"}, {day(t.endsOn)}까지</span></span>
                 <Icon n="chev" />
               </Link>
             ))}
@@ -65,7 +65,7 @@ export default function Start() {
           <li aria-current="step"><span>1</span>팀 만들기</li><li><span>2</span>링크 공유</li><li><span>3</span>대화 올리기</li>
         </ol>}
         <h1>팀 만들기</h1>
-        <div className="field"><label htmlFor="n">팀 이름</label><input id="n" className="input" required maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder="도시재생 캡스톤 3조" /></div>
+        <div className="field"><label htmlFor="n">팀 이름</label><input id="n" className="input" required maxLength={50} value={name} onChange={e => setName(e.target.value)} placeholder="도시재생 캡스톤 3조" /></div>
         <div className="field"><label htmlFor="m">대화 속 내 이름</label><input id="m" className="input" autoComplete="name" required maxLength={30} value={me} onChange={e => setMe(e.target.value)} />
           <p className="help">단톡방에 보이는 이름 그대로 적어 주세요. 내 말을 찾는 데 써요</p></div>
         <div className="field"><label htmlFor="e">팀이 끝나는 날</label><input id="e" className="input" type="date" required min={kstToday()} max={addDays(kstToday(), 365)} value={ends} onChange={e => setEnds(e.target.value)} /></div>

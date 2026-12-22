@@ -103,7 +103,7 @@ export default function TeamTab() {
       {failed && <LoadError what="팀 정보를" retry={() => { setFailed(false); load() }} />}
       {err && <p className="err" role="alert">{err}</p>}
 
-      {deletionAt && <div className="warn mt"><div className="topic">삭제 예약됨</div><p style={{ marginTop: 4 }}>{new Date(deletionAt).toLocaleString("ko-KR")}에 팀의 모든 기록을 지워요</p>
+      {deletionAt && <div className="warn mt"><div className="topic">삭제 예약됨</div><p style={{ marginTop: 4 }}>{day(new Date(Date.parse(deletionAt) + 9 * 3600e3).toISOString())}에 팀의 모든 기록을 지워요</p>
         {org && <div className="acts"><button className="btn sm" onClick={() => act(() => api(`/teams/${t}/deletion`, { method: "DELETE" }), "삭제 예약을 취소했어요")}>예약 취소</button></div>}</div>}
 
       {!sec && <>
