@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { useParams } from "next/navigation"
+import { useParams, useRouter } from "next/navigation"
 import { api, type Team } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
@@ -11,6 +11,8 @@ export default function Notice() {
   const team = useTeam()
   const { t } = useParams<{ t: string }>()
   const [done, setDone] = useState(false)
+  const [copied, setCopied] = useState(false) // R81: 복사와 "올렸어요"를 나눈다(붙여 넣기 전에 6시간이 시작되지 않게)
+  const router = useRouter()
   const [err, setErr] = useState<string | null>(null)
   const [manual, setManual] = useState(false) // 클립보드가 막힌 기기: 길게 눌러 직접 복사한 뒤 알린 것으로 남긴다
   // 링크를 새로 만들었을 수 있어 팀 정보를 다시 받는다(팀 머리의 저장본은 옛 링크일 수 있음)
@@ -27,9 +29,13 @@ export default function Notice() {
   async function copy() {
     setErr(null)
     if (!manual) try { await navigator.clipboard.writeText(msg) } catch { setManual(true); setErr("복사하지 못했어요. 메시지를 길게 눌러 복사한 뒤 아래 버튼을 눌러 주세요"); return }
+    setCopied(true)
+  }
+  async function posted() {
+    setErr(null)
     try {
       if (org) await api(`/teams/${t}/noticed`, { method: "POST" })
-      setDone(true)
+      setDone(true); router.push(`/teams/${t}`)
     } catch (x) { setErr((x as Error).message) }
   }
 
@@ -45,12 +51,14 @@ export default function Notice() {
         <li>말풍선을 길게 눌러 공지로 올려요</li>
       </ol>
       {err && <p className="err" role="alert">{err}</p>}
-      <div role="status">{done && <p className="sub">{org ? "복사했어요. 단톡방에 올리고 6시간이 지나면 대화를 올릴 수 있어요" : "복사했어요. 대화 올리기는 정리 담당이 단톡방에 알린 뒤부터 돼요"}</p>}</div>
+      <div role="status">{copied && !done && <p className="sub">{org ? "복사했어요. 단톡방에 붙여 넣고 아래 버튼을 눌러 주세요. 그때부터 6시간 뒤에 대화를 올릴 수 있어요" : "복사했어요. 대화 올리기는 정리 담당이 단톡방에 알린 뒤부터 돼요"}</p>}</div>
       {invite === null && <p className="sub">초대 링크는 정리 담당만 볼 수 있어요. 단톡방 알림은 정리 담당에게 부탁해 주세요</p>}
       {invite === "" && <p className="err" role="alert">링크를 받지 못했어요. <button className="btn sm" onClick={load}>다시 받기</button></p>}
       <div className="foot">
-        {done ? <Link className="btn primary" href={`/teams/${t}`}>다 올렸어요</Link>
-          : <button className="btn primary" onClick={copy} disabled={!team || !token}><Icon n="copy" />{manual ? "직접 복사했어요" : "메시지 복사"}</button>}
+        {copied || manual
+          ? <>{!manual && <button className="btn" onClick={copy}><Icon n="copy" />다시 복사</button>}
+              <button className="btn primary" onClick={posted} disabled={done}>{org ? "단톡방에 올렸어요" : "다 했어요"}</button></>
+          : <button className="btn primary" onClick={copy} disabled={!team || !token}><Icon n="copy" />메시지 복사</button>}
       </div>
     </main>
   )

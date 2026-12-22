@@ -300,7 +300,7 @@ export default function Records() {
         ? <div className="info mt" role="status"><span>정리하는 중{job.total ? ` (${job.done.toLocaleString()}/${job.total.toLocaleString()})` : ""}</span><button className="btn sm" onClick={() => setWatch(true)}>진행 보기</button></div>
         : job?.status === "FAILED" && !watch
         ? <div className="info mt" role="alert"><span>정리를 끝내지 못했어요</span><button className="btn sm" onClick={summarize} disabled={busy}>다시 시도</button></div>
-        : <button className="btn block mt" onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "시작하는 중" : "지금 정리하기"}</button>}
+        : <button className={`btn${result ? " primary" : ""} block mt`} onClick={summarize} disabled={busy}><Icon n="refresh" />{busy ? "시작하는 중" : "지금 정리하기"}</button>}
       </>}
       {!isEnded(team) && <Link className="row go list mt" href={`/teams/${t}/record`}><span>메시지 하나로 결정 기록</span><Icon n="chev" /></Link>}
       <h2>올린 기록</h2>
@@ -377,10 +377,10 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
 
   const foot = job.first ? <>
     {link
-      ? <button className="btn primary" onClick={() => (navigator.clipboard?.writeText(link) ?? Promise.reject()).then(() => toast("초대 링크를 복사했어요"), () => toast("복사하지 못했어요. 팀 탭의 초대 링크에서 다시 해 주세요"))}><Icon n="copy" />초대 링크 복사</button>
+      ? <button className={check > 0 ? "btn ghost" : "btn primary"} onClick={() => (navigator.clipboard?.writeText(link) ?? Promise.reject()).then(() => toast("초대 링크를 복사했어요"), () => toast("복사하지 못했어요. 팀 탭의 초대 링크에서 다시 해 주세요"))}><Icon n="copy" />초대 링크 복사</button>
       : <Link className="btn primary" href={`/teams/${t}`} onClick={onClose}>결정 장부 보기</Link>}
     {check > 0
-      ? <Link className="btn ghost" href={`/teams/${t}/check`}>확인 필요 {check}개 먼저 보기</Link>
+      ? <Link className="btn primary" href={`/teams/${t}/check`}>확인 필요 {check}개 먼저 보기</Link>
       : link && <Link className="btn ghost" href={`/teams/${t}`} onClick={onClose}>결정 장부 보기</Link>}
   </> : <>
     <Link className="btn primary" href={changed.length ? `/teams/${t}/d/${changed[0].id}` : `/teams/${t}`} onClick={onClose}>{changed.length ? "바뀐 결정 확인하기" : "결정 장부 보기"}</Link>

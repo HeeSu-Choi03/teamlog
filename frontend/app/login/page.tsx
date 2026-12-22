@@ -10,7 +10,9 @@ export default function Page() { return <Suspense fallback={<main id="main" clas
 
 function Login() {
   const router = useRouter()
-  const kakao = useSearchParams().get("kakao") // 카카오에서 취소하고 돌아온 경우
+  const sp = useSearchParams()
+  const kakao = sp.get("kakao") // 카카오에서 취소하고 돌아온 경우
+  const bye = sp.get("bye") === "1"
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [sent, setSent] = useState(false)
@@ -43,6 +45,7 @@ function Login() {
     <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>팀로그</h1>
       <p className="sub">단톡과 회의에서 바뀐 결정을 한곳에 모아요</p>
+      {bye && !sent && <p className="info mt" role="status">탈퇴했어요. 계정의 메일과 로그인 정보를 지웠어요</p>}
       {kakao && !sent && <p className="info mt" role="status">{kakao === "cancel" ? "카카오 로그인을 취소했어요. 다시 하거나 메일로 시작할 수 있어요" : kakao === "off" ? "카카오 로그인은 준비 중이에요. 메일로 시작해 주세요" : "카카오 로그인을 마치지 못했어요. 다시 해 주세요"}</p>}
       {!sent ? (
         <>

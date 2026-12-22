@@ -19,7 +19,7 @@ export default function Withdraw() {
   async function withdraw() {
     if (busy) return
     setBusy(true); setErr(null)
-    try { await api("/auth/withdraw", { method: "POST" }); router.replace("/login") } catch (x) { setErr((x as Error).message); setBusy(false) }
+    try { await api("/auth/withdraw", { method: "POST" }); router.replace("/login?bye=1") } catch (x) { setErr((x as Error).message); setBusy(false) }
   }
 
   return (

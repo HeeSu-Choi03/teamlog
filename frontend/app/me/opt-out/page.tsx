@@ -35,6 +35,7 @@ function OptOut() {
 
   async function run() {
     if (busy || pick == null) return
+    if (!confirm("내 메시지를 뺄까요? 뺀 메시지는 되돌릴 수 없어요")) return
     setBusy(true); setErr(null)
     const id = pick
     try { await api(`/teams/${id}/opt-out`, { method: "POST" }); setOk(true); setP({ ...await api<Preview>(`/teams/${id}/opt-out`), team: id }) }
@@ -46,7 +47,7 @@ function OptOut() {
       <Link className="back" href="/me"><Icon n="back" />내 계정</Link>
       <h1 className="mt">내 메시지 빼기</h1>
       {teams === null && (err ? <LoadError msg={err} /> : <div className="skel" />)}
-      {teams?.length === 0 && <div className="empty"><p>대화 속 이름이 연결된 팀이 없어요</p></div>}
+      {teams?.length === 0 && <div className="empty"><p>대화 속 이름이 연결된 팀이 없어요</p><p className="sub">정리 담당이 승인할 때 이름을 이어요. 아직 팀에 없으면 가입 없이 요청할 수 있어요</p><Link className="btn mt" href="/request">열람·삭제 요청</Link></div>}
       {teams && teams.length > 0 && <>
         <div className="field"><label htmlFor="team">팀</label>
           <select id="team" className="input" value={pick ?? ""} disabled={busy} onChange={e => { setP(null); setOk(false); setErr(null); setPick(Number(e.target.value)) }}>

@@ -138,10 +138,10 @@ export default function Join() {
   return (
     <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>대화 속 내 이름을 적어 주세요</h1>
-      <p className="sub">단톡방에 보이는 이름 그대로 적어요</p>
+      <p className="sub">{team ? `${team}에 참여를 요청해요. ` : ""}단톡방에 보이는 이름 그대로 적어요</p>
       <form onSubmit={send}>
         <div className="field"><label htmlFor="w">대화 속 내 이름</label>
-          <input id="w" className="input" required maxLength={30} value={name} onChange={e => setName(e.target.value)} autoComplete="nickname" />
+          <input id="w" className="input" required maxLength={30} value={name} onChange={e => setName(e.target.value)} autoComplete="nickname" placeholder="예: 김민재" />
           <p className="help">다른 팀원 이름은 승인 뒤에 보여요</p></div>
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn primary block mt2" disabled={busy || !name.trim()}>{busy ? "보내는 중" : "승인 요청 보내기"}</button>
