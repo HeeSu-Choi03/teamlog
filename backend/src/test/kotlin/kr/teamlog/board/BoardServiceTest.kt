@@ -124,4 +124,20 @@ class BoardServiceTest {
         board.board(team, minjae).single { it.id == t }.let { kotlin.test.assertTrue(!it.ownerLeft && it.ownerName == null) } // 담당 없음은 나간 팀원이 아니다
         kotlin.test.assertFailsWith<IllegalArgumentException> { board.assign(team, minjae, t, 999_999) }
     }
+
+    @Test
+    fun `다른 팀의 할 일 번호로는 체크·마감·맡기·배정이 안 된다`() {
+        val b = user("비")
+        val teamB = members.createTeam("b", b, "비", java.time.LocalDate.now().plusMonths(4))
+        val bId = members.requireApproved(teamB, b).id
+        runCatching { board.setDone(teamB, b, mjTodo, true) }
+        runCatching { board.setDue(teamB, b, mjTodo, java.time.LocalDate.now().plusDays(3)) }
+        runCatching { board.claim(teamB, b, free) }
+        runCatching { board.assign(teamB, b, free, bId) }
+        runCatching { board.assign(teamB, b, mjTodo, null) }
+        val rows = db.sql("select id, done, due, owner_id from todo where id in (?, ?)").params(mjTodo, free)
+            .query { rs, _ -> rs.getLong(1) to Triple(rs.getBoolean(2), rs.getObject(3), rs.getObject(4) as Long?) }.list().toMap()
+        assertEquals(Triple(false, null, memberId(minjae)), rows.getValue(mjTodo))
+        assertEquals(Triple(false, null, null), rows.getValue(free))
+    }
 }

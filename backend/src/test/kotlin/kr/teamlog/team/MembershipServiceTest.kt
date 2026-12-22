@@ -241,4 +241,17 @@ class MembershipServiceTest {
         db.sql("update team set deletion_scheduled_at = now() - interval '1 minute' where id = ?").param(team).update()
         assertFailsWith<IllegalStateException> { svc.cancelDeletion(team, minjae) }
     }
+
+    @Test
+    fun `링크로는 끝난 팀과 삭제 예약 팀에 못 들어가고, 대기가 30명이면 더 받지 않는다`() {
+        val token = { db.sql("select invite_token from team where id = ?").param(team).query(String::class.java).single() }
+        repeat(30) { svc.joinByInvite(token(), user("대기$it"), "대기$it") }
+        val late = user("늦은")
+        assertFailsWith<IllegalStateException> { svc.joinByInvite(token(), late, "늦은") }
+        db.sql("delete from team_member where team_id = ? and status = 'PENDING'").param(team).update()
+        db.sql("update team set deletion_scheduled_at = now() + interval '7 days' where id = ?").param(team).update()
+        assertFailsWith<IllegalStateException> { svc.joinByInvite(token(), late, "늦은") } // 삭제 예약 팀
+        db.sql("update team set deletion_scheduled_at = null, ends_on = current_date - 1 where id = ?").param(team).update()
+        assertFailsWith<IllegalStateException> { svc.joinByInvite(token(), late, "늦은") }
+    }
 }
