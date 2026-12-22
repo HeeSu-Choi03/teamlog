@@ -110,7 +110,11 @@ dialog.sheet>.sheet-body{padding:20px 16px calc(16px + env(safe-area-inset-botto
 .opt{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:0 4px;border:0;border-top:1px solid var(--line);background:none;text-align:left;font-size:16px;color:var(--ink)}
 .opt:first-of-type{border-top:0}
 .radio{width:22px;height:22px;border-radius:50%;border:2px solid var(--ink-3);flex:none}
-.opt.on .radio{border:7px solid var(--accent)}
+.opt.on .radio,.radio.on{border:7px solid var(--accent)}
+.row.pick{gap:var(--s3)}
+.row.pick.on{background:var(--accent-weak)}
+.sheet .list{overflow:hidden}
+.sheet .list .row:focus-visible{outline-offset:-2px}
 .empty{text-align:center;padding:48px 16px;color:var(--ink-2)}
 .empty p{font-size:15px}
 .code6{letter-spacing:.5em;font-size:24px;font-weight:700;text-align:center}
