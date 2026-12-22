@@ -43,7 +43,8 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   if (!res.ok) {
     let msg = "서버가 요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요"
     let data: Record<string, unknown> | undefined
-    try { data = await res.json(); if (data?.detail) msg = String(data.detail) } catch {}
+    if (res.status === 413) msg = "파일이 너무 커요. 나눠서 올려 주세요" // R141: 다시 해도 안 되는 오류
+    try { data = await res.json(); if (typeof data?.detail === "string" && data.detail) msg = data.detail } catch {}
     throw new ApiError(res.status, msg, data)
   }
   const t = await res.text()

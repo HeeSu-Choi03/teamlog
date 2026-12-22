@@ -82,7 +82,7 @@ export default function Records() {
     if (!/\.txt$/i.test(f.name)) { setStop({ code: "NOT_KAKAO" }); return }
     if (f.size > 10 * 1024 * 1024) { setStop({ code: "TOO_LARGE" }); return }
     if (f.size === 0) { setStop({ code: "EMPTY" }); return }
-    try { setText(await f.text()) } catch { setErr("파일을 읽지 못했어요. 다시 골라 주세요") }
+    try { setText(await readText(f)) } catch { setErr("파일을 읽지 못했어요. 다시 골라 주세요") }
   }
   const split = (s: string) => s.split(/[,\n]/).map(x => x.trim()).filter(Boolean)
 
@@ -191,7 +191,7 @@ export default function Records() {
           <p className="mt">그 사이 바뀐 결정은 이번 정리에서 놓칠 수 있어요</p>
           {err && <p className="err" role="alert">{err}</p>}
           <div className="foot">
-            <button className="btn" onClick={() => upload(undefined, "&gap=true")} disabled={busy}>{busy ? "올리는 중" : "빈틈 그대로 정리"}</button>
+            <button className="btn" onClick={() => upload(undefined, "&gap=true")} disabled={busy}>{busy ? "올리는 중" : "빈틈 있어도 올리기"}</button>
             <button className="btn primary" onClick={reset}>다시 내보내기</button>
           </div>
         </> : stop.code === "OTHER_ROOM" ? <>
