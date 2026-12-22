@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useContext, useEffect, useState } from "react"
+import { useCallback, useContext, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { api, type Team } from "@/lib/api"
@@ -33,12 +33,14 @@ export default function Notice() {
     requestAnimationFrame(() => document.getElementById("posted")?.focus()) // R114: 사라진 복사 버튼 대신 다음 할 일로
   }
   const refreshTeam = useContext(TeamRefresh)
+  const posting = useRef(false)
   async function posted() {
+    if (posting.current || done) return; posting.current = true // R118: 두 번 눌러 두 번 보내지 않게
     setErr(null)
     try {
       if (org) { await api(`/teams/${t}/noticed`, { method: "POST" }); refreshTeam() } // R91: 장부의 "먼저 알리고" 안내가 낡지 않게
       setDone(true); router.push(`/teams/${t}`)
-    } catch (x) { setErr((x as Error).message) }
+    } catch (x) { setErr((x as Error).message); posting.current = false }
   }
 
   return (

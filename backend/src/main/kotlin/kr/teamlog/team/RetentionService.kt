@@ -91,7 +91,7 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
             db.sql("delete from login_session where expires_at < now()").update()
         }
             .onFailure { log.error("요청 기록 삭제 실패 {}", it.javaClass.simpleName) }
-        val ends = db.sql("select id, ends_on from team").query { rs, _ -> rs.getLong(1) to rs.getObject(2, LocalDate::class.java) }.list()
+        val ends = db.sql("select id, ends_on from team where ends_on < ?").param(today).query { rs, _ -> rs.getLong(1) to rs.getObject(2, LocalDate::class.java) }.list() // R119: 두 삭제일 모두 끝난 뒤라 끝난 팀만 본다. ponytail: 원문을 이미 지운 팀도 1년 동안 매일 다시 본다, 팀이 많아지면 지운 날을 기록
         var raw = 0
         var gone = 0
         for ((id, end) in ends) {

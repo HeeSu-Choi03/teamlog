@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState, useCallback } from "react"
+import { Fragment, useEffect, useState, useCallback } from "react"
 import Link from "next/link"
 import { useParams, usePathname, useRouter } from "next/navigation"
 import { api, ApiError, day, isEnded, ledgerEpoch, saveLedger, useOnline, type Team } from "@/lib/api"
@@ -64,19 +64,21 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   // 다시 받기는 조용히: 실패해도 지금 팀 정보를 그대로 둔다(옛 저장본이나 실패 화면으로 바꾸지 않게)
   const refreshTeam = useCallback(() => {
     const since = ledgerEpoch()
-    api<Team[]>("/teams").then(ts => { saveLedger("ledger:teams", ts, since); const mine = ts.find(x => String(x.id) === t); if (mine) setTeam(mine) }).catch(() => {})
+    api<Team[]>("/teams").then(ts => { saveLedger("ledger:teams", ts, since); const mine = ts.find(x => String(x.id) === t); if (mine) setTeam(cur => cur && cur.id !== mine.id ? cur : mine) }).catch(() => {}) // R118: 그사이 팀을 바꿨으면 옛 응답을 쓰지 않는다
   }, [t])
   const [tries, setTries] = useState(0)
   useEffect(() => {
-    const pick = (ts: Team[]) => { const mine = ts.find(x => String(x.id) === t); if (!mine) router.replace("/start?gone=1"); else setTeam(mine) }
+    let live = true // R118: 늦게 온 옛 팀의 응답이 새 팀을 덮지 않게
+    const pick = (ts: Team[]) => { if (!live) return; const mine = ts.find(x => String(x.id) === t); if (!mine) router.replace("/start?gone=1"); else setTeam(mine) }
     const since = ledgerEpoch()
     api<Team[]>("/teams").then(ts => { saveLedger("ledger:teams", ts, since); pick(ts) }).catch(e => {
       // 로그인 끊김은 로그인으로, 팀이 없거나 권한이 없으면 시작으로. 서버 오류는 여기서 다시 시도하게(시작 화면도 같은 목록이라 또 실패한다)
       if (e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) { router.replace(e.status === 401 ? "/login" : "/start?gone=1"); return }
       // 서버에 닿지 못하면 이 탭에서 마지막으로 받은 팀 목록으로(로그아웃·401이면 forgetLedger가 지운다)
       try { const c = JSON.parse(sessionStorage.getItem("ledger:teams") ?? "null"); if (c) { pick(c); return } } catch {}
-      setFailT(t)
+      if (live) setFailT(t)
     })
+    return () => { live = false }
   }, [t, router, online, tries]) // 다시 이어지면 팀 목록도 새로(끝나는 날 연장 등)
 
   const base = `/teams/${t}`
@@ -102,7 +104,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
         {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
       </nav>
       {sw && <TeamSheet current={t} onClose={() => setSw(false)} />}
-      {team ? children : failed ? <main id="main" className="body"><LoadError what="팀을" retry={() => { setFailT(null); setTries(n => n + 1) }} /></main> : <main id="main" className="body" aria-busy="true"><div className="skel" /><div className="skel" /></main>}
+      {team && String(team.id) === t ? <Fragment key={t}>{children}</Fragment> : failed ? <main id="main" className="body"><LoadError what="팀을" retry={() => { setFailT(null); setTries(n => n + 1) }} /></main> : <main id="main" className="body" aria-busy="true"><div className="skel" /><div className="skel" /></main>}
     </TeamRefresh.Provider></TeamCtx.Provider>
   )
 }
