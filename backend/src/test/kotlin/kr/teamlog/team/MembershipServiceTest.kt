@@ -90,6 +90,7 @@ class MembershipServiceTest {
         svc.joinByInvite(token, harin, "하린")
         assertEquals("PENDING", svc.myRequest(token, harin)["status"])
         assertEquals(null, svc.myRequest(token, harin)["teamId"]) // 승인 전엔 팀 번호도 안 준다
+        db.sql("update team_member set requested_at = now() - interval '2 hours' where user_id = ?").param(harin).update() // 오래전에 보낸 요청이어도
         svc.cancelRequest(token, harin)
         assertEquals("LEFT", svc.myRequest(token, harin)["status"])
         assertFailsWith<IllegalStateException> { svc.joinByInvite(token, harin, "하린") } // 취소하고 바로 다시는 못 한다

@@ -65,6 +65,7 @@ class MembershipService(private val db: JdbcClient) {
     fun joinByInvite(token: String, userId: Long, writtenName: String) {
         val teamId = teamOf(token)
         db.lockTeam(teamId)
+        teamOf(token) // 잠금을 기다리는 사이 링크를 새로 만들었으면 옛 링크로는 받지 않는다(resetInvite도 같은 잠금)
         db.requireOpen(teamId)
         check(db.sql("select deletion_scheduled_at is null from team where id = ?").param(teamId).query(Boolean::class.java).single()) { "지우기로 한 팀이라 들어갈 수 없어요" }
         // 링크가 퍼져 요청이 쏟아져도 정리 담당 화면이 묻히지 않게
@@ -77,13 +78,15 @@ class MembershipService(private val db: JdbcClient) {
     @Transactional
     fun cancelRequest(token: String, userId: Long) {
         val teamId = teamOf(token)
-        db.sql("update team_member set status = 'LEFT' where team_id = ? and user_id = ? and status = 'PENDING' returning id").params(teamId, userId)
+        // 취소 시각을 requested_at에 남겨 '취소한 뒤 한 시간'을 그때부터 센다
+        db.sql("update team_member set status = 'LEFT', requested_at = now() where team_id = ? and user_id = ? and status = 'PENDING' returning id").params(teamId, userId)
             .query(Long::class.java).list().forEach { db.sql("delete from notice where member_id = ? and kind = 'JOIN_REQUEST'").param(it).update() }
     }
 
     /** 정리 담당이 링크를 새로 만든다(A12b): 옛 링크로는 더 요청할 수 없다 */
     @Transactional
     fun resetInvite(teamId: Long, userId: Long): String {
+        db.lockTeam(teamId)
         requireOrganizer(teamId, userId)
         return db.sql("update team set invite_prev = invite_token, invite_token = replace(gen_random_uuid()::text, '-', '') where id = ? returning invite_token")
             .param(teamId).query(String::class.java).single()
@@ -261,7 +264,7 @@ class MembershipService(private val db: JdbcClient) {
             ?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED") && it.chatName != null } ?: throw IllegalArgumentException("없는 팀원이에요")
 
     fun requireFormerOrCurrent(teamId: Long, userId: Long): Member =
-        find(teamId, userId)?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED", "PENDING") && it.chatName != null }
+        find(teamId, userId)?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED", "PENDING", "REJECTED") && it.chatName != null }
             ?: throw AccessDenied("이 팀의 대화 속 이름이 연결된 적이 없어요")
 
     /** 예약 시각이 지난 팀을 지운다(원문·장부·할 일은 외래 키 cascade). 지운 팀 수 */

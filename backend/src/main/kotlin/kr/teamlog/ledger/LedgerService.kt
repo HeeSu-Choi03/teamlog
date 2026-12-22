@@ -274,11 +274,12 @@ class LedgerService(
     fun evidence(teamId: Long, userId: Long, decisionId: Long): List<EvidenceQuote> {
         members.requireApproved(teamId, userId)
         // 나간·내보내진 사람: 대화 속 이름(normName)과 연결한 슬랙·디스코드 ID로 가린다(약속 보드의 "나간 팀원"과 같게)
-        val goneNames = db.sql("select chat_name from team_member where team_id = ? and status in ('LEFT', 'REMOVED') and chat_name is not null")
+        // 다시 요청해 기다리는(PENDING)·거절된 옛 팀원도 다시 승인되기 전까지는 가린다
+        val goneNames = db.sql("select chat_name from team_member where team_id = ? and status <> 'APPROVED' and chat_name is not null")
             .param(teamId).query(String::class.java).list().filterNotNull().map { kr.teamlog.ingest.normName(it) }.toSet()
         val goneIds = db.sql(
             """select a.provider || ':' || a.ext_id from member_account a join team_member m on m.id = a.member_id
-               where a.team_id = ? and m.status in ('LEFT', 'REMOVED')""",
+               where a.team_id = ? and m.status <> 'APPROVED'""",
         ).param(teamId).query(String::class.java).list().filterNotNull().toSet()
         return db.sql(
             """select m.author_name, to_char(m.at, 'YYYY-MM-DD"T"HH24:MI'),
