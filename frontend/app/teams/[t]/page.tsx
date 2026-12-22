@@ -142,6 +142,7 @@ export default function Ledger() {
   return (
     <main id="main" className="body">
       <h1 className="sr-only">결정</h1>
+      {pending > 0 && <div className="info"><span>들어오려는 사람 <b>{pending}명</b>이 승인을 기다려요</span><Link className="btn primary sm" href={`/teams/${t}/team?s=members`}>확인</Link></div>}
       {gaps.map(g => <div key={g.from} className="info mt"><span>{md(g.from)}~{md(g.to)} 대화가 빠졌어요</span></div>)}
       {isEnded(team) && <>
         <button className="btn primary block mt" onClick={download} disabled={exporting}>{exporting ? "내보내는 중" : "결정 장부 내보내기"}</button>
@@ -158,6 +159,7 @@ export default function Ledger() {
           <button className="btn ghost sm" onClick={() => later(q1.id)}>모르겠어요</button>
         </div>
       </section>}
+      {member && mine > 0 && <p className="sub mt">내 할 일 {mine}개는 <Link href={`/teams/${t}/todos`}>할 일 탭</Link>에 있어요</p>}
       <form onSubmit={ask} className="search mt" role="search">
         <Icon n="search" />
         <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null); askNo.current++ }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
@@ -170,7 +172,6 @@ export default function Ledger() {
           <button key={k} aria-pressed={fe === k} className={`chip${fe === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
       </div>
 
-      {pending > 0 && <div className="info"><span>들어오려는 사람 <b>{pending}명</b>이 승인을 기다려요</span><Link className="btn primary sm" href={`/teams/${t}/team?s=members`}>확인</Link></div>}
 
       {clash && (
         <div className="warn mt">
@@ -227,7 +228,6 @@ export default function Ledger() {
           <div className="sub" style={{ margin: 0 }}>{x.ownerLeft ? "나간 팀원" : x.ownerName ?? "담당자 없음"}, {x.due ? `${day(x.due)}까지` : "날짜 없음"}{x.done ? ", 끝남" : ""}</div></Link>)}
       </div></section>}
       {unsure.length > 0 && !isEnded(team) && !savedAt && <Link className="btn block mt" href={`/teams/${t}/check`}>{hide ? `AI가 확신하지 못한 결정 ${unsure.length}개 보기` : `확인 필요 ${unsure.length}개 한 장씩 보기`}</Link>}
-      {member && mine > 0 && <p className="sub mt">내 할 일 {mine}개는 <Link href={`/teams/${t}/todos`}>할 일 탭</Link>에 있어요</p>}
       {isEnded(team) && <Retention />}
     </main>
   )
