@@ -47,7 +47,7 @@ class PushService(
         // 같은 기기(endpoint)를 다른 계정이 다시 구독하면 그 계정으로 옮긴다
         // R74: 탈퇴와 겹쳐도 지워진 계정으로 구독이 남지 않게(탈퇴는 app_user를 지운다)
         db.sql(
-            """insert into push_subscription(user_id, endpoint, p256dh, auth) select ?, ?, ?, ? where exists (select 1 from app_user where id = ? and deleted_at is null)
+            """insert into push_subscription(user_id, endpoint, p256dh, auth) select ?, ?, ?, ? where exists (select 1 from app_user where id = ? and deleted_at is null for share)
                on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, created_at = now()""",
         ).params(userId, endpoint, p256dh, auth, userId).update().let { check(it == 1) { "계정을 찾지 못했어요. 다시 로그인해 주세요" } }
         // 한 사람 기기는 10대까지(오래 전에 등록한 것부터 지움, 다시 등록하면 새로 등록한 것으로)

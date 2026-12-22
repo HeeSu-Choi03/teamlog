@@ -481,8 +481,8 @@ class IngestService(
      */
     @Transactional
     fun note(teamId: Long, userId: Long, author: String, text: String, at: LocalDateTime? = null, consent: String? = null): String {
+        db.lockTeam(teamId) // 하루 20개 세기와 넣기 사이에 같은 사람이 동시에 넣지 못하게. R89: 권한은 잠근 뒤에
         val me = members.requireApproved(teamId, userId)
-        db.lockTeam(teamId) // 하루 20개 세기와 넣기 사이에 같은 사람이 동시에 넣지 못하게
         val a = author.trim().ifEmpty { me.chatName ?: me.writtenName }
         // 말한 사람은 지금 승인된 팀원 이름 중에서만(다른 사람 말처럼 꾸미지 못하게)
         val names = db.sql("select coalesce(chat_name, written_name) from team_member where team_id = ? and status = 'APPROVED'").param(teamId).query(String::class.java).list().filterNotNull()

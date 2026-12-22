@@ -85,7 +85,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         val to = norm(address)
         require(email.matches(to) && to.length <= 200) { "메일 주소를 확인해 주세요" }
         val key = limitKey(to)
-        db.sql("select pg_advisory_xact_lock(hashtext(?))").param("login:$key").query { _, _ -> 1 }.list()
+        db.sql("select pg_advisory_xact_lock(1, hashtext(?))").param("login:$key") // R89: 두 정수 키라 팀 잠금(bigint 하나)과 겹치지 않는다.query { _, _ -> 1 }.list()
         // 메일 폭탄 막기: 같은 주소(+태그 무시) 시간당 5번, 같은 IP 시간당 20번. ponytail: 프록시 뒤면 X-Forwarded-For를 믿게 설정해야 IP가 맞음
         val recent = db.sql("select count(*) from login_code where regexp_replace(email, '\\+[^@]*@', '@') = ? and created_at > now() - interval '1 hour'").param(key).query(Long::class.java).single()
         val fromIp = if (ip.isBlank()) 0L else db.sql("select count(*) from login_code where ip = ? and created_at > now() - interval '1 hour'").param(ip).query(Long::class.java).single()
@@ -116,7 +116,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
     @Transactional(noRollbackFor = [IllegalArgumentException::class])
     fun verifyEmail(address: String, code: String, ip: String = ""): String {
         val to = norm(address)
-        db.sql("select pg_advisory_xact_lock(hashtext(?))").param("login:$to").query { _, _ -> 1 }.list()
+        db.sql("select pg_advisory_xact_lock(1, hashtext(?))").param("login:$to").query { _, _ -> 1 }.list()
         val rows = db.sql("select id, code_hash from login_code where email = ? and used_at is null and expires_at > now() and attempts < 10 order by created_at desc")
             .param(to).query { rs, _ -> rs.getLong(1) to rs.getString(2) }.list()
         val mine = db.sql("select count(*) from login_fail where email = ? and ip = ? and at > now() - interval '15 minutes'").params(to, ip).query(Long::class.java).single()
@@ -178,6 +178,8 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
      */
     @Transactional
     fun withdraw(user: Long) {
+        // R89: 계정 행을 먼저 잠가 기기 등록(push subscribe의 for share)과 겹쳐도 구독이 남지 않게
+        db.sql("select id from app_user where id = ? for update").param(user).query(Long::class.java).list()
         // 팀마다 잠그고(id 순서로, 두 탈퇴가 겹쳐도 교착 없이) 잠근 뒤에 역할·인원을 다시 읽는다
         val teamIds = db.sql("select team_id from team_member where user_id = ? and status in ('APPROVED', 'PENDING') order by team_id").param(user)
             .query(Long::class.java).list().filterNotNull()

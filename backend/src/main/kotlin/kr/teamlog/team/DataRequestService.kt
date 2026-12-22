@@ -27,7 +27,7 @@ class DataRequestService(private val db: JdbcClient) {
         require(listOf(name, contact, teamHint, chatName).none { it.contains('\n') } && listOf(name, contact, teamHint, chatName, detail).none { hidden.containsMatchIn(it) }) { "쓸 수 없는 글자가 들어 있어요" }
         val key = mailKey(contact)
         // 요청 전체를 한 잠금으로: 연락처별 3건과 전체 300건 상한이 동시에 보내도 넘지 않게(요청이 드물어 한 줄로 세워도 된다)
-        db.sql("select pg_advisory_xact_lock(hashtext('data_request'))").query { _, _ -> 1 }.list()
+        db.sql("select pg_advisory_xact_lock(1, hashtext('data_request'))").query { _, _ -> 1 }.list()
         val today = db.sql("select count(*) from data_request where lower(regexp_replace(trim(contact), '\\+[^@]*@', '@')) = ? and created_at > now() - interval '1 day'")
             .param(key).query(Long::class.java).single()
         check(today < 3) { "요청이 너무 많아요. 내일 다시 보내 주세요" }
