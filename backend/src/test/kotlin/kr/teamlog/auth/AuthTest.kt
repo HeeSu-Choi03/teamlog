@@ -17,6 +17,8 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 
@@ -167,14 +169,30 @@ class AuthTest {
     }
 
     @Test
-    fun `메일 하나에 한 시간 스무 번 틀리면 맞는 코드도 막힌다`() {
+    fun `코드 하나는 열 번 틀리면 버리고, 메일 전체는 한 시간 이백 번이 마지막 둑`() {
         val mail = "w${System.nanoTime()}@ex.test"
         start(mail, "10.2.0.1").andExpect(status().isOk)
         val code = Regex("\\d{6}").find(sent.last { it.first == mail }.second)!!.value
-        repeat(20) { db.sql("insert into login_fail(email, ip) values (?, ?)").params(mail, "10.2.1.$it").update() }
+        db.sql("update login_code set attempts = 10 where email = ?").param(mail).update()
         mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.2.0.1"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isBadRequest)
+        db.sql("update login_code set attempts = 0 where email = ?").param(mail).update()
+        repeat(19) { db.sql("insert into login_fail(email, ip) values (?, ?)").params(mail, "10.2.1.$it").update() }
+        mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.2.0.1"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isOk) // 예전 20번 잠금은 없음
+        start(mail, "10.2.0.1").andExpect(status().isOk)
+        val code2 = Regex("\\d{6}").find(sent.last { it.first == mail }.second)!!.value
+        db.sql("insert into login_fail(email, ip) select ?, '10.3.' || g || '.1' from generate_series(1, 200) g").param(mail).update()
+        mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.2.0.1"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code2"}""")).andExpect(status().isBadRequest)
         db.sql("update login_fail set at = now() - interval '61 minutes' where email = ?").param(mail).update()
-        mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.2.0.1"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isOk)
+        mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.2.0.1"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code2"}""")).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `약관 판이 바뀌면 다시 동의해야 한다`() {
+        val u = db.sql("insert into app_user(email, display_name) values (?, 'x') returning id").param("tv${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        auth.consent(u, true, true, true, true, false)
+        assertTrue(auth.agreed(u) && auth.account(u).agreed)
+        db.sql("update app_user set terms_version = 'old' where id = ?").param(u).update()
+        assertFalse(auth.agreed(u) || auth.account(u).agreed)
     }
 
     private fun loginFrom(mail: String, ip: String): String {

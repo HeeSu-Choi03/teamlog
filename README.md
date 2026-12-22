@@ -19,5 +19,10 @@ docker compose up -d              # DB
 (cd parser-ts && npm test)        # 브라우저 파서 테스트 (Node 24)
 ```
 
+서버를 http로 띄울 때는 로그인 쿠키가 붙도록 Secure를 끈다(운영 기본값은 켜짐):
+```bash
+(cd backend && ./gradlew bootRun --args='--spring.profiles.active=local --teamlog.cookie-secure=false')
+```
+
 ## 상태
 초기 개발 중. 배포하지 않음.

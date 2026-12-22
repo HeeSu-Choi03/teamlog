@@ -89,7 +89,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         // 메일 폭탄 막기: 같은 주소(+태그 무시) 시간당 5번, 같은 IP 시간당 20번. ponytail: 프록시 뒤면 X-Forwarded-For를 믿게 설정해야 IP가 맞음
         val recent = db.sql("select count(*) from login_code where regexp_replace(email, '\\+[^@]*@', '@') = ? and created_at > now() - interval '1 hour'").param(key).query(Long::class.java).single()
         val fromIp = if (ip.isBlank()) 0L else db.sql("select count(*) from login_code where ip = ? and created_at > now() - interval '1 hour'").param(ip).query(Long::class.java).single()
-        check(recent < 5 && fromIp < 20) { "인증 코드를 너무 자주 요청했어요. 잠시 뒤 다시 해 주세요" }
+        check(recent < 5 && fromIp < 20) { "인증 코드를 너무 자주 요청했어요. 이미 받은 코드를 넣거나 한 시간 뒤 다시 받아 주세요" }
         val code = "%06d".format(random.nextInt(1_000_000))
         db.sql("insert into login_code(email, code_hash, expires_at, ip) values (?, ?, now() + interval '10 minutes', ?)").params(to, sha("$to:$code"), ip).update()
         // R70: 메일은 커밋 뒤에(메일 서버가 느려도 잠금·DB 연결을 쥐고 있지 않게)
@@ -109,24 +109,26 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
 
     /**
      * 아직 유효한 코드 중 하나와 맞으면 세션 토큰(남이 새 코드를 요청해도 내가 받은 코드가 죽지 않게).
-     * 틀린 횟수: 같은 메일·같은 IP 15분에 5번, 메일 전체 한 시간에 20번(R70: 남이 일부러 틀려도 나는 대개 들어오게,
-     * 추측은 하루 480번 안쪽이라 6자리 코드에 충분히 작다). ponytail: IP가 많은 공격자는 메일 전체 한도로 잠글 수 있다, 막으려면 캡차
+     * 틀린 횟수: 같은 메일·같은 IP 15분에 5번, 코드 하나에 10번(넘으면 그 코드만 버림, 새 코드를 받으면 된다),
+     * 메일 전체 한 시간 200번은 마지막 둑(R87: 메일 주소만 알면 남이 로그인을 막던 20번 잠금을 코드 단위로 옮김).
+     * 코드는 한 시간에 다섯 개까지라 추측은 시간당 50번 안쪽. ponytail: IP가 아주 많은 공격자는 200번 둑으로 잠글 수 있다, 막으려면 캡차
      */
     @Transactional(noRollbackFor = [IllegalArgumentException::class])
     fun verifyEmail(address: String, code: String, ip: String = ""): String {
         val to = norm(address)
         db.sql("select pg_advisory_xact_lock(hashtext(?))").param("login:$to").query { _, _ -> 1 }.list()
-        val rows = db.sql("select id, code_hash from login_code where email = ? and used_at is null and expires_at > now() order by created_at desc")
+        val rows = db.sql("select id, code_hash from login_code where email = ? and used_at is null and expires_at > now() and attempts < 10 order by created_at desc")
             .param(to).query { rs, _ -> rs.getLong(1) to rs.getString(2) }.list()
         val mine = db.sql("select count(*) from login_fail where email = ? and ip = ? and at > now() - interval '15 minutes'").params(to, ip).query(Long::class.java).single()
         require(mine < 5) { "코드를 너무 많이 틀렸어요. 15분 뒤 새 코드를 받아 주세요" }
         val all = db.sql("select count(*) from login_fail where email = ? and at > now() - interval '1 hour'").param(to).query(Long::class.java).single()
-        require(all < 20) { "이 메일로 코드를 너무 많이 틀렸어요. 한 시간 뒤 새 코드를 받아 주세요" }
-        require(rows.isNotEmpty()) { "인증 코드가 만료됐어요. 새 코드를 받아 주세요" }
+        require(all < 200) { "이 메일로 코드를 너무 많이 틀렸어요. 한 시간 뒤 새 코드를 받아 주세요" }
+        require(rows.isNotEmpty()) { "이 코드로는 들어갈 수 없어요. 새 코드를 받아 주세요" }
         val given = sha("$to:${code.trim()}").toByteArray()
         val hit = rows.firstOrNull { MessageDigest.isEqual(it.second.toByteArray(), given) }
         if (hit == null) {
-            db.sql("update login_code set attempts = attempts + 1 where id = ?").param(rows.first().first).update()
+            // 한 번 틀리면 살아 있는 코드 모두에 한 번(추측은 모든 코드와 맞춰 보므로)
+            db.sql("update login_code set attempts = attempts + 1 where id = any(?)").param(rows.map { it.first }.toTypedArray()).update()
             db.sql("insert into login_fail(email, ip) values (?, ?)").params(to, ip).update()
             throw IllegalArgumentException("인증 코드가 맞지 않아요")
         }
@@ -157,11 +159,12 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         db.sql("select s.user_id from login_session s join app_user u on u.id = s.user_id where s.token_hash = ? and s.expires_at > now() and u.deleted_at is null")
             .param(sha(token)).query(Long::class.java).list().firstOrNull()
 
+    /** R87: 지금 약관 판에 동의했어야 동의한 것(판이 바뀌면 다시 묻는다) */
     fun agreed(user: Long): Boolean =
-        db.sql("select agreed_at is not null from app_user where id = ?").param(user).query(Boolean::class.java).list().firstOrNull() ?: false
+        db.sql("select agreed_at is not null and terms_version = ? from app_user where id = ?").params(TERMS_VERSION, user).query(Boolean::class.java).list().firstOrNull() ?: false
 
-    fun account(user: Long): Account = db.sql("select display_name, email, kakao_id is not null, marketing, agreed_at is not null from app_user where id = ?")
-        .param(user).query { rs, _ -> Account(rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4), rs.getBoolean(5)) }.single()
+    fun account(user: Long): Account = db.sql("select display_name, email, kakao_id is not null, marketing, agreed_at is not null and terms_version = ? from app_user where id = ?")
+        .params(TERMS_VERSION, user).query { rs, _ -> Account(rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4), rs.getBoolean(5)) }.single()
 
     /** A3: 필수 넷(만 14세, 이용약관, 개인정보 수집·이용, 국외 이전) + 선택(새 기능 소식) */
     fun consent(user: Long, age14: Boolean, terms: Boolean, privacy: Boolean, overseas: Boolean, marketing: Boolean) {
