@@ -222,3 +222,79 @@ li+li>.row.note{border-top:1px solid var(--line)}
 .bulk :focus-visible{outline-color:#fff}
 .tbl tr.on .sub{color:var(--ink-2)}
 mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px} /* 고른 행도 같은 배경이라 밑줄로 구분 */
+
+/* W1 넓은 첫 화면: 위 메뉴, 두 칸, 쓰는 법. 모바일(A1)에서는 위 메뉴·쓰는 법을 숨긴다 */
+.landing{padding-top:40px}
+.land-nav,.land-more{display:none}
+@media (min-width:1024px){
+  .app:has(.landing){max-width:none;border:0}
+  .landing{width:100%;max-width:1312px;margin:0 auto;padding:0 64px var(--s6)}
+  .land-head{display:flex;align-items:center;justify-content:space-between;min-height:72px}
+  .land-nav{display:flex;align-items:center;gap:var(--s5)}
+  .land-nav .link{color:var(--ink-2)}
+  .land-hero{display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,40vw,520px);grid-template-areas:"copy ex" "acts ex";column-gap:clamp(32px,6vw,96px);align-items:start;padding:72px 0 80px;border-bottom:1px solid var(--line);margin:0 -64px;padding-left:64px;padding-right:64px;border-top:1px solid var(--line)}
+  .land-copy{grid-area:copy}
+  .land-ex{grid-area:ex;margin:0}
+  .land-ex .list{margin-top:0}
+  .landing .hero{font-size:clamp(34px,3.6vw,46px);line-height:1.3;margin:24px 0 var(--s4);letter-spacing:-.01em}
+  .landing .land-copy .sub{font-size:18px}
+  .foot.land-acts{grid-area:acts;position:static;flex-direction:row;flex-wrap:wrap;align-items:flex-start;border-top:0;padding:0;margin-top:var(--s5);background:none}
+  .land-acts .btn.block{width:auto;flex:none}
+  .land-acts form{flex-basis:100%;max-width:480px}
+  .land-more{display:block}
+  .land-more ol,.land-more ul{list-style:none;margin:0;padding:48px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s6)}
+  .land-more ol{counter-reset:step;border-bottom:1px solid var(--line)}
+  .land-more li{display:flex;flex-direction:column;gap:6px}
+  .land-more ol li::before{counter-increment:step;content:counter(step);color:var(--accent);font-weight:700;font-size:14px}
+  .land-more b{font-size:18px}
+  .land-more span{color:var(--ink-2)}
+}
+/* W2·W5: 탭 없는 한 줄 화면(로그인·동의·시작·참여·내 계정)은 넓은 화면에서 가운데 카드 */
+@media (min-width:1024px){
+  .app:not(:has(.tabs)):has(>.body.plain:not(.landing)){min-height:0;margin:64px auto;border:1px solid var(--line);border-radius:20px;background:var(--surface);padding:var(--s4) var(--s3) 0}
+  .app:not(:has(.tabs)):has(>.body.plain:not(.landing)) .foot{background:var(--surface);position:static}
+}
+/* W5 올리기: 넓은 화면에서 파일을 끌어다 놓는 칸 */
+.wide-only{display:none}
+@media (min-width:1024px){
+  .wide-only{display:inline}
+  .field.drop{border:1.5px dashed var(--ink-3);border-radius:16px;padding:var(--s5);text-align:center;background:var(--surface)}
+  .field.drop.over{border-color:var(--accent);background:var(--accent-weak)}
+  .field.drop .input{max-width:420px;margin:var(--s3) auto 0}
+}
+
+/* W7 팀 설정: 넓은 화면은 왼쪽 하위 메뉴 + 오른쪽 내용 */
+@media (min-width:1024px){
+  .app:has(.setgrid)>.body,.app:has(.setgrid)>.apphead{max-width:1040px}
+  .setgrid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--s6);align-items:start}
+  .setgrid .back{display:none}
+  .setmain{padding-top:var(--s4)}
+  .subnav{position:sticky;top:72px;display:flex;flex-direction:column;gap:4px;padding-top:var(--s5)}
+  .subnav a{min-height:44px;display:flex;align-items:center;padding:0 12px;border-radius:10px;border:1px solid transparent;color:var(--ink-2);text-decoration:none}
+  .subnav a:hover{background:var(--surface)}
+  .subnav a[aria-current]{background:var(--surface);border-color:var(--line);color:var(--ink);font-weight:600}
+}
+@media (min-width:1024px){.subnav a .meta{margin-left:auto;font-size:13px;color:var(--ink-3)}.subnav .sub{margin:var(--s4) 12px 0;font-size:13px}}
+/* W10 첫 팀: 지금 단계 표시 */
+.stage{list-style:none;display:flex;gap:var(--s4);flex-wrap:wrap;margin:var(--s3) 0 var(--s2);padding:0;font-size:14px;color:var(--ink-3)}
+.stage li{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.stage span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:700}
+.stage li[aria-current]{color:var(--ink);font-weight:600}
+.stage li[aria-current] span{background:var(--accent);color:#fff}
+/* W9 내 계정: 넓은 화면 왼쪽 메뉴 */
+@media (min-width:1024px){
+  .app:has(.mewrap){max-width:none;border:0}
+  .mewrap{display:grid;grid-template-columns:220px minmax(0,640px);gap:var(--s6);justify-content:center;width:100%;padding:var(--s5) var(--s5) 0}
+  .mewrap .subnav .brand{padding:0 12px 12px;min-height:0;border:0}
+  .mewrap .subnav .brand:hover{background:none}
+  .mewrap .back{display:none}
+  .mewrap>.body{padding-top:var(--s3)}
+}
+/* D6 장부 PDF: 인쇄할 때는 장부만 */
+@media print{
+  .tabs,.apphead,.noprint,.toast{display:none!important}
+  .app{max-width:none!important;padding:0!important;border:0!important;background:#fff}
+  .body.print{max-width:none!important;padding:0!important}
+  .print .tbl{font-size:12px}.print .tbl tr{break-inside:avoid}
+  .print h2{break-after:avoid}
+}

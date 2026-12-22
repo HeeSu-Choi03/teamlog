@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api, ApiError, arrowKeys, day, isEnded, UPLOAD_CONSENT, type IngestResult, type Plan, type Team } from "@/lib/api"
+import { api, ApiError, arrowKeys, day, useMedia, isEnded, UPLOAD_CONSENT, type IngestResult, type Plan, type Team } from "@/lib/api"
 import { Check } from "@/components/Check"
 import { useTeam, useUploadsFrom } from "@/components/team"
 
@@ -42,6 +42,8 @@ export default function Records() {
   const [date, setDate] = useState(today())
   const [start, setStart] = useState(hourAgo()); const [att, setAtt] = useState(""); const [ext, setExt] = useState("")
   const [busy, setBusy] = useState(false)
+  const [over, setOver] = useState(false) // W5 파일을 끌어 올리는 중
+  const wide = useMedia("(min-width:1024px)")
   const [stop, setStop] = useState<Stop | null>(null)
   const [okd, setOkd] = useState("") // 이미 확인한 것(&gap=true, &other=true): 다음 멈춤에서도 유지
   const [howto, setHowto] = useState(false)
@@ -207,8 +209,17 @@ export default function Records() {
       </div>
       <form onSubmit={upload}>
         {mode === "file" && (
-          <div className="field">
-            <label htmlFor="f">카톡에서 내보낸 대화 파일(.txt)</label>
+          <div className={"field drop" + (over ? " over" : "")}
+            onDragOver={e => { e.preventDefault(); if (busy) e.dataTransfer.dropEffect = "none"; else setOver(true) }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false) }}
+            onDrop={e => {
+              e.preventDefault(); setOver(false)
+              const f = e.dataTransfer.files
+              if (busy || !f.length) return
+              const input = document.getElementById("f") as HTMLInputElement | null
+              if (input) input.files = f // 칸에도 놓은 파일이 보이게
+              pick(f[0])
+            }}>
+            <label htmlFor="f">카톡에서 내보낸 대화 파일(.txt)<span className="wide-only">을 여기에 끌어다 놓거나 고르세요</span></label>
             <input id="f" type="file" accept=".txt,text/plain" className="input" style={{ paddingTop: 10 }} onChange={e => pick(e.target.files?.[0])} />
             <p className="help">단톡방 설정에서 대화 내보내기를 누르면 받을 수 있어요{fileName && `. 고른 파일: ${fileName}`}</p>
           </div>
@@ -248,6 +259,14 @@ export default function Records() {
       <h2>올린 기록</h2>
       {srcErr ? <div className="info" role="alert"><span>올린 기록을 못 불러왔어요</span><button className="btn sm" onClick={() => setSrcTry(n => n + 1)}>다시 불러오기</button></div> :
         sources === null ? <div className="skel" /> : sources.length === 0 ? <p className="sub">아직 올린 대화가 없어요</p> : (
+        wide ? (
+        <table className="tbl" aria-label="올린 기록">
+          <thead><tr><th>종류</th><th>올린 때</th><th>대화 범위</th><th>메시지</th><th>올린 사람</th></tr></thead>
+          <tbody>{sources.map(x => (
+            <tr key={x.id}><td>{KIND[x.kind] ?? x.kind}</td><td>{day(x.uploadedAt)} {x.uploadedAt.slice(11, 16)}</td>
+              <td>{x.coveredUntil ? `${day(x.coveredUntil)} ${x.coveredUntil.slice(11, 16)}까지` : "—"}</td><td>{x.messages}개</td><td>{x.uploader ?? "—"}</td></tr>
+          ))}</tbody>
+        </table>) :
         <ul className="list plain">
           {sources.map(x => (
             <li key={x.id} className="row">
