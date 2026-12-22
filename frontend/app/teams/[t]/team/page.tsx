@@ -223,7 +223,7 @@ export default function TeamTab() {
       {sec === "import" && <>
       <p className="sub" style={{ marginTop: 0 }}>카톡·슬랙·디스코드에서 가져온 결정이 한 장부에 같이 쌓여요</p>
       <div className="list">
-        <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>카카오톡<span className="sub" style={{ display: "block", margin: 0 }}>{kakaoUntil === null ? " " : kakaoUntil === "?" ? "불러오지 못했어요" : kakaoUntil ? `${day(kakaoUntil)} ${kakaoUntil.slice(11, 16)}까지 올렸어요` : "아직 올리지 않았어요"}</span></span>
+        <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>카카오톡<span className="sub" style={{ display: "block", margin: 0 }}>{kakaoUntil === null ? "불러오는 중" : kakaoUntil === "?" ? "불러오지 못했어요" : kakaoUntil ? `${day(kakaoUntil)} ${kakaoUntil.slice(11, 16)}까지 올렸어요` : "아직 올리지 않았어요"}</span></span>
           <Link className="btn sm" href={`/teams/${t}/records`}>올리기</Link></div>
         <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>슬랙<span className="sub" style={{ display: "block", margin: 0 }}>{slack === undefined ? "불러오는 중" : slack === "?" ? "연결 상태를 불러오지 못했어요" : slack ? `${slack} 워크스페이스` : "채널에 봇을 넣으면 새 메시지를 가져와요"}</span></span>
           <span style={{ display: "flex", gap: 4, alignItems: "center", flex: "none" }}>
