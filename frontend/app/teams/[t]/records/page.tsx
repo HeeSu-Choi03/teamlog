@@ -97,11 +97,12 @@ export default function Records() {
   useEffect(() => { api<Job | Record<string, never>>(`/teams/${t}/summarize`).then(j => { setWatch(false); setJob("id" in j && j.status !== "DONE" ? j as Job : null) }).catch(() => {}) }, [t])
   useEffect(() => {
     if (job?.status !== "RUNNING") return
-    const id = setInterval(() => api<Job>(`/teams/${t}/summarize`).then(got).catch(x => {
+    let live = true // 멈춘 뒤(끝남·닫음) 늦게 온 응답은 버린다
+    const id = setInterval(() => api<Job>(`/teams/${t}/summarize`).then(j => { if (live) got(j) }).catch(x => {
       // 권한이 없어졌거나(내보내짐 등) 요청이 잘못되면 더 묻지 않는다. 서버·연결 오류는 다음 차례에 다시
-      if (x instanceof ApiError && x.status < 500) { setJob(null); setWatch(false); setErr(x.message) }
+      if (live && x instanceof ApiError && x.status < 500) { setJob(null); setWatch(false); setErr(x.message) }
     }), 2000)
-    return () => clearInterval(id)
+    return () => { live = false; clearInterval(id) }
   }, [t, job?.status])
   function got(j: Job) {
     setJob(j)
@@ -273,11 +274,12 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
   const [why, setWhy] = useState<Record<number, string>>({})
   const [bad, setBad] = useState(false); const [tries, retry] = useState(0)
   useEffect(() => {
-    api<Decision[]>(`/teams/${t}/decisions`).then(x => { setDs(x); setBad(false) }).catch(() => setBad(true))
-    api<Item[]>(`/teams/${t}/board`).then(setTodos).catch(() => setTodos(null))
+    // 둘 다 받아야 보인다(할 일을 못 받았는데 "새 할 일이 없어요"로 보이지 않게)
+    Promise.all([api<Decision[]>(`/teams/${t}/decisions`), api<Item[]>(`/teams/${t}/board`)])
+      .then(([x, y]) => { setDs(x); setTodos(y); setBad(false) }).catch(() => setBad(true))
   }, [t, tries])
-  // 이번 정리 중에 값이 바뀐 결정: 마지막 바뀐 시각(KST)이 정리 시작 뒤
-  const since = job.startedAt ? new Date(Date.parse(job.startedAt) + 9 * 3600e3).toISOString().slice(0, 16) : null
+  // 이번 정리 중에 값이 바뀐 결정: 마지막 바뀐 시각(KST, 초까지)이 정리 시작 뒤
+  const since = job.startedAt ? new Date(Date.parse(job.startedAt) + 9 * 3600e3).toISOString().slice(0, 19) : null
   const changed = (ds ?? []).filter(d => d.history.length > 1 && since && (d.historyAt?.at(-1) ?? "") >= since).slice(0, 3)
   useEffect(() => {
     if (!job.first) return

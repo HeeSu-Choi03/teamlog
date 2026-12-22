@@ -79,10 +79,14 @@ class LedgerServiceTest {
         assertEquals(emptyList(), ledger.decisions(team, minjae))
         // 빠진 결정은 확정·근거 조회로 되살리지 못한다
         kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.confirm(team, minjae, id, "18일(금)") }
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.evidence(team, minjae, id) }
         ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
         assertEquals(emptyList(), ledger.decisions(team, minjae))
-        ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대"))))
-        assertEquals("17일(목) 15시", ledger.decisions(team, minjae).single().value)
+        // AI가 확신해도(confirmed) 되살아난 결정은 사람이 다시 보게 확인 필요로
+        ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대").copy(status = "confirmed"))))
+        val back = ledger.decisions(team, minjae).single()
+        assertEquals("17일(목) 15시", back.value)
+        assertEquals("NEEDS_CHECK", back.status)
     }
 
     @Test
@@ -120,7 +124,7 @@ class LedgerServiceTest {
         db.sql("update message set body = null where team_id = ?").param(team).update()
         assertEquals(0, ledger.evidence(team, minjae, d.id).size)
         val other = members.createTeam("o", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
-        assertEquals(0, ledger.evidence(other, minjae, d.id).size)
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.evidence(other, minjae, d.id) } // 다른 팀 결정은 없는 결정과 같게
         val stranger = db.sql("insert into app_user(email, display_name) values (?, 's') returning id").param("s${System.nanoTime()}@ex.test").query(Long::class.java).single()
         kotlin.test.assertFails { ledger.evidence(team, stranger, d.id) }
     }

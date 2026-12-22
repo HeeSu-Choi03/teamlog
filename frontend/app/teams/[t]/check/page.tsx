@@ -27,8 +27,10 @@ export default function Check() {
   const d = list?.[i]
   useEffect(() => {
     if (!d) return
-    api<Quote[]>(`/teams/${t}/decisions/${d.id}/evidence`).then(q => setQuotes([...q].reverse())).catch(() => setQuotes([]))
+    let live = true // 카드를 넘긴 뒤 늦게 온 앞 카드의 근거는 버린다
+    api<Quote[]>(`/teams/${t}/decisions/${d.id}/evidence`).then(q => { if (live) setQuotes([...q].reverse()) }, () => { if (live) setQuotes([]) })
     document.getElementById("card")?.focus()
+    return () => { live = false }
   }, [t, d])
 
   function next() { setI(n => n + 1); setQuotes(null); setEdit(null); setErr(null) }
@@ -38,7 +40,7 @@ export default function Check() {
     try { await api(`/teams/${t}/decisions/${d.id}/${path}`, body ? { body } : { method: "POST" }); setHandled(n => n + 1); next() }
     catch (x) {
       // 다른 팀원이 먼저 뺐거나 지운 결정이면 다음 카드로
-      if (x instanceof ApiError && x.status === 403) next()
+      if (x instanceof ApiError && x.status === 403) { setHandled(n => n + 1); next() } // 건너뛴 개수에 넣지 않는다
       else setErr((x as Error).message)
     } finally { setBusy(false) }
   }

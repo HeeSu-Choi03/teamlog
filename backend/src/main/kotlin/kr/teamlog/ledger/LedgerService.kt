@@ -105,9 +105,7 @@ class LedgerService(
         // ponytail: 같은 팀이 동시에 정리를 누르면 같은 조각을 두 번 보낼 수 있다(먼저 끝난 쪽만 반영). 비용이 문제되면 팀별 실행 중 표시로
         val parts = chunks(msgs, limit)
         var failed = 0
-        fun counts() = db.sql("select (select count(*) from decision where team_id = ? and status <> 'DISMISSED'), (select count(*) from todo where team_id = ?)").params(teamId, teamId)
-            .query { rs, _ -> rs.getInt(1) to rs.getInt(2) }.single()
-        val before = counts()
+        val added = IntArray(2) // 이번 정리가 실제로 넣은 결정·할 일(그사이 다른 사람이 빼거나 넣어도 섞이지 않게)
         for (planned in parts) {
             // 조각마다 다시 확인한다: 정리 도중 삭제 예약·끝남·내보내짐이면 더 보내지 않는다
             requireSummarizable(teamId, userId)
@@ -124,7 +122,7 @@ class LedgerService(
             val ok = try {
                 val ex = extractor.extract(chunk, known)
                 progress(p) // AI를 기다리는 사이 실패로 바뀌었으면 저장하지 않는다
-                apply(teamId, ex, keys); true
+                apply(teamId, ex, keys).forEachIndexed { i, n -> added[i] += n }; true
             } catch (e: ExtractionFailed) {
                 failed++; false
             } catch (e: org.springframework.web.client.RestClientException) {
@@ -136,11 +134,8 @@ class LedgerService(
             if (ok) { p = p.copy(done = p.done + planned.size); progress(p) } // 진행 기록은 조각 성공·실패와 따로
         }
         progress(p.copy(step = 4))
-        val after = counts()
         // 새로 생긴 결정·할 일이 있을 때만 알린다
-        // ponytail: 같은 팀 정리가 동시에 돌면 개수가 섞인다(알림 문구만 틀림). 정확해야 하면 apply가 넣은 행 수를 모아서
-        if (after.first > before.first || after.second > before.second)
-            db.notice(teamId, "SUMMARIZED", actorId = meId, decisions = maxOf(0, after.first - before.first), todos = maxOf(0, after.second - before.second))
+        if (added[0] > 0 || added[1] > 0) db.notice(teamId, "SUMMARIZED", actorId = meId, decisions = added[0], todos = added[1])
         return SummarizeResult(parts.size, failed)
     }
 
@@ -155,7 +150,8 @@ class LedgerService(
      * 다른 정리가 이미 표시한 메시지에서 나온 항목은 버리고, 이번에 처음 표시한 메시지를 근거로 댄 항목만 반영한다(옛 결과가 새 결과를 덮지 않게)
      */
     /** actorUserId: 사람이 직접 기록했으면 그 사람(그 사람에게는 '바뀌었을 수 있어요' 알림을 보내지 않는다) */
-    fun apply(teamId: Long, ex: Extraction, done: List<String> = emptyList(), actorUserId: Long? = null) {
+    fun apply(teamId: Long, ex: Extraction, done: List<String> = emptyList(), actorUserId: Long? = null): IntArray {
+        val added = IntArray(2)
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             db.requireOpen(teamId) // 정리가 도는 사이 끝나는 날이 지나면 저장하지 않는다
@@ -169,11 +165,14 @@ class LedgerService(
                 }
             }
             val actor = actorUserId?.let { u -> db.sql("select id from team_member where team_id = ? and user_id = ?").params(teamId, u).query(Long::class.java).optional().orElse(null) }
-            applyInTx(teamId, use, actor)
+            applyInTx(teamId, use, actor).copyInto(added)
         }
+        return added
     }
 
-    private fun applyInTx(teamId: Long, ex: Extraction, actorId: Long? = null) {
+    /** 새로 생긴(되살아난) 결정 수, 새 할 일 수 */
+    private fun applyInTx(teamId: Long, ex: Extraction, actorId: Long? = null): IntArray {
+        val added = IntArray(2)
         fun ids(keys: List<String>) = if (keys.isEmpty()) emptyList() else
             db.sql("select id from message where team_id = :t and msg_key in (:k) and not excluded")
                 .param("t", teamId).param("k", keys).query { rs, _ -> rs.getLong(1) }.list()
@@ -190,6 +189,7 @@ class LedgerService(
                 .query { rs, _ -> listOf<Any?>(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getTimestamp(5)) }.optional().orElse(null)
             val id: Long
             if (cur == null) {
+                added[0]++
                 id = db.sql("insert into decision(team_id, topic, topic_norm, value, status, evidence_at) values (?, ?, ?, ?, ?, ?) returning id")
                     .params(teamId, topic, normTopic(topic), d.value, status, evAt).query(Long::class.java).single()
                 db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)")
@@ -210,7 +210,9 @@ class LedgerService(
                     }
                 } else if (value != d.value) {
                     db.sql("insert into decision_change(decision_id, old_value, new_value) values (?, ?, ?)").params(id, value, d.value).update()
-                    db.sql("update decision set value = ?, status = ?, updated_at = now() where id = ?").params(d.value, status, id).update()
+                    // 결정 아님으로 뺀 주제가 다른 값으로 돌아오면 사람이 다시 보게 확인 필요로
+                    db.sql("update decision set value = ?, status = ?, updated_at = now() where id = ?").params(d.value, if (cur[2] == "DISMISSED") "NEEDS_CHECK" else status, id).update()
+                    if (cur[2] == "DISMISSED") added[0]++
                     db.recheckTodos(teamId, id, actorId)
                 }
             }
@@ -238,7 +240,9 @@ class LedgerService(
             val due = t.due?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
             db.sql("insert into todo(team_id, task, owner_id, decision_id, due) values (?, ?, ?, ?, ?)")
                 .params(listOf<Any?>(teamId, t.task, owner, decisionId, due)).update()
+            added[1]++
         }
+        return added
     }
 
     /**
@@ -246,7 +250,6 @@ class LedgerService(
      * 확정하면 후보는 지워지고, 값이 바뀌었으면 바뀐 과정과 "다시 확인"을 남긴다.
      */
     fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String) {
-        val me = members.requireApproved(teamId, userId)
         val v = value.trim()
         val ok = v.codePointCount(0, v.length) in 1..200 &&
             // 제어·서식(양방향 제어, 제로폭 등)·줄 구분 문자, 짝 없는 서로게이트는 거절
@@ -256,6 +259,7 @@ class LedgerService(
         require(ok) { "확정할 값은 1~200자로 써 주세요" }
         tx.executeWithoutResult {
             db.lockTeam(teamId)
+            val me = members.requireApproved(teamId, userId) // 잠근 뒤에 본다(그사이 내보내졌으면 막게)
             db.requireOpen(teamId)
             val cur = current(teamId, decisionId)
             // 이미 같은 값으로 확정돼 있으면 처음 확정한 사람을 그대로 두고 후보만 버린다
@@ -276,9 +280,9 @@ class LedgerService(
 
     /** 확정을 푼다: 다음 정리부터 AI가 다시 값을 바꿀 수 있다. 확정되지 않은 결정은 그대로 둔다 */
     fun unconfirm(teamId: Long, userId: Long, decisionId: Long) {
-        members.requireApproved(teamId, userId)
         tx.executeWithoutResult {
             db.lockTeam(teamId)
+            members.requireApproved(teamId, userId)
             db.requireOpen(teamId)
             current(teamId, decisionId)
             db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status = 'CONFIRMED'").params(decisionId, teamId).update()
@@ -287,9 +291,9 @@ class LedgerService(
 
     /** 결정 아님: 장부에서 뺀다. 걸린 할 일은 결정 연결만 풀린다 */
     fun dismiss(teamId: Long, userId: Long, decisionId: Long) {
-        members.requireApproved(teamId, userId)
         tx.executeWithoutResult {
             db.lockTeam(teamId)
+            members.requireApproved(teamId, userId)
             db.requireOpen(teamId)
             current(teamId, decisionId)
             // 사람이 확인한 값은 한 번에 빼지 않는다: 먼저 확인을 풀어야(누구나 지우는 일을 막고 기록을 남기게)
@@ -307,6 +311,7 @@ class LedgerService(
     /** 결정의 근거 대화(최근 3개). 빼기했거나 보관 기간이 지나 본문이 지워진 메시지, 나갔거나 내보내진 팀원의 말은 안 보인다 */
     fun evidence(teamId: Long, userId: Long, decisionId: Long): List<EvidenceQuote> {
         members.requireApproved(teamId, userId)
+        current(teamId, decisionId) // 결정 아님으로 뺀 결정은 근거도 없음
         // 나간·내보내진 사람: 대화 속 이름(normName)과 연결한 슬랙·디스코드 ID로 가린다(약속 보드의 "나간 팀원"과 같게)
         // 다시 요청해 기다리는(PENDING)·거절된 옛 팀원도 다시 승인되기 전까지는 가린다
         val goneNames = db.sql("select chat_name from team_member where team_id = ? and status <> 'APPROVED' and chat_name is not null")
@@ -348,7 +353,7 @@ class LedgerService(
                             where c.decision_id = d.id and c.old_value is not null
                               and c.id = (select min(id) from decision_change where decision_id = d.id)
                           union all
-                          select to_char(c.changed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI'), c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}')
+                          select to_char(c.changed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS'), c.id * 2 + 1 from decision_change c where c.decision_id = d.id) h), '{}')
                from decision d where d.team_id = ? and d.status <> 'DISMISSED' order by d.updated_at desc""",
         ).param(teamId).query { rs, _ ->
             @Suppress("UNCHECKED_CAST")
