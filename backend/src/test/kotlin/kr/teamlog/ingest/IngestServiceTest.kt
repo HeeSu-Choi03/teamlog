@@ -124,6 +124,7 @@ class IngestServiceTest {
         val before = svc.optOutPreview(team, harin)
         assertEquals(bodies().count { it.first == "하린" }.toLong(), before["messages"])
         assertEquals(false, before["done"])
+        assertEquals(0L, before["soleDecisions"]) // 아직 결정이 없으면 0(쿼리가 돌아가는지)
         svc.optOut(team, harin)
         assertEquals(0L, svc.optOutPreview(team, harin)["messages"])
         assertEquals(true, svc.optOutPreview(team, harin)["done"])

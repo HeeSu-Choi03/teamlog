@@ -7,7 +7,7 @@ import { Icon } from "@/components/Icon"
 import { LoadError } from "@/components/LoadError"
 
 type ChatTeam = { id: number; name: string; chatName: string; left: boolean }
-type Preview = { team: number; chatName: string; messages: number; quotes: number; done: boolean }
+type Preview = { team: number; chatName: string; messages: number; quotes: number; soleDecisions?: number; done: boolean }
 
 /** P5 내 메시지 빼기: 나간 팀도 고를 수 있다. 빼면 되돌릴 수 없다 */
 export default function Page() { return <Suspense><OptOut /></Suspense> }
@@ -62,6 +62,7 @@ function OptOut() {
           <ul className="list" style={{ margin: 0, padding: 0, listStyle: "none" }}>
             <li className="row">내가 보낸 말 원문 {p.messages}개</li>
             <li className="row">그중 결정의 근거로 쓰인 인용 {p.quotes}개</li>
+            {!!p.soleDecisions && <li className="row">근거가 내 말뿐인 결정 {p.soleDecisions}개는 근거 없이 장부에 남아요</li>}
           </ul>
           <h2>남는 것</h2>
           <dl className="list kv">

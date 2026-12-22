@@ -528,8 +528,14 @@ class IngestService(
         val (messages, quotes) = db.sql("""select count(*), coalesce(sum((select count(*) from decision_evidence e where e.message_id = m.id and m.body is not null)), 0) -- 원문이 지워진 말의 인용은 세지 않는다
                from message m where m.team_id = ? and not m.excluded and (m.author_name = any(?::text[]) or m.author_aliases && ?::text[])""")
             .params(teamId, authors.toTypedArray(), aliases.toTypedArray()).query { rs, _ -> rs.getLong(1) to rs.getLong(2) }.single()
+        // P5: 근거가 내 말뿐인 결정(빼면 근거 없이 남는다)
+        val sole = db.sql("""select count(*) from decision d where d.team_id = ? and d.status <> 'DISMISSED'
+               and exists (select 1 from decision_evidence e join message m on m.id = e.message_id where e.decision_id = d.id and not m.excluded)
+               and not exists (select 1 from decision_evidence e join message m on m.id = e.message_id where e.decision_id = d.id and not m.excluded
+                               and not (m.author_name = any(?::text[]) or coalesce(m.author_aliases && ?::text[], false)))""")
+            .params(teamId, authors.toTypedArray(), aliases.toTypedArray()).query(Long::class.java).single()
         val done = db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, me.chatName).query(Long::class.java).single() > 0
-        return mapOf("chatName" to me.chatName, "messages" to messages, "quotes" to quotes, "done" to done)
+        return mapOf("chatName" to me.chatName, "messages" to messages, "quotes" to quotes, "soleDecisions" to sole, "done" to done)
     }
 
     @Transactional
