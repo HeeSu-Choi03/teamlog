@@ -18,6 +18,7 @@ data class Member(val id: Long, val teamId: Long, val userId: Long, val role: St
  */
 @Service
 class MembershipService(private val db: JdbcClient, private val tx: org.springframework.transaction.support.TransactionTemplate) {
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     private fun find(teamId: Long, userId: Long): Member? =
         db.sql("select id, team_id, user_id, role, status, written_name, chat_name from team_member where team_id = ? and user_id = ?")
@@ -32,9 +33,9 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         require(!endsOn.isAfter(RetentionService.today().plusYears(1))) { "끝나는 날은 1년 안으로 정해 주세요" }
         require(name.trim().length in 1..50) { "팀 이름은 1~50자로 써 주세요" }
         require(creatorName.trim().length in 1..30) { "단톡방 속 이름은 1~30자로 써 주세요" }
-        val teamId = db.sql("insert into team(name, ends_on) values (?, ?) returning id").params(name, endsOn).query(Long::class.java).single()
+        val teamId = db.sql("insert into team(name, ends_on) values (?, ?) returning id").params(name.trim(), endsOn).query(Long::class.java).single()
         db.sql("insert into team_member(team_id, user_id, role, status, written_name, chat_name, decided_at) values (?, ?, 'ORGANIZER', 'APPROVED', ?, ?, now())")
-            .params(teamId, creatorUserId, creatorName, creatorName).update()
+            .params(teamId, creatorUserId, creatorName.trim(), creatorName.trim()).update()
         return teamId
     }
 
@@ -304,11 +305,11 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         val ids = db.sql("select id from team where deletion_scheduled_at <= now()").query(Long::class.java).list().filterNotNull()
         var gone = 0
         for (id in ids) runCatching {
-            tx.executeWithoutResult {
+            tx.execute {
                 db.lockTeam(id)
-                gone += db.sql("delete from team where id = ? and deletion_scheduled_at <= now()").param(id).update() // 그사이 취소됐으면 건너뜀
-            }
-        }
+                db.sql("delete from team where id = ? and deletion_scheduled_at <= now()").param(id).update() // 그사이 취소됐으면 건너뜀
+            } ?: 0
+        }.onSuccess { gone += it }.onFailure { log.error("예약 삭제 실패 team={}: {}", id, it.javaClass.simpleName) }
         return gone
     }
 }

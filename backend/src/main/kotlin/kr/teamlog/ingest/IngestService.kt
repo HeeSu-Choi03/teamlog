@@ -357,7 +357,8 @@ class IngestService(
         val optedOut = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query { rs, _ -> normName(rs.getString(1)) }.set() - "" // 빈 이름은 아무와도 맞추지 않는다
         val coveredUntil = ms.maxOf { LocalDateTime.parse(it.at) }
         val sourceId = db.sql("insert into source(team_id, kind, uploaded_by, covered_until) values (?, ?, ?, ?) returning id")
-            .params(teamId, kind, memberId, coveredUntil).query(Long::class.java).single()
+            // 대화 시각은 한국 벽시계라 오프셋을 붙여 넣는다(시간대 없는 값이면 서버 시간대로 읽혀 UTC 서버에서 9시간 밀린다)
+            .params(teamId, kind, memberId, coveredUntil.atZone(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime()).query(Long::class.java).single()
 
         // 한 문장으로 모두 넣는다(한 줄씩이면 5000개에 12초). 이미 있는 키는 건너뛰고, 들어간 행만 돌려받는다
         // 빼기 비교는 작성자 이름과 다른 이름들(슬랙 표시 이름·실명·사용자 이름 등) 중 하나라도 맞으면
@@ -491,8 +492,8 @@ class IngestService(
     /** D11: 카톡으로 올린 대화가 어디까지인지(KST, 없으면 null). 최근 50개 목록에 기대지 않는다 */
     fun kakaoUntil(teamId: Long, userId: Long): String? {
         members.requireApproved(teamId, userId)
-        // 메시지 시각(KST 벽시계 timestamp) 기준: 서버 시간대와 상관없이 '정리 안 할 새 대화 없음'의 until과 같은 기준
-        return db.sql("select to_char(max(m.at), 'YYYY-MM-DD\"T\"HH24:MI') from message m join source s on s.id = m.source_id where s.team_id = ? and s.kind in ('KAKAO_FILE', 'PASTE')")
+        // 올린 대화 기준(메시지를 빼도 줄지 않게). covered_until은 KST 오프셋을 붙여 넣어 서버 시간대와 상관없다
+        return db.sql("select to_char(max(covered_until) at time zone 'Asia/Seoul', 'YYYY-MM-DD\"T\"HH24:MI') from source where team_id = ? and kind in ('KAKAO_FILE', 'PASTE')")
             .param(teamId).query(String::class.java).list().firstOrNull()
     }
 
