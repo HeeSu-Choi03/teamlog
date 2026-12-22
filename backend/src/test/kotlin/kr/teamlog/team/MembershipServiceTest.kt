@@ -180,6 +180,17 @@ class MembershipServiceTest {
         assertFailsWith<AccessDenied> { svc.chatNames(team, harin) } // 팀원 승인 모드가 아니면 팀원은 못 본다
     }
 
+    @Test
+    fun `누구나 승인이 꺼져 있으면 팀원은 거절도 못 하고, 켜면 할 수 있다`() {
+        joinHarin()
+        val third = user("지민"); svc.requestJoin(team, third, "지민")
+        val p = svc.pending(team, minjae).single().id
+        assertFailsWith<AccessDenied> { svc.reject(team, harin, p) }
+        svc.setAnyoneApproves(team, minjae, true)
+        svc.reject(team, harin, p)
+        assertEquals("REJECTED", db.sql("select status from team_member where id = ?").param(p).query(String::class.java).single())
+    }
+
     private fun joinHarin(): Long {
         svc.requestJoin(team, harin, "하린")
         val id = svc.pending(team, minjae).single().id

@@ -83,5 +83,9 @@ class NoticeDueTest {
         push.subscribe(u, "https://fcm.googleapis.com/fcm/send/k", ua, au)
         push.subscribe(u, "https://updates.push.services.mozilla.com/wpush/v2/k", ua, au)
         assertEquals(2L, count())
+        // R92: 탈퇴한 계정으로는 구독이 남지 않는다
+        val gone = user("수진"); db.sql("update app_user set deleted_at = now() where id = ?").param(gone).update()
+        assertFailsWith<IllegalStateException> { push.subscribe(gone, "https://fcm.googleapis.com/fcm/send/g", ua, au) }
+        assertEquals(0L, db.sql("select count(*) from push_subscription where user_id = ?").param(gone).query(Long::class.java).single())
     }
 }

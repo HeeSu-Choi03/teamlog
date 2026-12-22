@@ -195,6 +195,17 @@ class AuthTest {
         assertFalse(auth.agreed(u) || auth.account(u).agreed)
     }
 
+    @Test
+    fun `새로 메일로 로그인하면 같은 브라우저의 옛 세션은 끝난다`() {
+        val n = System.nanoTime()
+        val old = login("a$n@ex.test")
+        val mail = "b$n@ex.test"
+        mvc.perform(post("/api/auth/email/start").contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail"}""")).andExpect(status().isOk)
+        val code = Regex("\\d{6}").find(sent.last { it.first == mail }.second)!!.value
+        mvc.perform(post("/api/auth/email/verify").cookie(old).contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isOk)
+        mvc.perform(get("/api/auth/me").cookie(old)).andExpect(status().isUnauthorized)
+    }
+
     private fun loginFrom(mail: String, ip: String): String {
         start(mail, ip).andExpect(status().isOk)
         val code = Regex("\\d{6}").find(sent.last { it.first == mail }.second)!!.value

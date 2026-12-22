@@ -43,6 +43,14 @@ class RetentionServiceTest {
         db.sql("insert into decision(team_id, topic, topic_norm, value, status) values (?, '발표일', '발표일', '18일', 'AI_CONFIDENT')").param(team).update()
     }
 
+    @Test
+    fun `지금 끝내기는 정리 담당만 할 수 있다`() {
+        val h = db.sql("insert into app_user(email, display_name) values (?, '하린') returning id").param("h-${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        members.requestJoin(team, h, "하린"); members.approve(team, minjae, members.pending(team, minjae).single().id, "하린")
+        assertFailsWith<AccessDenied> { svc.endNow(team, h) }
+        assertEquals(1L, count("select count(*) from team where id = ? and ends_on > current_date"))
+    }
+
     private fun count(sql: String) = db.sql(sql).param(team).query(Long::class.java).single()
 
     @Test
