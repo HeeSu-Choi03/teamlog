@@ -258,7 +258,7 @@ class LedgerApi(private val ledger: LedgerService, private val jobs: kr.teamlog.
             }
             appendLine().appendLine("## 할 일")
             for (x in board.board(t, me.userId)) {
-                val who = listOfNotNull(x.ownerName, x.due?.toString()).joinToString(", ")
+                val who = listOfNotNull(if (x.ownerLeft) "나간 팀원" else x.ownerName, x.due?.toString()).joinToString(", ")
                 appendLine("- [${if (x.done) "x" else " "}] ${md(x.task)}${if (who.isEmpty()) "" else " (${md(who)})"}")
             }
         }

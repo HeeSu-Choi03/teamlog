@@ -311,6 +311,7 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
   .body.print{max-width:none!important;padding:0!important}
   .print .tbl{font-size:12px}.print .tbl tr{break-inside:avoid}
   .print h2{break-after:avoid}
+  .print thead{display:table-header-group}.print .tbl td{overflow-wrap:anywhere} /* R133: 둘째 쪽부터 열 제목, 긴 값 */
 }
 kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--line);border-radius:4px;font:inherit;font-size:12px;line-height:18px;text-align:center;color:var(--ink-2,inherit)}
 @media (max-width:479px){.tbl th{white-space:normal}} /* R88: 좁은 화면 인쇄용 표에서 본문 칸이 찌그러지지 않게 */

@@ -46,7 +46,8 @@ class NoticeService(private val db: JdbcClient) {
              and n.created_at >= coalesce(me.decided_at, me.requested_at)
              and (n.kind <> 'JOIN_REQUEST' or me.role = 'ORGANIZER' or (select anyone_approves from team where id = me.team_id))
              -- R86: 마감 알림은 아직 그 사람이 맡은 안 끝난 일일 때만
-             and (n.kind <> 'DUE_SOON' or exists (select 1 from todo td where td.id = n.todo_id and td.owner_id = n.member_id and not td.done and td.due = n.on_date))
+             and (n.kind <> 'DUE_SOON' or exists (select 1 from todo td where td.id = n.todo_id and td.owner_id = n.member_id and not td.done and td.due = n.on_date and n.on_date >= (now() at time zone 'Asia/Seoul')::date))
+             and (n.kind <> 'JOIN_REQUEST' or w.status = 'PENDING') -- R132: 처리된 참여 요청은 남기지 않는다
              and (case when n.kind in $TO_OWNER then n.member_id = me.id
                        when n.kind = 'SUMMARIZED' then n.actor_id = me.id -- R86: 정리 끝은 올린 사람에게만(푸시·설정 문구와 같게)
                        else n.actor_id is distinct from me.id and n.member_id is distinct from me.id end)"""
@@ -54,7 +55,7 @@ class NoticeService(private val db: JdbcClient) {
     fun list(userId: Long): List<Notice> = db.sql(
         """select n.id, n.team_id, t.name, n.kind,
                   case when w.status in ('APPROVED', 'PENDING') then coalesce(w.chat_name, w.written_name) end,
-                  n.member_id, w.status = 'PENDING', n.decision_id,
+                  n.member_id, w.status = 'PENDING', case when d.status = 'DISMISSED' then null else n.decision_id end, -- R132: 뺀 결정으로 가는 링크 없이
                   case when d.status = 'DISMISSED' then null else d.topic end, case when d.status = 'DISMISSED' and n.kind in ('PROPOSED', 'CONFIRMED', 'UNCONFIRMED') then null else n.value end, n.decisions, n.todos,
                   to_char(n.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI'), n.id > u.notice_seen_id
            $from

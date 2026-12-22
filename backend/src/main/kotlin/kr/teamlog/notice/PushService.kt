@@ -157,7 +157,7 @@ class PushService(
            where n.id = ?""",
     ).param(noticeId).query { rs, _ ->
         // R80: '결정이 아니에요'로 뺀 결정은 목록처럼 푸시에도 주제·값을 싣지 않는다
-        if (rs.getBoolean(10) && rs.getString(3) in setOf("PROPOSED", "CONFIRMED", "RECHECK")) return@query null
+        if (rs.getBoolean(10) && rs.getString(3) in setOf("PROPOSED", "CONFIRMED", "UNCONFIRMED", "RECHECK")) return@query null
         val t = rs.getLong(1); val did = rs.getObject(5) as Long?
         val (body, url) = when (rs.getString(3)) {
             // R86: 잠금 화면에 뜨므로 사람 이름·결정 값·할 일 내용은 싣지 않는다(앱을 열면 목록에 다 있음)
