@@ -1,6 +1,6 @@
 const CUE = /^\s*(\d+:)?\d{1,2}:\d{2}[.,]\d{3}\s*-->\s*(\d+:)?\d{1,2}:\d{2}[.,]\d{3}/
 
-/** C2 받아쓰기 파일을 글로. 자막(vtt·srt)만 헤더·큐 번호·시각 줄·태그를 빼고, <v 이름>은 "이름 말"로 남긴다. txt는 그대로 */
+/** C2 받아쓰기 파일을 글로. 자막(vtt·srt)만 헤더·큐 번호·태그를 빼고(시각 줄은 서버가 읽게 남김), <v 이름>은 "이름 말"로 남긴다. txt는 그대로 */
 export function transcriptText(raw: string, name: string): string {
   const s = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")
   if (!/\.(vtt|srt)$/i.test(name)) return s.trim()
@@ -13,7 +13,7 @@ export function transcriptText(raw: string, name: string): string {
     if (skipBlock) continue
     if (i === 0 && /^WEBVTT/.test(l)) { skipBlock = true; continue } // 헤더 블록(Kind:, Language: 포함)
     if (/^(NOTE|STYLE|REGION)\b/.test(l)) { skipBlock = true; continue }
-    if (CUE.test(l)) continue
+    if (CUE.test(l)) { out.push(l.trim()); continue } // R145: 시각 줄은 남긴다(서버가 발언 시각으로 읽는다)
     if (i + 1 < lines.length && CUE.test(lines[i + 1])) continue // 큐 번호·큐 ID: 바로 다음 줄이 시각 줄일 때만
     // R112: 화자는 "이름: "으로, 자막의 &gt;&gt; 같은 엔티티는 글자로
     out.push(l.replace(/<v(?:\.[^ >]*)?\s+([^>]+)>/g, "$1: ").replace(/<\/?(?:[ibuvc]|font|ruby|rt|lang)\b[^>]*>|<\d[\d:.]*>/g, "").replace(/&(lt|gt|amp|quot|#39|nbsp);/g, (_, e: string) => ({ lt: "<", gt: ">", amp: "&", quot: '"', "#39": "'", nbsp: " " })[e] ?? "").trimEnd())
