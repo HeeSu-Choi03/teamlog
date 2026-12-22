@@ -25,8 +25,8 @@ export default function MyAccount() {
       <button className="back" onClick={() => router.back()}><Icon n="back" />닫기</button>
       {!me ? (err ? <LoadError msg={err} /> : <div className="skel" />) : <>
         <div className="mt" style={{ display: "flex", gap: "var(--s3)", alignItems: "center" }}>
-          <span className="av" style={{ width: 56, height: 56, fontSize: 20 }} aria-hidden>{me.name.slice(0, 1)}</span>
-          <div style={{ minWidth: 0 }}><h1 style={{ margin: 0, overflowWrap: "anywhere" }}>{me.name}</h1><p className="sub" style={{ margin: 0, overflowWrap: "anywhere" }}>{me.kakao ? "카카오 계정으로 로그인" : `${me.email}로 로그인`}</p></div>
+          <span className="av" style={{ width: 56, height: 56, fontSize: 20 }} aria-hidden>{Array.from(me.name)[0]}</span>
+          <div style={{ minWidth: 0 }}><h1 style={{ margin: 0, overflowWrap: "anywhere" }}>{me.name}</h1><p className="sub" style={{ margin: 0, overflowWrap: "anywhere" }}>{me.kakao ? "카카오 계정으로 로그인" : me.email ? `${me.email} 주소로 로그인` : ""}</p></div>
         </div>
         <div className="list mt2">
           {go("/me/notifications", "알림")}

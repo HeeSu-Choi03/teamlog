@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { addDays, api, ApiError, downloadLedger, day, isEnded, kstToday, ledgerEpoch, saveLedger, useOnline, type Decision, type Member, type Todo } from "@/lib/api"
@@ -29,7 +29,9 @@ export default function Ledger() {
   }
   const [f, setF] = useState<"all" | "check" | "changed" | "mine">("all")
   const [q, setQ] = useState("")
-  const [answer, setAnswer] = useState<{ text: string; decisionIds: number[]; error?: boolean } | null>(null)
+  type Answer = { text: string; decisionIds: number[]; error?: boolean }
+  const [answer, setAnswer] = useState<Answer | null>(null)
+  const askNo = useRef(0)
   const [asking, setAsking] = useState(false)
   const [pending, setPending] = useState(0)
   // W3: 넓은 화면(1280px~)은 목록 오른쪽에 상세
@@ -122,7 +124,9 @@ export default function Ledger() {
   async function ask(e: React.FormEvent) {
     e.preventDefault(); if (!q.trim()) return
     setAsking(true); setAnswer(null)
-    try { setAnswer(await api(`/teams/${t}/ask`, { body: { question: q } })) } catch (x) { setAnswer({ text: (x as Error).message, decisionIds: [], error: true }) } finally { setAsking(false) }
+    const n = ++askNo.current // 늦게 온 옛 질문의 답이 고친 검색어 위에 뜨지 않게
+    try { const a = await api<Answer>(`/teams/${t}/ask`, { body: { question: q } }); if (n === askNo.current) setAnswer(a) }
+    catch (x) { if (n === askNo.current) setAnswer({ text: (x as Error).message, decisionIds: [], error: true }) } finally { setAsking(false) }
   }
 
   return (
@@ -145,7 +149,7 @@ export default function Ledger() {
       </section>}
       <form onSubmit={ask} className="search mt" role="search">
         <Icon n="search" />
-        <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null) }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
+        <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null); askNo.current++ }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
         {q.trim() && <button className="btn ghost sm" disabled={asking}>{asking ? "찾는 중" : "물어보기"}</button>}
       </form>
       <div aria-live="polite">{answer && <AnswerCard t={t} answer={answer} ds={ds ?? []} hide={hide} />}</div>

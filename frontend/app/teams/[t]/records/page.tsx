@@ -245,7 +245,7 @@ export default function Records() {
           <div className="field"><label htmlFor="p">복사한 대화</label><textarea id="p" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder="[민재] [오후 9:31] 발표는 17일로 하자" /></div>
         </>}
         {mode === "meeting" && <>
-          <div className="field"><label htmlFor="s">회의 시작</label><input id="s" type="datetime-local" className="input" value={start} max={hourAgo().slice(0, 11) + "23:59"} onChange={e => setStart(e.target.value)} /></div>
+          <div className="field"><label htmlFor="s">회의 시작</label><input id="s" type="datetime-local" className="input" value={start} max={today() + "T23:59"} onChange={e => setStart(e.target.value)} /></div>
           <fieldset className="field"><legend>참석한 팀원</legend>
             {names === null ? <div className="skel" /> : names.length === 0 ? <p className="help">대화 속 이름이 이어진 팀원이 없어요. 팀 밖 참석자 칸에 적어 주세요</p>
               : <div className="chips" style={{ flexWrap: "wrap", overflow: "visible" }}>{names.map(n => <button key={n} type="button" aria-pressed={att.includes(n)} className={`chip${att.includes(n) ? " on" : ""}`} onClick={() => setAtt(a => a.includes(n) ? a.filter(x => x !== n) : [...a, n])}>{n}</button>)}</div>}
@@ -308,7 +308,7 @@ export default function Records() {
           <thead><tr><th>종류</th><th>올린 때</th><th>대화 범위</th><th>메시지</th><th>올린 사람</th></tr></thead>
           <tbody>{sources.map(x => (
             <tr key={x.id}><td>{KIND[x.kind] ?? x.kind}</td><td>{day(x.uploadedAt)} {x.uploadedAt.slice(11, 16)}</td>
-              <td>{x.coveredUntil ? `${day(x.coveredUntil)} ${x.coveredUntil.slice(11, 16)}까지` : "—"}</td><td>{x.messages}개</td><td>{x.uploader ?? "—"}</td></tr>
+              <td>{x.coveredUntil ? `${day(x.coveredUntil)} ${x.coveredUntil.slice(11, 16)}까지` : "—"}</td><td>{x.messages.toLocaleString()}개</td><td>{x.uploader ?? "—"}</td></tr>
           ))}</tbody>
         </table>) :
         <ul className="list plain">
@@ -316,7 +316,7 @@ export default function Records() {
             <li key={x.id} className="row">
               <div className="topic"><span>{KIND[x.kind] ?? x.kind}</span><span className="sub" style={{ margin: 0 }}>{day(x.uploadedAt)} {x.uploadedAt.slice(11, 16)}</span></div>
               <div className="sub" style={{ margin: "2px 0 0" }}>
-                {x.messages}개{x.coveredUntil && `, ${day(x.coveredUntil)} ${x.coveredUntil.slice(11, 16)} 대화까지`}{x.uploader ? `, ${x.uploader}` : ""}
+                {x.messages.toLocaleString()}개{x.coveredUntil && `, ${day(x.coveredUntil)} ${x.coveredUntil.slice(11, 16)} 대화까지`}{x.uploader ? `, ${x.uploader}` : ""}
               </div>
             </li>
           ))}

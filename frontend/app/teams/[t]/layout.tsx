@@ -91,7 +91,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
         <button className="teamsw" aria-label={`${team?.name ?? ""}, 팀 바꾸기`} aria-haspopup="dialog" onClick={() => setSw(true)}><b>{team?.name ?? " "}</b><Icon n="down" /></button>
         <span style={{ display: "flex" }}>
         <Link href="/notices" className="me-link bell" aria-label={unread ? `알림, 새 알림 ${unread}개` : "알림"}><Icon n="bell" />{unread > 0 && <span className="dot" aria-hidden />}</Link>
-        <Link href="/me" className="me-link" aria-label="내 계정"><span className="av" aria-hidden>{me?.name.slice(0, 1) ?? ""}</span></Link>
+        <Link href="/me" className="me-link" aria-label="내 계정"><span className="av" aria-hidden>{me ? Array.from(me.name)[0] : ""}</span></Link>
         </span>
       </header>
       <div role="status">{!online && <p className="ended offline">인터넷 연결이 끊겼어요</p>}</div>

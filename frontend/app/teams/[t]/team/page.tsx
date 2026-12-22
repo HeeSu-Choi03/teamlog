@@ -183,7 +183,7 @@ export default function TeamTab() {
       <div className="list">
         {members.map(m => (
           <div key={m.id} className="stat" style={{ flexWrap: "wrap" }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: "1 0 auto", maxWidth: "100%" }}><span className="av">{(m.chatName ?? m.writtenName).slice(0, 1)}</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: "1 0 auto", maxWidth: "100%" }}><span className="av">{Array.from(m.chatName ?? m.writtenName)[0]}</span>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.chatName ?? m.writtenName}</span>{m.role === "ORGANIZER" && <span className="tag">정리 담당</span>}</span>
             {live && m.id !== team?.memberId && (
               <span style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
