@@ -91,7 +91,7 @@ export default function Check() {
 
       {edit !== null && <form className="mt" onSubmit={e => { e.preventDefault(); act("confirm", { value: edit }) }}>
         <div className="field"><label htmlFor="fix">바른 값</label><input id="fix" className="input" value={edit} onChange={e => setEdit(e.target.value)} maxLength={200} autoFocus /></div>
-        <div className="acts"><button className="btn primary sm" disabled={busy || !edit.trim()}>이 값으로 확정</button><button type="button" className="btn ghost sm" onClick={() => { setEdit(null); document.getElementById("card")?.focus() }}>취소</button></div>
+        <div className="acts"><button className="btn primary sm" disabled={busy || !edit.trim()}>이 값으로 확인</button><button type="button" className="btn ghost sm" onClick={() => { setEdit(null); document.getElementById("card")?.focus() }}>취소</button></div>
       </form>}
       {err && <p className="err" role="alert">{err}</p>}
 

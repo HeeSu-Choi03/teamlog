@@ -267,7 +267,7 @@ class LedgerService(
      */
     fun confirm(teamId: Long, userId: Long, decisionId: Long, value: String, expected: String? = null) {
         val v = value.trim()
-        require(cleanText(v)) { "확정할 값은 1~200자로 써 주세요" }
+        require(cleanText(v)) { "결정 값은 1~200자로 써 주세요" }
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             val me = members.requireApproved(teamId, userId) // 잠근 뒤에 본다(그사이 내보내졌으면 막게)

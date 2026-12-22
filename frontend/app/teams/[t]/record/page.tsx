@@ -106,7 +106,7 @@ export default function Record() {
         <div className="field">
           <label htmlFor="val">바뀐 내용</label>
           <input id="val" className="input" required maxLength={200} value={value} onChange={e => setValue(e.target.value)} placeholder="예: 12월 17일(목) 15시" />
-          <p className="help">확인 필요로 기록되고, 팀원이 확인하면 확정돼요</p>
+          <p className="help">확인 필요로 기록되고, 팀원이 맞다고 하면 확인된 결정이 돼요</p>
         </div>
         {up.failed ? <div className="info" role="alert"><span>기록할 수 있는 때를 불러오지 못했어요</span><button type="button" className="btn sm" onClick={up.retry}>다시 불러오기</button></div>
         : wait && <div className="info"><span>{from === null ? (team?.role === "ORGANIZER" ? "단톡방에 먼저 알려 주세요" : "정리 담당이 단톡방에 알린 뒤 기록할 수 있어요")
