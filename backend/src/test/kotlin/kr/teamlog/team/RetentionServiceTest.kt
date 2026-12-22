@@ -61,7 +61,17 @@ class RetentionServiceTest {
         assertEquals(0L, count("select count(*) from message where team_id = ? and body is null"))
         db.sql("insert into slack_install(team_id, workspace_id, token_enc) values (?, 'W1', 'enc')").param(team).update()
         db.sql("insert into slack_channel(team_id, channel_id, last_ts) values (?, 'C1', '0')").param(team).update()
+        db.sql("insert into discord_install(team_id, guild_id) values (?, 'G1')").param(team).update()
+        db.sql("insert into discord_channel(team_id, channel_id, last_id) values (?, '523456789012345678', 0)").param(team).update()
+        db.sql("insert into sync_gate(team_id, kind, channel_id, last_at) values (?, 'slack', 'C1', now())").param(team).update()
+        // R92: 끝나는 날이 안 지난 다른 팀의 토큰·채널은 남는다
+        val live = members.createTeam("t2", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
+        db.sql("insert into slack_install(team_id, workspace_id, token_enc) values (?, 'W2', 'enc')").param(live).update()
+        db.sql("insert into discord_channel(team_id, channel_id, last_id) values (?, '623456789012345678', 0)").param(live).update()
         svc.purge(end.plusDays(31))
+        for (tbl in listOf("discord_install", "discord_channel", "sync_gate")) assertEquals(0L, count("select count(*) from $tbl where team_id = ?"), tbl)
+        assertEquals(1L, db.sql("select count(*) from slack_install where team_id = ?").param(live).query(Long::class.java).single())
+        assertEquals(1L, db.sql("select count(*) from discord_channel where team_id = ?").param(live).query(Long::class.java).single())
         assertEquals(0L, count("select count(*) from message where team_id = ? and body is not null"))
         assertEquals(0L, count("select count(*) from message where team_id = ? and (author_name <> '(지움)' or msg_key not like 'x%')")) // R83: 이름·파서 키도
         assertEquals(0L, count("select count(*) from slack_install where team_id = ?")) // R83: 봇 토큰도
