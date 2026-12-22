@@ -100,6 +100,14 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `근거 중 하나라도 빼기된 메시지면 그 결정은 넣지 않는다`() {
+        db.sql("update message set excluded = true where team_id = ? and msg_key = ?").params(team, key.getValue("교수님이 발표 17일 목요일 3시로 당기셨대")).update()
+        val both = dec("17일(목) 15시", "발표는 18일 금요일로 하자").let { it.copy(evidence = it.evidence + key.getValue("교수님이 발표 17일 목요일 3시로 당기셨대")) }
+        ledger.apply(team, Extraction(listOf(both)))
+        assertEquals(emptyList(), ledger.decisions(team, minjae))
+    }
+
+    @Test
     fun `공백·대소문자만 다른 주제는 같은 결정, 첫 기록의 이전 값도 과정에 보인다`() {
         ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자").copy(previous = "미정"))))
         ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대").copy(topic = "발표 일"))))

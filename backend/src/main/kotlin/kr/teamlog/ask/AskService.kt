@@ -28,6 +28,10 @@ class AskService(private val ledger: LedgerService, private val llm: LlmClient, 
             val n = db.sql("insert into ask_use(user_id, day, n) values (?, ?, 1) on conflict (user_id, day) do update set n = ask_use.n + 1 returning n")
                 .params(userId, kr.teamlog.team.RetentionService.today()).query(Int::class.java).single()
             check(n <= DAILY) { "물어보기는 하루 ${DAILY}번까지예요. 내일 다시 물어봐 주세요" }
+            try { return answer(decisions, question) } catch (e: RuntimeException) {
+                db.sql("update ask_use set n = n - 1 where user_id = ? and day = ?").params(userId, kr.teamlog.team.RetentionService.today()).update()
+                throw e
+            }
         }
         return answer(decisions, question)
     }

@@ -93,7 +93,10 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         val code = "%06d".format(random.nextInt(1_000_000))
         db.sql("insert into login_code(email, code_hash, expires_at, ip) values (?, ?, now() + interval '10 minutes', ?)").params(to, sha("$to:$code"), ip).update()
         // R70: 메일은 커밋 뒤에(메일 서버가 느려도 잠금·DB 연결을 쥐고 있지 않게)
-        val send = { mail.send(to, "팀로그 인증 코드", "인증 코드: $code\n10분 안에 입력해 주세요. 요청한 적이 없으면 이 메일은 무시해 주세요.") }
+        val send = {
+            try { mail.send(to, "팀로그 인증 코드", "인증 코드: $code\n10분 안에 입력해 주세요. 요청한 적이 없으면 이 메일은 무시해 주세요.") }
+            catch (e: RuntimeException) { throw IllegalStateException("메일을 보내지 못했어요. 잠시 뒤 다시 해 주세요") }
+        }
         if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive())
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(object : org.springframework.transaction.support.TransactionSynchronization {
                 override fun afterCommit() = send()

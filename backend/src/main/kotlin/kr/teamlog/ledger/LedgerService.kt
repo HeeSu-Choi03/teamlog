@@ -185,9 +185,13 @@ class LedgerService(
     /** 새로 생긴(되살아난) 결정 수, 새 할 일 수 */
     private fun applyInTx(teamId: Long, ex: Extraction, actorId: Long? = null): IntArray {
         val added = IntArray(2)
-        fun ids(keys: List<String>) = if (keys.isEmpty()) emptyList() else
-            db.sql("select id from message where team_id = :t and msg_key in (:k) and not excluded")
-                .param("t", teamId).param("k", keys).query { rs, _ -> rs.getLong(1) }.list()
+        // 근거 중 하나라도 빼기됐거나 원문이 지워졌으면 아무것도 돌려주지 않는다(AI를 기다리는 사이 빠진 말에서 나온 값이 남지 않게)
+        fun ids(keys: List<String>): List<Long> {
+            if (keys.isEmpty()) return emptyList()
+            val rows = db.sql("select id, excluded or body is null from message where team_id = :t and msg_key in (:k)")
+                .param("t", teamId).param("k", keys).query { rs, _ -> rs.getLong(1) to rs.getBoolean(2) }.list()
+            return if (rows.any { it.second }) emptyList() else rows.map { it.first }
+        }
 
         for (d in ex.decisions) {
             val ev = ids(d.evidence)

@@ -184,6 +184,7 @@ class IngestService(
      */
     @Transactional
     fun uploadMeeting(teamId: Long, userId: Long, text: String, startedAt: LocalDateTime, attendees: List<String>, externals: List<String>): IngestResult {
+        db.lockTeam(teamId) // 빼기 목록·팀원 이름을 읽기 전에(그사이 빼기한 사람 이름이 참석자 줄에 남지 않게)
         val me = members.requireApproved(teamId, userId)
         require(text.isNotBlank()) { "회의 내용이 비어 있어요" }
         require(text.length <= 300_000) { "회의 기록이 너무 길어요. 나눠서 올려 주세요" }
