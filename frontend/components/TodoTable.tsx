@@ -39,12 +39,13 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
     // ponytail: 하나씩 보낸다. 묶음 API는 한 번에 수십 개를 바꾸게 되면
     if (busy) return false
     setBusy(true); setBulkErr(null)
-    let done = 0, why = ""
-    for (const x of picked) { try { await api(path(x), { method: "PUT", body }); done++ } catch (e) { why = (e as Error).message; break } }
+    const left = new Set<number>(); let why = ""
+    for (const x of picked) { try { await api(path(x), { method: "PUT", body }) } catch (e) { left.add(x.id); why = (e as Error).message } } // 실패해도 나머지는 계속
     await act(() => Promise.resolve()) // 다시 불러오기는 끝에 한 번
     setBusy(false)
-    if (why) { setBulkErr(`${picked.length}개 중 ${done}개만 바꿨어요. ${why}`); return false }
-    setSel(new Set()); return true
+    setSel(left) // 못 바꾼 일만 골라 둔 채로 남긴다
+    if (left.size) { setBulkErr(`${picked.length}개 중 ${picked.length - left.size}개만 바꿨어요. ${why}`); return false }
+    return true
   }
   const head = (k: "owner" | "due", label: string) => (
     <th aria-sort={sort.k === k ? (sort.up ? "ascending" : "descending") : "none"}>
@@ -94,6 +95,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
                   {x.recheck && !x.done && <span className="tag warn">다시 확인</span>}
                   {own && !ro && <button className="btn ghost sm" aria-label={`${x.task} ${x.done ? "끝냄 풀기" : "끝냄"}`} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }))}>{x.done ? "끝냄 풀기" : "끝냄"}</button>}
                   {(!own || ro) && x.done && <span className="sub">끝남</span>}
+                  {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" aria-label={`${x.task} 내가 할게요`} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
                 </td>
               </tr>
             )
