@@ -130,7 +130,7 @@ class IngestService(
             val authors = parsed.messages.map { normName(it.author) }.toSet() - ""
             val overlap = authors.count { it in known }
             // 지난번 이름이 이번 파일에 절반 넘게 있으면 같은 방(붙여넣기로 몇 명만 먼저 올린 뒤 전체를 올리는 경우)
-            if (known.isNotEmpty() && authors.size >= 2 && overlap * 2 < authors.size && overlap * 2 <= known.size) {
+            if (known.isNotEmpty() && authors.size >= 2 && overlap * 2 < authors.size && overlap * 2 < known.size) {
                 val name = db.sql("select name from team where id = ?").param(teamId).query(String::class.java).single()
                 throw UploadStop("OTHER_ROOM", "다른 단톡방 대화 같아요", mapOf("authors" to authors.size, "overlap" to overlap, "team" to name))
             }
@@ -235,7 +235,7 @@ class IngestService(
             val digest = java.security.MessageDigest.getInstance("SHA-256").digest("$base\u0001$n".toByteArray(Charsets.UTF_8))
             KakaoMessage(a, at.toString().take(16), seqs.merge(at, 1, Int::plus)!! - 1, body, java.util.HexFormat.of().formatHex(digest).take(16))
         }
-        return insert(teamId, me.id, "MEETING", msgs)
+        return insert(teamId, me.id, "MEETING", msgs, synthetic = setOf(msgs.first().key)) // 참석자 머리 줄은 새 메시지로 세지 않는다
     }
 
     /**
@@ -348,7 +348,7 @@ class IngestService(
     }
 
     /** 메시지를 넣는다. 호출하는 쪽이 트랜잭션을 연다. aliases: 메시지 키별 작성자의 다른 이름들 */
-    private fun insert(teamId: Long, memberId: Long, kind: String, all: List<KakaoMessage>, aliases: Map<String, List<String>> = emptyMap()): IngestResult {
+    private fun insert(teamId: Long, memberId: Long, kind: String, all: List<KakaoMessage>, aliases: Map<String, List<String>> = emptyMap(), synthetic: Set<String> = emptySet()): IngestResult {
         // 내일보다 뒤 시각은 기기 시계·파싱 오류: 넣으면 결정의 기준 시각이 미래로 올라가 이후 정리가 값을 못 바꾼다
         val ms = all.filter { !isFuture(LocalDateTime.parse(it.at)) }
         require(ms.isNotEmpty()) { "메시지 시각이 모두 미래예요. 기기 시간을 확인해 주세요" }
@@ -370,7 +370,7 @@ class IngestService(
                select ?, ?, k, a, t, s, b, e, case when al is null then null else string_to_array(al, chr(1)) end
                from unnest(?::text[], ?::text[], ?::timestamp[], ?::int[], ?::text[], ?::bool[], ?::text[]) as u(k, a, t, s, b, e, al)
                on conflict (team_id, msg_key) do nothing
-               returning excluded""",
+               returning excluded, msg_key""",
         ).params(
             listOf<Any?>(
                 teamId, sourceId,
@@ -383,16 +383,18 @@ class IngestService(
                 // 빼기한 사람의 다른 이름(실명 등)은 남기지 않는다
                 ms.mapIndexed { i, m -> if (out[i]) null else aliases[m.key]?.joinToString(sep) { noNul(it) } }.toTypedArray(),
             ),
-        ).query { rs, _ -> rs.getBoolean(1) }.list()
+        ).query { rs, _ -> rs.getBoolean(1) to rs.getString(2) }.list()
         val added = inserted.size
         // B3e: 사람이 올린 파일에 새 메시지(빼기한 사람 것 말고)가 하나도 없으면 되돌린다(출처가 남지 않아 무료 횟수도 그대로)
-        if (inserted.none { !it } && kind in setOf("KAKAO_FILE", "PASTE", "MEETING")) {
-            val until = db.sql("select max(m.at) from message m join source s on s.id = m.source_id where m.team_id = ? and s.kind = ?")
-                .params(teamId, kind).query(LocalDateTime::class.java).optional().orElse(null)
+        if (inserted.none { (out, key) -> !out && key !in synthetic } && kind in setOf("KAKAO_FILE", "PASTE", "MEETING")) {
+            // 이번에 넣었다 되돌릴 메시지는 빼고, 카톡 파일과 붙여넣기는 같은 대화라 함께 본다
+            val kinds = if (kind == "MEETING") arrayOf("MEETING") else arrayOf("KAKAO_FILE", "PASTE")
+            val until = db.sql("select max(m.at) from message m join source s on s.id = m.source_id where m.team_id = ? and s.kind = any(?) and m.source_id <> ?")
+                .params(teamId, kinds, sourceId).query(LocalDateTime::class.java).optional().orElse(null)
             throw UploadStop("NO_NEW", "새 메시지가 없어요", mapOf("until" to (until ?: coveredUntil).toString()))
         }
         if (kind != "NOTE") plans.requireCanUpload(teamId, pending = 1) // 새 메시지가 있을 때만 센다(넣은 것은 실패하면 되돌려진다). 메시지 하나 기록은 안 센다
-        return IngestResult(sourceId, added, ms.size - added, inserted.count { it }, all.size - ms.size, coveredUntil)
+        return IngestResult(sourceId, added, ms.size - added, inserted.count { it.first }, all.size - ms.size, coveredUntil)
     }
 
     private fun accounts(teamId: Long, memberId: Long) =

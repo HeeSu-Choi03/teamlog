@@ -88,9 +88,11 @@ class IngestServiceTest {
         assertEquals("ENGLISH", assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, "Date Saved : 2026. 12. 9. 21:40\n\nDecember 9, 2026 at 9:40 PM, Minjae : hi\n") }.code)
         assertEquals("NOT_KAKAO", assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, "회의록 초안") }.code)
         svc.uploadKakao(team, minjae, "2026년 12월 9일 오후 9:40, 민재 : 발표는 18일\n2026년 12월 9일 오후 9:41, 하린 : 좋아요\n")
-        val other = "2026년 12월 9일 오후 9:41, 가 : a\n2026년 12월 9일 오후 9:43, 나 : b\n2026년 12월 9일 오후 9:44, 민재 : c\n"
+        val other = "2026년 12월 9일 오후 9:41, 가 : a\n2026년 12월 9일 오후 9:43, 나 : b\n2026년 12월 9일 오후 9:44, 다 : c\n"
         val o = assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, other) }
-        assertEquals("OTHER_ROOM", o.code); assertEquals(3, o.extra["authors"]); assertEquals(1, o.extra["overlap"])
+        assertEquals("OTHER_ROOM", o.code); assertEquals(3, o.extra["authors"]); assertEquals(0, o.extra["overlap"])
+        // 지난번 이름(민재, 하린)의 딱 절반이 있으면 같은 방으로 본다
+        assertEquals(3, svc.uploadKakao(team, minjae, "2026년 12월 9일 오후 9:40, 민재 : 새 말\n2026년 12월 9일 오후 9:40, 가 : x\n2026년 12월 9일 오후 9:41, 나 : y\n").added)
         assertEquals(3, svc.uploadKakao(team, minjae, other, otherOk = true).added)
         val later = "2026년 12월 11일 오전 8:12, 민재 : 다시\n"
         val g = assertFailsWith<UploadStop> { svc.uploadKakao(team, minjae, later) }

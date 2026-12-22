@@ -131,8 +131,8 @@ export default function Records() {
             <button className="btn primary" onClick={reset}>다른 파일 고르기</button>
           </div>
         </> : <>
-          <h1 className="mt" id="stop" tabIndex={-1}>새 메시지가 없어요</h1>
-          <p className="sub">올린 메시지는 모두 이미 들어 있어요{stop.until && ` (지난번 대화는 ${at(stop.until)}까지)`}</p>
+          <h1 className="mt" id="stop" tabIndex={-1}>새로 넣을 메시지가 없어요</h1>
+          <p className="sub">이미 올린 메시지이거나 ‘내 메시지 빼기’를 한 팀원의 메시지예요{stop.until && ` (지난번 대화는 ${at(stop.until)}까지)`}</p>
           <p className="mt">무료 횟수는 차감 없어요</p>
           <div className="foot"><button className="btn primary" onClick={reset}>확인</button></div>
         </>}
