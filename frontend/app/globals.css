@@ -275,3 +275,9 @@ mark{background:var(--accent-weak);color:inherit;border-radius:3px;padding:0 1px
   .subnav a[aria-current]{background:var(--surface);border-color:var(--line);color:var(--ink);font-weight:600}
 }
 @media (min-width:1024px){.subnav a .meta{margin-left:auto;font-size:13px;color:var(--ink-3)}.subnav .sub{margin:var(--s4) 12px 0;font-size:13px}}
+/* W10 첫 팀: 지금 단계 표시 */
+.stage{list-style:none;display:flex;gap:var(--s4);flex-wrap:wrap;margin:var(--s3) 0 var(--s2);padding:0;font-size:14px;color:var(--ink-3)}
+.stage li{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.stage span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:700}
+.stage li[aria-current]{color:var(--ink);font-weight:600}
+.stage li[aria-current] span{background:var(--accent);color:#fff}
