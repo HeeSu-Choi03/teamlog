@@ -120,7 +120,12 @@ class IngestServiceTest {
     @Test
     fun `빼기한 사람의 본문은 지우고 다음 업로드에서도 저장하지 않는다`() {
         svc.uploadKakao(team, minjae, full)
+        val before = svc.optOutPreview(team, harin)
+        assertEquals(bodies().count { it.first == "하린" }.toLong(), before["messages"])
+        assertEquals(false, before["done"])
         svc.optOut(team, harin)
+        assertEquals(0L, svc.optOutPreview(team, harin)["messages"])
+        assertEquals(true, svc.optOutPreview(team, harin)["done"])
         assertNull(bodies().single { it.first == "하린" }.second)
         val more = full + "2026년 12월 10일 오전 1:00, 하린 : 새 메시지\n"
         // 빼기한 사람 말만 새로 있으면 새 메시지가 없는 것(저장하지 않는다)

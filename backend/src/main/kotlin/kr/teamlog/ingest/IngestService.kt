@@ -507,6 +507,22 @@ class IngestService(
         ).param(teamId).query { rs, _ -> SourceRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getLong(6)) }.list()
     }
 
+    /** P5 미리 보기: 빠질 내 말 수와 그중 결정 근거로 쓰인 인용 수(이름·별칭·연결한 계정 ID 기준, optOut과 같은 대상) */
+    fun optOutPreview(teamId: Long, userId: Long): Map<String, Any?> {
+        val me = members.requireFormerOrCurrent(teamId, userId)
+        val target = normName(me.chatName!!)
+        val authors = db.sql("select distinct author_name from message where team_id = ? and not excluded").param(teamId)
+            .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target }
+        val aliases = db.sql("select distinct unnest(author_aliases) from message where team_id = ? and not excluded").param(teamId)
+            .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target } + accounts(teamId, me.id)
+        // 수만 개여도 바인딩이 늘지 않게 한 쿼리로 센다
+        val (messages, quotes) = db.sql("""select count(*), coalesce(sum((select count(*) from decision_evidence e where e.message_id = m.id and m.body is not null)), 0) -- 원문이 지워진 말의 인용은 세지 않는다
+               from message m where m.team_id = ? and not m.excluded and (m.author_name = any(?::text[]) or m.author_aliases && ?::text[])""")
+            .params(teamId, authors.toTypedArray(), aliases.toTypedArray()).query { rs, _ -> rs.getLong(1) to rs.getLong(2) }.single()
+        val done = db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, me.chatName).query(Long::class.java).single() > 0
+        return mapOf("chatName" to me.chatName, "messages" to messages, "quotes" to quotes, "done" to done)
+    }
+
     @Transactional
     fun optOut(teamId: Long, userId: Long) {
         db.lockTeam(teamId)

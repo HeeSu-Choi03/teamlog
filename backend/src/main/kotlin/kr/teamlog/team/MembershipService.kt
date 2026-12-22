@@ -266,7 +266,22 @@ class MembershipService(private val db: JdbcClient) {
     fun requireFormerOrCurrentMember(teamId: Long, memberId: Long): Member =
         db.sql("select id, team_id, user_id, role, status, written_name, chat_name from team_member where team_id = ? and id = ?").params(teamId, memberId)
             .query { rs, _ -> Member(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)) }.list().firstOrNull()
-            ?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED") && it.chatName != null } ?: throw IllegalArgumentException("없는 팀원이에요")
+            ?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED", "REJECTED") && it.chatName != null } ?: throw IllegalArgumentException("없는 팀원이에요")
+
+    /** P5 팀 고르기: 대화 속 이름이 연결된 적 있는 팀(나간 팀 포함, 지워진 팀 제외) */
+    fun chatTeams(userId: Long): List<Map<String, Any?>> =
+        db.sql("""select t.id, t.name, m.chat_name, m.status from team_member m join team t on t.id = m.team_id
+                  where m.user_id = ? and m.chat_name is not null and m.status in ('APPROVED', 'LEFT', 'REMOVED', 'REJECTED', 'PENDING') order by t.id desc""").param(userId)
+            .query { rs, _ -> mapOf("id" to rs.getLong(1), "name" to rs.getString(2), "chatName" to rs.getString(3), "left" to (rs.getString(4) != "APPROVED" && rs.getString(4) != "PENDING")) }.list()
+
+    /** P3: 탈퇴 전에 정리 담당을 넘겨야 하는 팀(다른 승인 팀원이 있고 정리 담당이 나 혼자, 끝나거나 삭제 예약된 팀 제외). withdraw와 같은 조건 */
+    fun withdrawBlockers(userId: Long): List<Map<String, Any?>> =
+        db.sql("""select t.id, t.name from team_member m join team t on t.id = m.team_id
+                  where m.user_id = ? and m.status = 'APPROVED' and m.role = 'ORGANIZER' and t.ends_on >= ? and t.deletion_scheduled_at is null
+                    and exists (select 1 from team_member o where o.team_id = t.id and o.status = 'APPROVED' and o.id <> m.id)
+                    and (select count(*) from team_member o where o.team_id = t.id and o.status = 'APPROVED' and o.role = 'ORGANIZER') = 1
+                  order by t.id""").params(userId, RetentionService.today())
+            .query { rs, _ -> mapOf("id" to rs.getLong(1), "name" to rs.getString(2)) }.list()
 
     fun requireFormerOrCurrent(teamId: Long, userId: Long): Member =
         find(teamId, userId)?.takeIf { it.status in setOf("APPROVED", "LEFT", "REMOVED", "PENDING", "REJECTED") && it.chatName != null }
