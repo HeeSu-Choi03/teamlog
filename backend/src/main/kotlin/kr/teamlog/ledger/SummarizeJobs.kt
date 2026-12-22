@@ -65,7 +65,7 @@ class SummarizeJobs(private val db: JdbcClient, private val ledger: LedgerServic
             """select id, status,
                       step, total, done, authors, first_at, last_at, started_at, todo_from,
                       exists(select 1 from summarize_job p where p.team_id = j.team_id and p.id < j.id and p.status = 'DONE' and p.total > 0)
-               from summarize_job j where team_id = ? order by id desc limit 1""",
+               from summarize_job j where j.team_id = ? order by id desc limit 1""",
         ).param(teamId).query { rs, _ ->
             mapOf(
                 "id" to rs.getLong(1), "status" to rs.getString(2), "step" to rs.getInt(3), "total" to rs.getInt(4), "done" to rs.getInt(5),

@@ -116,7 +116,7 @@ export default function Records() {
     catch (x) { setWatch(false); setErr((x as Error).message) } finally { setBusy(false) }
   }
 
-  if (job && watch && job.status === "DONE") return <Result t={t} job={job} onClose={() => setWatch(false)} />
+  if (job && watch && job.status === "DONE") return <Result t={t} job={job} onClose={() => { setWatch(false); setResult(null) }} />
   if (job && watch && job.status !== "DONE") {
     if (job.status === "FAILED") return (
       <main className="body">
