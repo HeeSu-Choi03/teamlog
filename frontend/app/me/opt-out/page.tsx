@@ -26,12 +26,13 @@ function OptOut() {
     // 팀 화면에서 왔는데 그 팀이 목록에 없으면 다른 팀을 대신 고르지 않는다(되돌릴 수 없는 일이라)
     api<ChatTeam[]>("/auth/chat-teams").then(ts => { setTeams(ts); setPick(want ? ts.find(x => x.id === want)?.id ?? null : ts[0]?.id ?? null) }).catch(e => setErr(e.message))
   }, [want])
+  const [tries, setTries] = useState(0) // R101: 미리보기만 실패하면 다시 받기
   useEffect(() => {
     if (pick == null) return
     let live = true
     api<Preview>(`/teams/${pick}/opt-out`).then(x => { if (live) setP({ ...x, team: pick }) }).catch(e => { if (live) setErr(e.message) })
     return () => { live = false }
-  }, [pick])
+  }, [pick, tries])
 
   async function run() {
     if (busy || pick == null) return
@@ -73,7 +74,7 @@ function OptOut() {
             <div className="row"><dt>처리</dt><dd>누르면 바로 빠져요</dd></div>
           </dl>
         </>}
-        {err && teams !== null && <p className="err" role="alert">{err}</p>}
+        {err && teams !== null && <p className="err" role="alert">{err}{!p && pick != null && <> <button className="btn sm" onClick={() => { setErr(null); setTries(n => n + 1) }}>다시 불러오기</button></>}</p>}
         <div className="acts mt2">
           <button className="btn" style={{ flex: 1 }} onClick={() => router.back()}>{ok || (p?.done && p.messages === 0) ? "닫기" : "취소"}</button>
           <button className="btn danger-fill" style={{ flex: 1 }} disabled={busy || !p || p.team !== pick || (p.done && p.messages === 0)} onClick={run}>{busy ? "빼는 중" : "내 메시지 빼기"}</button>
