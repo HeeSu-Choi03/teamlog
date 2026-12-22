@@ -360,6 +360,8 @@ class LedgerServiceTest {
         d = ledger.decisions(team, minjae).single()
         assertEquals(listOf("16일(수)", "AI_CONFIDENT"), listOf(d.value, d.status))
         assertEquals("AI 정리", d.historyBy.last())
+        ledger.reopen(team, minjae, id) // 아직 안 정했어요(B9): AI가 정한 값도 확인 필요로
+        assertEquals("NEEDS_CHECK", ledger.decisions(team, minjae).single().status)
     }
 
     @Test
