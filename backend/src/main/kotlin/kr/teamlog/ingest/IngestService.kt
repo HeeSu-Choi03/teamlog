@@ -489,6 +489,13 @@ class IngestService(
     }
 
     /** C1 올린 기록: 최근 50개. 올린 사람은 지금 승인된 팀원일 때만 이름을 보인다 */
+    /** 장부 기준 시각: 팀의 모든 기록 중 가장 늦은 대화(최근 50개 목록과 따로) */
+    fun coveredUntil(teamId: Long, userId: Long): String? {
+        members.requireApproved(teamId, userId)
+        return db.sql("select to_char(max(covered_until) at time zone 'Asia/Seoul', 'YYYY-MM-DD\"T\"HH24:MI') from source where team_id = ?")
+            .param(teamId).query(String::class.java).list().firstOrNull()
+    }
+
     fun sources(teamId: Long, userId: Long): List<SourceRow> {
         members.requireApproved(teamId, userId)
         return db.sql(

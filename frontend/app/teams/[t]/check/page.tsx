@@ -41,7 +41,14 @@ export default function Check() {
     catch (x) {
       // 다른 팀원이 먼저 뺐거나 지운 결정이면 다음 카드로
       if (x instanceof ApiError && x.status === 403) { setHandled(n => n + 1); next() } // 건너뛴 개수에 넣지 않는다
-      else setErr((x as Error).message)
+      else {
+        setErr((x as Error).message)
+        // 그사이 값이 바뀌었으면(409) 이 카드의 지금 값을 다시 받아 보여 준다(다시 '맞아요'는 새 값으로)
+        if (x instanceof ApiError && x.status === 409) api<Decision[]>(`/teams/${t}/decisions`).then(ds => {
+          const now = ds.find(y => y.id === d.id)
+          if (now) setList(l => l && l.map(y => y.id === now.id ? now : y))
+        }).catch(() => {})
+      }
     } finally { setBusy(false) }
   }
 

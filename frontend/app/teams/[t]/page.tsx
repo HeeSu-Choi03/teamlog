@@ -70,7 +70,7 @@ export default function Ledger() {
   // sessionStorage는 브라우저에만 있어 첫 렌더 뒤에 읽는다(ledger: 접두어라 로그아웃 때 같이 지워진다)
   useEffect(() => { try { setSkip(JSON.parse(sessionStorage.getItem(`ledger:skip:${t}`) ?? "[]")) } catch {} }, [t]) // eslint-disable-line react-hooks/set-state-in-effect
   useEffect(() => {
-    api<{ coveredUntil: string | null }[]>(`/teams/${t}/sources`).then(x => setUntil(x.map(s => s.coveredUntil ?? "").sort().at(-1) || null)).catch(() => {})
+    api<{ coveredUntil: string | null }>(`/teams/${t}/sources/until`).then(x => setUntil(x.coveredUntil)).catch(() => {})
     api<{ done: boolean }[]>(`/teams/${t}/board?mine=true`).then(x => setMine(x.filter(i => !i.done).length)).catch(() => {})
   }, [t])
   const unsure = (ds ?? []).filter(d => d.status === "NEEDS_CHECK")
@@ -80,7 +80,8 @@ export default function Ledger() {
   async function sure(d: Decision) {
     setQBusy(true)
     try { await api(`/teams/${t}/decisions/${d.id}/confirm`, { body: { value: d.value, expected: d.value } }); await load(); focusNext() }
-    catch (x) { setErr(x instanceof ApiError ? x.message : "인터넷 연결을 확인해 주세요"); load() } finally { setQBusy(false) }
+    // 목록을 다시 받아도(load가 err를 비움) 확인 실패 안내는 남긴다
+    catch (x) { const m = x instanceof ApiError ? x.message : "인터넷 연결을 확인해 주세요"; await load(); setErr(m) } finally { setQBusy(false) }
   }
   function later(id: number) { const n = [...skip, id]; setSkip(n); try { sessionStorage.setItem(`ledger:skip:${t}`, JSON.stringify(n)) } catch {} focusNext() }
   useEffect(() => { if (team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/pending`).then(p => setPending(p.length)).catch(() => {}) }, [t, team])
