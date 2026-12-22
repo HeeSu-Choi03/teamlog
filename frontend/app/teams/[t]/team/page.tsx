@@ -2,7 +2,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, useContext } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { addDays, api, ApiError, day, downloadLedger, isEnded, isLocked, kstToday, useMedia, type Member } from "@/lib/api"
+import { addDays, api, ApiError, day, downloadLedger, isEnded, jo, isLocked, kstToday, useMedia, type Member } from "@/lib/api"
 import { useTeam, TeamRefresh } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { disablePush } from "@/lib/push"
@@ -123,7 +123,7 @@ export default function TeamTab() {
       {!sec && <>
         <div className="list mt">
           {org && <Link className="row go" href="?s=info"><span style={{ minWidth: 0 }}>팀 정보<span className="sub" style={{ display: "block", margin: 0, overflowWrap: "anywhere" }}>{team?.name}, {team && day(team.endsOn)}까지</span></span><Icon n="chev" /></Link>}
-          <Link className="row go" href="?s=members"><span>팀원</span><span className="meta">{failed || !got ? "" : `${members.length}명`}{!failed && approver && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
+          <Link className="row go" href="?s=members"><span>팀원</span><span className="meta">{[failed || !got ? "" : `${members.length}명`, !failed && approver && pending.length > 0 ? `승인 대기 ${pending.length}` : ""].filter(Boolean).join(", ")}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
           {!org && link && !isLocked(team) && <button className="row go" onClick={copyLink}><span>초대 링크 복사</span><Icon n="chev" /></button>}
@@ -322,7 +322,7 @@ export default function TeamTab() {
             <div className="row"><dt>취소</dt><dd>정리 담당 누구나</dd></div>
           </dl>
           <p className="mt">먼저 <button type="button" className="link" onClick={exportLedger}>결정 장부 내보내기</button>로 남겨 두세요</p>
-          <div className="field"><label htmlFor="team-del-name">확인하려면 팀 이름을 입력해 주세요</label>
+          <div className="field"><label htmlFor="team-del-name">확인하려면 팀 이름 &lsquo;{team.name}&rsquo;{jo(team.name, "을", "를")} 그대로 적어 주세요</label>
             <input id="team-del-name" className="input" value={typed} onChange={e => setTyped(e.target.value)} placeholder={team.name} autoComplete="off" data-autofocus /></div>
           {err && <p className="err" role="alert">{err}</p>}
           <div className="acts">

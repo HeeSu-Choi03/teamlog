@@ -90,7 +90,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act }: {
                 <td className={x.done ? "done-t" : undefined} style={{ overflowWrap: "anywhere" }}>{x.task}</td>
                 <td className={name(x) ? undefined : "sub"}>{name(x) || "담당자 없음"}</td>
                 <td>{x.due ? day(x.due) : <span className="sub">날짜 없음</span>}</td>
-                <td className="sub">{d?.topic ?? ""}</td>
+                <td className="sub">{d?.topic ?? "걸린 결정 없음"}</td>
                 <td>
                   {late > 0 && <span style={{ color: "var(--bad)" }}>{late}일 지남</span>}
                   {x.recheck && !x.done && <span className="tag warn">다시 확인</span>}

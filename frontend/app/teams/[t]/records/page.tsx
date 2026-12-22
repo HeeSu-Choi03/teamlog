@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { readText, transcriptText } from "@/lib/transcript"
-import { api, ApiError, arrowKeys, day, useMedia, isEnded, isLocked, UPLOAD_CONSENT, type IngestResult, type Member, type Plan } from "@/lib/api"
+import { api, ApiError, arrowKeys, day, jo, useMedia, isEnded, isLocked, UPLOAD_CONSENT, type IngestResult, type Member, type Plan } from "@/lib/api"
 import { Check } from "@/components/Check"
 import { useTeam, useUploadsFrom } from "@/components/team"
 
@@ -196,7 +196,7 @@ export default function Records() {
           </div>
         </> : stop.code === "OTHER_ROOM" ? <>
           <h1 className="mt" id="stop" tabIndex={-1}>다른 단톡방 대화 같아요</h1>
-          <p className="sub">참여자 {stop.authors}명 중 &quot;{stop.team}&quot;와 겹치는 사람은 {stop.overlap}명이에요</p>
+          <p className="sub">참여자 {stop.authors}명 중 &quot;{stop.team}&quot;{jo(stop.team ?? "", "과", "와")} 겹치는 사람은 {stop.overlap}명이에요</p>
           <p className="mt">이 파일은 정리하지 않고 지워요. 무료 횟수는 차감 없어요</p>
           {err && <p className="err" role="alert">{err}</p>}
           <div className="foot">

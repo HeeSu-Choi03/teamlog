@@ -49,7 +49,12 @@ button.row:first-child{border-top:0}
 .tag.ok{border-color:transparent;background:var(--accent-weak);color:var(--accent)}
 .tag.guess{border-style:dashed;border-color:var(--ink-3)}
 .tag.warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn-ink);padding:2px 8px;border-radius:999px}
-.topic .tag{max-width:60%;overflow:hidden;text-overflow:ellipsis;display:inline-block}
+.topic .tag{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;display:inline-block}
+.topic .tag svg.i{margin-right:4px;vertical-align:-2px}
+.topic>:first-child:not(.tag){flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+.list:has(>.tbl){overflow-x:auto}
+.bulk select.input{max-width:100%}
+.tbl td>span:not(:last-child){margin-right:6px}
 .tag svg.i{width:14px;height:14px}
 .warn:not(.tag){background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:var(--r-lg);padding:var(--s4)}
 .warn:not(.tag) .topic{color:var(--warn-ink)}
