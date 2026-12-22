@@ -291,7 +291,6 @@ class LedgerService(
         }
     }
 
-    /** 확정을 푼다: 다음 정리부터 AI가 다시 값을 바꿀 수 있다. 확정되지 않은 결정은 그대로 둔다 */
     /** B9 '아직 안 정했어요': 확인됐든 AI가 정했든 확인 필요로 돌린다(풀기와 달리 AI 값에도) */
     fun reopen(teamId: Long, userId: Long, decisionId: Long) {
         members.requireApproved(teamId, userId)
@@ -300,10 +299,11 @@ class LedgerService(
             members.requireApproved(teamId, userId)
             db.requireOpen(teamId)
             current(teamId, decisionId)
-            check(db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, updated_at = now() where id = ? and team_id = ? and status in ('CONFIRMED', 'AI_CONFIDENT')").params(decisionId, teamId).update() == 1) { "이미 확인 필요예요" }
+            check(db.sql("update decision set status = 'NEEDS_CHECK', confirmed_by = null, proposed = null, updated_at = now() where id = ? and team_id = ? and status in ('CONFIRMED', 'AI_CONFIDENT')").params(decisionId, teamId).update() == 1) { "이미 확인 필요예요" }
         }
     }
 
+    /** 확정을 푼다: 다음 정리부터 AI가 다시 값을 바꿀 수 있다. 확정되지 않은 결정은 그대로 둔다 */
     fun unconfirm(teamId: Long, userId: Long, decisionId: Long) {
         tx.executeWithoutResult {
             db.lockTeam(teamId)

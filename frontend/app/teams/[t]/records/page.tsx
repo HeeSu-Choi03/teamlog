@@ -237,7 +237,7 @@ export default function Records() {
           <div className="field"><label htmlFor="s">회의 시작</label><input id="s" type="datetime-local" className="input" value={start} max={hourAgo().slice(0, 11) + "23:59"} onChange={e => setStart(e.target.value)} /></div>
           <fieldset className="field"><legend>참석한 팀원</legend>
             {names === null ? <div className="skel" /> : names.length === 0 ? <p className="help">대화 속 이름이 이어진 팀원이 없어요. 팀 밖 참석자 칸에 적어 주세요</p>
-              : <div className="chips">{names.map(n => <button key={n} type="button" aria-pressed={att.includes(n)} className={`chip${att.includes(n) ? " on" : ""}`} onClick={() => setAtt(a => a.includes(n) ? a.filter(x => x !== n) : [...a, n])}>{n}</button>)}</div>}
+              : <div className="chips" style={{ flexWrap: "wrap", overflow: "visible" }}>{names.map(n => <button key={n} type="button" aria-pressed={att.includes(n)} className={`chip${att.includes(n) ? " on" : ""}`} onClick={() => setAtt(a => a.includes(n) ? a.filter(x => x !== n) : [...a, n])}>{n}</button>)}</div>}
           </fieldset>
           <div className="field"><label htmlFor="x">팀 밖 참석자 (선택)</label><input id="x" className="input" value={ext} onChange={e => setExt(e.target.value)} placeholder="교수님" /></div>
           <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>

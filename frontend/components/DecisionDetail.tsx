@@ -51,7 +51,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
     if (acting) return
     setErr(null); setActing(true)
     try {
-      await api(`/teams/${t}/decisions/${d}/dismiss`, { method: "POST" }); setEdit(null); onChange?.()
+      await api(`/teams/${t}/decisions/${d}/dismiss`, { method: "POST" }); setEdit(null); toast("장부에서 뺐어요"); onChange?.()
       if (embedded) load(); else router.replace(`/teams/${t}`)
     } catch (x) { setErr((x as Error).message) } finally { setActing(false) }
   }
@@ -121,15 +121,15 @@ export function DecisionDetail({ t, d, embedded = false, onChange }: { t: string
             <h2 id="ed" style={{ marginTop: 0 }}>결정 고치기</h2>
             <div className="chips" style={{ flexWrap: "wrap", overflow: "visible" }} role="radiogroup" aria-label="어떻게 고칠까요" onKeyDown={arrowKeys}>
               {([["fix", "내용 고치기"], ["not", "결정이 아니에요"], ["open", "아직 안 정했어요"]] as const).map(([k, l]) =>
-                <button type="button" key={k} role="radio" aria-checked={mode === k} tabIndex={mode === k ? 0 : -1} data-autofocus={mode === k ? "" : undefined} className={`chip${mode === k ? " on" : ""}`} onClick={() => setMode(k)}>{l}</button>)}
+                <button type="button" key={k} role="radio" aria-checked={mode === k} tabIndex={mode === k ? 0 : -1} className={`chip${mode === k ? " on" : ""}`} onClick={() => setMode(k)}>{l}</button>)}
             </div>
-            {mode === "fix" && <div className="field"><label htmlFor="v">{dec.topic}</label><input id="v" className="input" maxLength={200} value={edit} onChange={e => setEdit(e.target.value)} />
+            {mode === "fix" && <div className="field"><label htmlFor="v">{dec.topic}</label><input id="v" className="input" data-autofocus="" maxLength={200} value={edit} onChange={e => setEdit(e.target.value)} />
               <p className="help">지금 내용은 &lsquo;이전&rsquo;으로 남고 고친 사람 이름이 붙어요</p></div>}
             {mode === "not" && <p className="help mt">{dec.status === "CONFIRMED" ? "확인된 결정은 먼저 '아직 안 정했어요'로 돌린 뒤 뺄 수 있어요" : "장부에서 빠지고, 걸린 할 일은 결정 없이 남아요"}</p>}
             {mode === "open" && <p className="help mt">확인 필요로 돌아가 팀원이 다시 확인해요</p>}
             {err && <p className="err" role="alert">{err}</p>}
             <div className="acts mt2"><button type="button" className="btn" disabled={acting} onClick={() => setEdit(null)}>취소</button>
-              <button className="btn primary" style={{ flex: 1 }} disabled={acting || (mode === "fix" && !edit.trim()) || (mode === "not" && dec.status === "CONFIRMED")}>{acting ? "저장하는 중" : "저장"}</button></div>
+              <button className="btn primary" style={{ flex: 1 }} disabled={acting || (mode === "fix" && !edit.trim()) || (mode === "not" && dec.status === "CONFIRMED")}>{acting ? "저장하는 중" : mode === "not" ? "장부에서 빼기" : mode === "open" ? "확인 필요로 돌리기" : "저장"}</button></div>
           </form>
         </Sheet>
       )}

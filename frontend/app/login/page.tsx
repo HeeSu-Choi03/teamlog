@@ -19,18 +19,20 @@ function Login() {
   const [now, setNow] = useState(0)
   useEffect(() => {
     if (!sent) return
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
+    const tick = () => setNow(Date.now())
+    const id = setInterval(tick, 1000)
+    document.addEventListener("visibilitychange", tick) // 탭이 잠들었다 깨어나면 바로 다시 계산
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick) }
   }, [sent])
   const left = Math.max(0, Math.ceil((sentAt + 600_000 - now) / 1000))
   const expired = sent && now > 0 && left === 0
-  const canResend = now - sentAt >= 30_000
+  const canResend = now - sentAt >= 30_000 || now < sentAt // 기기 시계를 되돌려도 다시 보내기가 막히지 않게
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
   async function send(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
-    try { await api("/auth/email/start", { body: { email } }); const t = Date.now(); setResent(sent); setSentAt(t); setNow(t); setSent(true); setCode("") } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try { await api("/auth/email/start", { body: { email } }); const t = Date.now(); setResent(sent); setSentAt(t); setNow(t); setSent(true); setCode(""); requestAnimationFrame(() => document.getElementById("code")?.focus()) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   async function verify(e: React.FormEvent) {
     e.preventDefault(); if (expired) return; setBusy(true); setErr(null)

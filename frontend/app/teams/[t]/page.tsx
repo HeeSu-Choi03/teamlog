@@ -79,12 +79,12 @@ export default function Ledger() {
   const [qBusy, setQBusy] = useState(false)
   async function sure(d: Decision, focus = true) {
     setQBusy(true)
-    try { await api(`/teams/${t}/decisions/${d.id}/confirm`, { body: { value: d.value, expected: d.value } }); await load(); if (focus) focusNext(); else requestAnimationFrame(() => document.querySelector<HTMLElement>(".warn .acts .btn")?.focus()) }
+    try { await api(`/teams/${t}/decisions/${d.id}/confirm`, { body: { value: d.value, expected: d.value } }); await load(); if (focus) focusNext(); else requestAnimationFrame(() => document.querySelector<HTMLElement>(".warn .acts .btn")?.focus() ?? focusNext()) }
     // 목록을 다시 받아도(load가 err를 비움) 확인 실패 안내는 남긴다
     catch (x) { const m = x instanceof ApiError ? x.message : "인터넷 연결을 확인해 주세요"; await load(); setErr(m) } finally { setQBusy(false) }
   }
   function later(id: number) { const n = [...skip, id]; setSkip(n); try { sessionStorage.setItem(`ledger:skip:${t}`, JSON.stringify(n)) } catch {} focusNext() }
-  useEffect(() => { if (team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/pending`).then(p => setPending(p.length)).catch(() => {}) }, [t, team])
+  useEffect(() => { if (team?.role === "ORGANIZER" || team?.anyoneApproves) api<Member[]>(`/teams/${t}/pending`).then(p => setPending(p.length)).catch(() => {}) }, [t, team])
 
   // 팀원은 어긋난 말이 없으면 '바뀌었을 수 있어요' 칩이 사라지므로 전체로
   const fe = f === "mine" && !myDs.length ? "all" : hide && f === "check" && !(ds ?? []).some(d => d.status === "CONFIRMED" && d.proposed) ? "all" : f
