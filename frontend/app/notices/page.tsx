@@ -27,7 +27,7 @@ function line(n: Notice): React.ReactNode {
     case "DELETION": return <>{who} 팀 삭제를 예약했어요. {n.value ? day(n.value) : "7일 뒤"}에 모든 기록을 지워요</>
     case "DUE_SOON": return <>내 할 일 &ldquo;{n.value}&rdquo; <b>내일 마감</b>이에요</>
     case "CONFIRMED": { const q = `${n.topic}: ${n.value}`; return <>{who} &ldquo;{q}&rdquo;{jo(n.value ?? "", "을", "를")} 맞다고 확인했어요</> }
-    default: return null
+    default: return <>새 알림이 있어요</> // 화면이 모르는 새 종류도 빈 줄로 그리지 않게
   }
 }
 

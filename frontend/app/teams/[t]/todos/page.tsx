@@ -26,13 +26,20 @@ export default function Todos() {
   useEffect(() => { load() }, [load])
   // 다시 확인 이유(걸린 결정)와 기준 시각
   const [ds, setDs] = useState<Decision[]>([])
+  const [dsFail, setDsFail] = useState(false)
   const [until, setUntil] = useState<string | null>(null)
   useEffect(() => {
-    api<Decision[]>(`/teams/${t}/decisions`).then(setDs).catch(() => {})
+    api<Decision[]>(`/teams/${t}/decisions`).then(setDs).catch(() => setDsFail(true))
     api<{ coveredUntil: string | null }>(`/teams/${t}/sources/until`).then(x => setUntil(x.coveredUntil)).catch(() => {})
   }, [t])
 
-  async function act(fn: () => Promise<unknown>) { setErr(null); try { await fn(); await load(); return true } catch (x) { setErr((x as Error).message); return false } }
+  // 한 번에 하나만(끝냄·내가 할게요·담당 지정 연타로 두 번째가 오류 나지 않게)
+  const acting = useRef(false); const [busy, setBusy] = useState(false)
+  async function act(fn: () => Promise<unknown>) {
+    if (acting.current) return false
+    acting.current = true; setBusy(true); setErr(null)
+    try { await fn(); await load(); return true } catch (x) { setErr((x as Error).message); return false } finally { acting.current = false; setBusy(false) }
+  }
   const me = team?.memberId
   const wide = useMedia("(min-width:1024px)")
   const myName = members.find(m => m.id === me)
@@ -62,14 +69,14 @@ export default function Todos() {
   const addYears = (d: string, n: number) => { const [y, m, dd] = d.split("-").map(Number); const day = m === 2 && dd === 29 && new Date(Date.UTC(y + n, 1, 29)).getUTCMonth() !== 1 ? 28 : dd; return `${y + n}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}` }
   const why = (x: Todo) => {
     const d = ds.find(y => y.id === x.decisionId)
-    return d ? `${d.topic}: ${d.value}${d.status === "NEEDS_CHECK" ? " (확인 필요)" : ""}` : "걸린 결정이 바뀌었어요"
+    return d ? `${d.topic}: ${d.value}${d.status === "NEEDS_CHECK" ? " (확인 필요)" : ""}` : dsFail ? "걸린 결정을 불러오지 못했어요" : "걸린 결정이 바뀌었어요"
   }
   const row = (x: Todo, reason = false) => {
     const own = x.ownerId != null && x.ownerId === me
     const late = !x.done && !!x.due && x.due < today
     return (
       <div key={x.id} className="todo">
-        <button className={`box${x.done ? " on" : ""}`} role="checkbox" aria-checked={x.done} aria-label={`${x.task} 끝냄`} disabled={!own || ro}
+        <button className={`box${x.done ? " on" : ""}`} role="checkbox" aria-checked={x.done} aria-label={`${x.task} 끝냄`} disabled={!own || ro || busy}
           onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/done`, { method: "PUT", body: { done: !x.done } }))}>
           <span>{x.done && <Icon n="check" />}</span>
         </button>
@@ -80,14 +87,14 @@ export default function Todos() {
             {x.recheck && !x.done && !reason && <span className="tag warn" style={{ marginLeft: 6 }}>다시 확인</span>}</div>
           {reason && x.recheck && <div className="tag warn mt" style={{ whiteSpace: "normal", borderRadius: 8, padding: "4px 8px" }}>{why(x)}</div>}
           {org && !x.done && !mine && (
-            <select className="input mt" style={{ minHeight: 44, width: "auto" }} aria-label={`${x.task} 담당 지정`} value={x.ownerId ?? ""}
+            <select className="input mt" disabled={busy} style={{ minHeight: 44, width: "auto", maxWidth: "100%" }} aria-label={`${x.task} 담당 지정`} value={x.ownerId ?? ""}
               onChange={e => act(() => api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: e.target.value ? Number(e.target.value) : null } }))}>
               <option value="">담당자 없음</option>
               {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
             </select>
           )}
         </div>
-        {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
+        {!org && !ro && x.ownerId == null && !x.ownerLeft && !x.done && <button className="btn sm" disabled={busy} onClick={() => act(() => api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" }))}>내가 할게요</button>}
       </div>
     )
   }

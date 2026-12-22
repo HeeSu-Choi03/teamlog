@@ -4,21 +4,25 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { api, safePath, type Team } from "@/lib/api"
 import { Icon } from "@/components/Icon"
+import { LoadError } from "@/components/LoadError"
 
 /** 처음 들어오면: 로그인했으면 팀(하나면 그 팀, 아니면 시작 화면), 안 했으면 A1 첫 화면 */
 export default function Home() {
   const router = useRouter()
   const [guest, setGuest] = useState(false)
+  const [down, setDown] = useState(false) // 서버 오류: 로그인한 사람에게 첫 화면을 보여 로그아웃된 줄 알게 하지 않는다
   useEffect(() => {
     const back = safePath(sessionStorage.getItem("next")) // 카카오 로그인 뒤 원래 가려던 곳
     sessionStorage.removeItem("next")
     if (back !== "/") { router.replace(back); return }
     // api()는 401이면 로그인으로 보내 버리니, 로그인했는지는 먼저 직접 본다
     fetch("/api/auth/me").then(r => {
-      if (!r.ok) { setGuest(true); return } // 로그인 안 함·서버 오류 모두 첫 화면(오류면 시작하기에서 다시 알려 줌)
+      if (r.status >= 500) { setDown(true); return }
+      if (!r.ok) { setGuest(true); return } // 로그인 안 함
       api<Team[]>("/teams").then(ts => router.replace(ts.length === 1 ? `/teams/${ts[0].id}` : "/start")).catch(() => router.replace("/start"))
     }).catch(() => setGuest(true))
   }, [router])
+  if (down) return <main className="body plain" style={{ paddingTop: 56 }}><h1>팀로그</h1><LoadError /></main>
   if (!guest) return <div className="body plain landing"><div className="skel" style={{ marginTop: 80 }} /></div>
   return <Landing />
 }

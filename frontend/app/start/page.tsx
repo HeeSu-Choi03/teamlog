@@ -10,7 +10,9 @@ import { LoadError } from "@/components/LoadError"
 export default function Start() {
   const router = useRouter()
   const [teams, setTeams] = useState<Team[] | null>(null)
-  const [mode, setMode] = useState<"pick" | "new" | "link">("pick")
+  const [mode, setMode0] = useState<"pick" | "new" | "link">("pick")
+  const setMode = (m: "pick" | "new" | "link") => { setErr(null); setMode0(m) } // 다른 모드의 오류가 남지 않게
+  const [listErr, setListErr] = useState<string | null>(null) // 팀 목록 오류는 폼 오류와 따로
   const [name, setName] = useState(""); const [me, setMe] = useState(""); const [ends, setEnds] = useState("")
   const [link, setLink] = useState("")
   const [err, setErr] = useState<string | null>(null)
@@ -22,7 +24,7 @@ export default function Start() {
     if (q.get("new") || q.get("link")) Promise.resolve().then(() => setMode(q.get("new") ? "new" : "link")) // B11 시트에서 바로
     const r = q.get("slack") ?? q.get("discord")
     if (r === "fail" || r === "cancel") Promise.resolve().then(() => setNotice(r === "fail" ? "연결하지 못했어요. 팀 탭에서 다시 해 주세요" : "연결을 취소했어요"))
-    api<Team[]>("/teams").then(setTeams).catch(e => { if (!(e instanceof ApiError && e.status === 401)) setErr(e.message) })
+    api<Team[]>("/teams").then(setTeams).catch(e => { if (!(e instanceof ApiError && e.status === 401)) setListErr(e.message) })
   }, [router])
 
   async function create(e: React.FormEvent) {
@@ -42,8 +44,7 @@ export default function Start() {
       {notice && <div className="info" role="status">{notice}</div>}
       {mode === "pick" && <>
         <h1>{teams && teams.length ? "어느 팀으로 갈까요?" : "팀로그를 시작해요"}</h1>
-        {err && mode === "pick" && teams !== null && <p className="err" role="alert">{err}</p>}
-        {teams === null ? (err ? <LoadError msg={err} /> : <div className="skel" />) : teams.length > 0 && (
+        {teams === null ? (listErr ? <LoadError msg={listErr} /> : <div className="skel" />) : teams.length > 0 && (
           <div className="list mt">
             {teams.map(t => (
               <Link key={t.id} className="row" href={`/teams/${t.id}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 56 }}>

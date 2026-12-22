@@ -1,11 +1,11 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback } from "react"
 import Link from "next/link"
 import { useParams, usePathname, useRouter } from "next/navigation"
 import { api, ApiError, day, isEnded, ledgerEpoch, saveLedger, useOnline, type Team } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 import { LoadError } from "@/components/LoadError"
-import { TeamCtx } from "@/components/team"
+import { TeamCtx, TeamRefresh } from "@/components/team"
 import { Sheet } from "@/components/Sheet"
 
 /** B11 팀 전환: 지금 팀을 맨 위 표시, 끝난 팀은 접어 둔다 */
@@ -59,6 +59,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
 
   const [failT, setFailT] = useState<string | null>(null) // 실패한 팀(다른 팀으로 가면 저절로 풀림)
   const failed = failT === t
+  const refreshTeam = useCallback(() => setTries(n => n + 1), [])
   const [tries, setTries] = useState(0)
   useEffect(() => {
     const pick = (ts: Team[]) => { const mine = ts.find(x => String(x.id) === t); if (!mine) router.replace("/start"); else setTeam(mine) }
@@ -80,7 +81,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
     { href: `${base}/team`, n: "team", label: "팀", on: path.startsWith(`${base}/team`) },
   ]
   return (
-    <TeamCtx.Provider value={team}>
+    <TeamCtx.Provider value={team}><TeamRefresh.Provider value={refreshTeam}>
       <header className="apphead">
         <button className="teamsw" aria-label={`${team?.name ?? ""}, 팀 바꾸기`} aria-haspopup="dialog" onClick={() => setSw(true)}><b>{team?.name ?? " "}</b><Icon n="down" /></button>
         <span style={{ display: "flex" }}>
@@ -95,6 +96,6 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
       </nav>
       {sw && <TeamSheet current={t} onClose={() => setSw(false)} />}
       {team ? children : failed ? <div className="body"><LoadError what="팀을" retry={() => { setFailT(null); setTries(n => n + 1) }} /></div> : <div className="body"><div className="skel" /><div className="skel" /></div>}
-    </TeamCtx.Provider>
+    </TeamRefresh.Provider></TeamCtx.Provider>
   )
 }

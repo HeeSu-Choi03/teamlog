@@ -1,9 +1,9 @@
 "use client"
 import Link from "next/link"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, useContext } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { addDays, api, day, downloadLedger, isEnded, kstToday, useMedia, type Member } from "@/lib/api"
-import { useTeam } from "@/components/team"
+import { useTeam, TeamRefresh } from "@/components/team"
 import { Icon } from "@/components/Icon"
 import { disablePush } from "@/lib/push"
 import { useToast } from "@/components/useToast"
@@ -20,6 +20,8 @@ export default function TeamTab() {
   const team = useTeam()
   const { toast, view } = useToast()
   const org = team?.role === "ORGANIZER"
+  const refreshTeam = useContext(TeamRefresh)
+  const live = org && !isEnded(team) // 끝난 팀은 읽기 전용: 바꾸는 버튼을 숨긴다(나가기·내 메시지 빼기는 남김)
   const raw = useSearchParams().get("s") // D1: 없으면 메뉴, 있으면 그 하위 화면
   const wide = useMedia("(min-width:1024px)") // W7: 넓은 화면은 왼쪽 메뉴 + 오른쪽 하위 화면(기본 멤버)
   const sec = (raw && raw in TITLE && (org || !["invite", "reports"].includes(raw)) ? raw : null) ?? (wide ? "members" : null)
@@ -122,8 +124,8 @@ export default function TeamTab() {
               <div className="field" style={{ marginTop: 8 }}><label htmlFor={`c${p.id}`}>단톡방에서 이 사람 이름</label>
                 <input id={`c${p.id}`} className="input" value={names[p.id] ?? p.writtenName} onChange={e => setNames({ ...names, [p.id]: e.target.value })} /></div>
               <div className="acts">
-                <button className="btn primary sm" onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
-                <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }))}>거절</button>
+                <button className="btn primary sm" disabled={!live} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
+                <button className="btn sm" disabled={!live} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }))}>거절</button>
               </div>
             </div>
           ))}
@@ -155,7 +157,7 @@ export default function TeamTab() {
             <tr key={m.id}>
               <td><b>{m.chatName ?? m.writtenName}</b>{m.id === team?.memberId && " (나)"}</td><td>{m.writtenName}</td>
               <td>{m.role === "ORGANIZER" ? "정리 담당" : "팀원"}</td><td>{m.joinedOn ? day(m.joinedOn) : "—"}</td>
-              {org && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{m.id !== team?.memberId && <>
+              {org && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{live && m.id !== team?.memberId && <>
                 <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }))}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>{" "}
                 <button className="btn sm danger" onClick={() => setOut(m)}>내보내기</button></>}</td>}
             </tr>
@@ -164,11 +166,11 @@ export default function TeamTab() {
       ) :
       <div className="list">
         {members.map(m => (
-          <div key={m.id} className="stat">
-            <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}><span className="av">{(m.chatName ?? m.writtenName).slice(0, 1)}</span>
+          <div key={m.id} className="stat" style={{ flexWrap: "wrap" }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: "1 1 160px" }}><span className="av">{(m.chatName ?? m.writtenName).slice(0, 1)}</span>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.chatName ?? m.writtenName}</span>{m.role === "ORGANIZER" && <span className="tag">정리 담당</span>}</span>
-            {org && m.id !== team?.memberId && (
-              <span style={{ display: "flex", gap: 4 }}>
+            {live && m.id !== team?.memberId && (
+              <span style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
                 <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }))}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>
                 <button className="btn sm danger" onClick={() => setOut(m)}>내보내기</button>
               </span>
@@ -183,8 +185,8 @@ export default function TeamTab() {
         <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
           <button className="btn sm" onClick={() => navigator.clipboard.writeText(link).then(() => toast("링크를 복사했어요"))}><Icon n="copy" />복사</button></div>
         <Link className="row go list mt" href={`/teams/${t}/notice`}><span>단톡방에 알릴 메시지</span><Icon n="chev" /></Link>
-        <button className="btn block mt" disabled={busy} onClick={() => confirm("링크를 새로 만들까요? 지금 링크로는 더 들어올 수 없어요") &&
-          act(async () => { const r = await api<{ invite: string }>(`/teams/${t}/invite/reset`, { method: "POST" }); setInvite(r.invite) }, "새 링크를 만들었어요. 단톡 공지도 바꿔 주세요")}>새 링크 만들기</button>
+        <button className="btn block mt" disabled={busy || !live} onClick={() => confirm("링크를 새로 만들까요? 지금 링크로는 더 들어올 수 없어요") &&
+          act(async () => { const r = await api<{ invite: string }>(`/teams/${t}/invite/reset`, { method: "POST" }); setInvite(r.invite); refreshTeam() }, "새 링크를 만들었어요. 단톡 공지도 바꿔 주세요")}>새 링크 만들기</button>
       </>}
 
       {sec === "import" && <>
@@ -195,11 +197,11 @@ export default function TeamTab() {
         <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>슬랙<span className="sub" style={{ display: "block", margin: 0 }}>{slack ? `${slack} 워크스페이스` : "채널에 봇을 넣으면 새 메시지를 가져와요"}</span></span>
           <span style={{ display: "flex", gap: 4, alignItems: "center", flex: "none" }}>
             {slack && <span className="tag ok"><Icon n="check" />연결됨</span>}
-            {org && (slack ? <button className="btn ghost sm" onClick={() => confirm("슬랙 연결을 끊을까요? 연결한 슬랙 채널 목록도 지워지고, 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/slack`, { method: "DELETE" }), "슬랙 연결을 끊었어요")}>끊기</button>
+            {live && (slack ? <button className="btn ghost sm" onClick={() => confirm("슬랙 연결을 끊을까요? 연결한 슬랙 채널 목록도 지워지고, 이미 가져온 대화는 남아요") && act(() => api(`/teams/${t}/slack`, { method: "DELETE" }), "슬랙 연결을 끊었어요")}>끊기</button>
               : <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/slack/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>)}
           </span></div>
         <div className="stat"><span>디스코드<span className="sub" style={{ display: "block", margin: 0 }}>{org ? "디스코드 서버 관리자 권한이 있어야 해요" : "정리 담당이 연결해요"}</span></span>
-          {org && <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/discord/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>}</div>
+          {live && <button className="btn sm" onClick={() => act(async () => { const r = await api<{ url: string }>(`/teams/${t}/discord/install`, { method: "POST" }); window.location.href = r.url })}>연결</button>}</div>
       </div>
       {channels.length > 0 && <><h2>가져오는 채널</h2>
       <div className="list">
@@ -208,13 +210,13 @@ export default function TeamTab() {
             <span className="sub" style={{ marginTop: 0 }}>{c.kind === "SLACK" ? "슬랙" : "디스코드"} 채널 {c.channel}</span>
             <span style={{ display: "flex", gap: 4 }}>
               <button className="btn sm" onClick={() => act(async () => { const r = await api<{ added: number } | null>(`/teams/${t}/channels/${c.kind}/${c.channel}/sync`, { method: "POST" }); toast(r ? `새 메시지 ${r.added}개를 가져왔어요` : "새 메시지가 없어요") })}>가져오기</button>
-              {org && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/channels/${c.kind}/${c.channel}`, { method: "DELETE" }))} aria-label="채널 연결 해제"><Icon n="x" /></button>}
+              {live && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/channels/${c.kind}/${c.channel}`, { method: "DELETE" }))} aria-label="채널 연결 해제"><Icon n="x" /></button>}
             </span>
           </div>
         ))}
       </div></>}
       {org && <h2>채널 ID로 추가</h2>}
-      {org && (
+      {live && (
         <form className="acts" style={{ marginTop: 0 }} onSubmit={e => { e.preventDefault(); act(() => api(`/teams/${t}/channels`, { body: { kind, channel: ch.trim() } }), "채널을 연결했어요").then(ok => { if (ok) setCh("") }) }}>
           <select className="input" style={{ width: 120 }} value={kind} onChange={e => setKind(e.target.value)} aria-label="종류"><option value="SLACK">슬랙</option><option value="DISCORD">디스코드</option></select>
           <input className="input" style={{ flex: 1, minWidth: 140 }} value={ch} onChange={e => setCh(e.target.value)} placeholder="채널 ID" aria-label="채널 ID" />
@@ -227,7 +229,7 @@ export default function TeamTab() {
         <div className="list">
           {accounts.map(a => (
             <div key={a.account} className="stat"><span>{a.name} <span className="sub">{a.account.startsWith("slack") ? "슬랙" : "디스코드"}</span></span>
-              <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "POST" }), "내 계정으로 연결했어요")}>이건 나예요</button></div>
+              <button className="btn sm" disabled={isEnded(team)} onClick={() => act(() => api(`/teams/${t}/accounts/${encodeURIComponent(a.account)}/link`, { method: "POST" }), "내 계정으로 연결했어요")}>이건 나예요</button></div>
           ))}
         </div>
       </>}
