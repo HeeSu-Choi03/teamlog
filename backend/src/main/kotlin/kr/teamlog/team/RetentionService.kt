@@ -110,7 +110,7 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
                             .params(id, end).update()
                         // R83: 읽기만 하는 팀에 외부 서비스 접근권(봇 토큰)과 채널 연결을 남기지 않는다
                         if (db.sql("select count(*) from team where id = ? and ends_on = ?").params(id, end).query(Long::class.java).single() > 0)
-                            for (tb in listOf("sync_gate", "slack_channel", "discord_channel", "slack_install", "discord_install")) db.sql("delete from $tb where team_id = ?").param(id).update()
+                            for (tb in listOf("sync_gate", "slack_channel", "discord_channel", "slack_install", "discord_install", "member_account")) db.sql("delete from $tb where team_id = ?").param(id).update()
                         // 신고 메모도 원문처럼 개인정보가 담길 수 있어 같이 비운다
                         db.sql("update decision_report r set note = '' from team t where t.id = ? and t.ends_on = ? and r.team_id = t.id and r.note <> ''").params(id, end).update()
                         if (n > 0) raw++

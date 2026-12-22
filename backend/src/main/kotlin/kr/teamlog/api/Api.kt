@@ -92,7 +92,9 @@ class Errors {
     @ExceptionHandler fun stop(e: kr.teamlog.ingest.UploadStop) = pd(HttpStatus.UNPROCESSABLE_CONTENT, e).apply { setProperty("code", e.code); e.extra.forEach { (k, v) -> setProperty(k, v) } }
     @ExceptionHandler fun other(e: Exception): ProblemDetail {
         if (e is org.springframework.web.ErrorResponse) return e.body // 잘못된 JSON·없는 경로 등은 스프링이 정한 코드 그대로
-        log.error("처리 못 한 오류: {}", e.javaClass.name, e)
+        // R123: DB 오류 메시지에는 대화 속 이름 같은 값이 들어갈 수 있어 종류만
+        if (e is org.springframework.dao.DataAccessException) log.error("처리 못 한 DB 오류: {} ({})", e.javaClass.name, e.mostSpecificCause.javaClass.name)
+        else log.error("처리 못 한 오류: {}", e.javaClass.name, e)
         return pd(HttpStatus.INTERNAL_SERVER_ERROR, "서버가 요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요")
     }
     @ExceptionHandler fun auth(e: Unauthenticated) = pd(HttpStatus.UNAUTHORIZED, e)

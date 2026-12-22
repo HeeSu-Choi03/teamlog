@@ -213,10 +213,11 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         // R70: 먼저 나갔거나 거절·내보내진 팀에 남은 내가 적은 이름도 지운다. 대화 속 이름과 계정 연결(슬랙·디스코드 ID)은
         // 남긴다(R80: 근거 인용에서 탈퇴자 글을 가리는 데 쓴다. ID는 이미 그 사람 글에도 있다)
         db.sql("update team_member set written_name = '탈퇴한 팀원' where user_id = ?").param(user).update()
+        db.sql("update decision_report set note = '' where note <> '' and member_id in (select id from team_member where user_id = ?)").param(user).update() // R123: 신고 메모에 적힌 개인정보도
         val mail = db.sql("select email from app_user where id = ?").param(user).query(String::class.java).list().firstOrNull()
         if (mail != null) { db.sql("delete from login_code where email = ?").param(mail).update(); db.sql("delete from login_fail where email = ?").param(mail).update() }
         db.sql("delete from login_session where user_id = ?").param(user).update()
-        db.sql("update app_user set email = null, kakao_id = null, display_name = '탈퇴한 팀원', marketing = false, deleted_at = now() where id = ?").param(user).update()
+        db.sql("update app_user set email = null, kakao_id = null, display_name = '탈퇴한 팀원', marketing = false, agreed_at = null, terms_version = null, deleted_at = now() where id = ?").param(user).update()
     }
 
     fun setMarketing(user: Long, on: Boolean) { db.sql("update app_user set marketing = ? where id = ?").params(on, user).update() }
