@@ -148,11 +148,13 @@ class PushService(
     /** 푸시 제목·내용·누르면 갈 곳. 이름은 지금 승인됐거나 기다리는 사람만(알림 목록과 같게) */
     fun message(noticeId: Long): Map<String, String>? = db.sql(
         """select n.team_id, t.name, n.kind, case when w.status in ('APPROVED', 'PENDING') then coalesce(w.chat_name, w.written_name) end,
-                  n.decision_id, d.topic, n.value, n.decisions, n.todos
+                  n.decision_id, d.topic, n.value, n.decisions, n.todos, d.status = 'DISMISSED'
            from notice n join team t on t.id = n.team_id
            left join team_member w on w.id = n.member_id left join decision d on d.id = n.decision_id
            where n.id = ?""",
     ).param(noticeId).query { rs, _ ->
+        // R80: '결정이 아니에요'로 뺀 결정은 목록처럼 푸시에도 주제·값을 싣지 않는다
+        if (rs.getBoolean(10) && rs.getString(3) in setOf("PROPOSED", "CONFIRMED", "RECHECK")) return@query null
         val t = rs.getLong(1); val who = rs.getString(4) ?: "팀원"; val did = rs.getObject(5) as Long?
         val topic = rs.getString(6) ?: "결정"; val value = rs.getString(7) ?: ""
         val (body, url) = when (rs.getString(3)) {

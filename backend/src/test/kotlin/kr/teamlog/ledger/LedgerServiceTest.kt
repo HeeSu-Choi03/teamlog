@@ -662,4 +662,27 @@ class LedgerServiceTest {
         kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.evidence(team, sy, d) }
         kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.decisions(team, sy) }
     }
+
+    @Test
+    fun `팀원 승인 모드에서도 내보내진 사람은 정리 담당만 다시 들인다`() {
+        db.sql("update team set anyone_approves = true where id = ?").param(team).update()
+        val sy = person("서연"); members.requestJoin(team, sy, "서연"); members.approve(team, minjae, mid(sy), "서연")
+        val hr = person("하린"); members.requestJoin(team, hr, "하린"); members.approve(team, minjae, mid(hr), "하린")
+        members.remove(team, minjae, mid(hr))
+        db.sql("update team_member set decided_at = now() - interval '2 days' where id = ?").param(mid(hr)).update()
+        members.requestJoin(team, hr, "하린")
+        val e = kotlin.test.assertFailsWith<IllegalArgumentException> { members.approve(team, sy, mid(hr), "하린") }
+        kotlin.test.assertTrue("정리 담당이 승인" in e.message!!)
+        members.approve(team, minjae, mid(hr), "하린")
+    }
+
+    @Test
+    fun `나간 사람은 지금 다른 팀원이 쓰는 이름으로 빼기를 못 한다`() {
+        val old = person("하린"); members.requestJoin(team, old, "하린"); members.approve(team, minjae, mid(old), "하린")
+        members.leave(team, old)
+        val now = person("하린2"); members.requestJoin(team, now, "하린"); members.approve(team, minjae, mid(now), "하린")
+        kotlin.test.assertFailsWith<IllegalStateException> { ingest.optOutPreview(team, old) }
+        kotlin.test.assertFailsWith<IllegalStateException> { ingest.optOut(team, old) }
+        assertEquals(1L, db.sql("select count(*) from message where team_id = ? and author_name = '하린' and body is not null").param(team).query(Long::class.java).single())
+    }
 }

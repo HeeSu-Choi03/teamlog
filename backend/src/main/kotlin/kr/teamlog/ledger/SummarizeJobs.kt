@@ -15,6 +15,8 @@ class SummarizeJobs(private val db: JdbcClient, private val ledger: LedgerServic
 
     fun start(teamId: Long, userId: Long): Map<String, Any?> {
         ledger.requireSummarizable(teamId, userId)
+        // R80: AI 비용 상한(팀마다 하루 30번). ponytail: 동시에 누르면 한두 번 넘을 수 있음, 엄격히 하려면 팀 잠금 안에서
+        check(db.sql("select count(*) from summarize_job where team_id = ? and started_at > now() - interval '1 day'").param(teamId).query(Long::class.java).single() < 30) { "정리는 팀마다 하루 30번까지예요. 내일 다시 해 주세요" }
         db.sql("update summarize_job set status = 'FAILED', finished_at = now() where team_id = ? and status = 'RUNNING' and beat < now() - interval '10 minutes'")
             .param(teamId).update()
         val id = db.sql("insert into summarize_job(team_id, todo_from) values (?, (select coalesce(max(id), 0) from todo where team_id = ?)) on conflict (team_id) where status = 'RUNNING' do nothing returning id")

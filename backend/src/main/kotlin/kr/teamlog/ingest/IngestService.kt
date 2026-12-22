@@ -529,8 +529,18 @@ class IngestService(
     }
 
     /** P5 미리 보기: 빠질 내 말 수와 그중 결정 근거로 쓰인 인용 수(이름·별칭·연결한 계정 ID 기준, optOut과 같은 대상) */
+    /** R80: 나간 사람의 옛 이름을 지금 다른 팀원이 쓰면 그 사람 말과 가를 수 없다. 빼기는 정리 담당이 대신 */
+    private fun requireNameFree(teamId: Long, me: kr.teamlog.team.Member) {
+        if (me.status == "APPROVED") return
+        val target = normName(me.chatName!!)
+        val taken = db.sql("select chat_name from team_member where team_id = ? and status = 'APPROVED' and id <> ? and chat_name is not null").params(teamId, me.id)
+            .query(String::class.java).list().any { normName(it ?: "") == target }
+        check(!taken) { "지금 다른 팀원이 같은 대화 속 이름을 써요. 정리 담당에게 열람·삭제 요청으로 알려 주세요" }
+    }
+
     fun optOutPreview(teamId: Long, userId: Long): Map<String, Any?> {
         val me = members.requireFormerOrCurrent(teamId, userId)
+        requireNameFree(teamId, me)
         val target = normName(me.chatName!!)
         val authors = db.sql("select distinct author_name from message where team_id = ? and not excluded").param(teamId)
             .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target }
@@ -554,6 +564,7 @@ class IngestService(
     fun optOut(teamId: Long, userId: Long) {
         db.lockTeam(teamId)
         val me = members.requireFormerOrCurrent(teamId, userId)
+        requireNameFree(teamId, me)
         val name = me.chatName ?: error("대화 속 이름이 아직 연결되지 않았어요")
         db.sql("insert into opt_out(team_id, chat_name) values (?, ?) on conflict do nothing").params(teamId, name).update()
         // 이름 비교는 업로드와 같은 normName(Kotlin)으로: DB 정규식과 공백 정의가 달라 새는 것을 막는다

@@ -137,7 +137,8 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         db.sql(
             """insert into team_member(team_id, user_id, written_name) values (?, ?, ?)
                on conflict (team_id, user_id) do update set status = 'PENDING', role = 'MEMBER',
-                   written_name = excluded.written_name, requested_at = now(), decided_by = null, decided_at = null
+                   written_name = excluded.written_name, requested_at = now(), decided_by = null, decided_at = null,
+                   was_removed = team_member.was_removed or team_member.status in ('REMOVED', 'REJECTED')
                where team_member.status in ('LEFT', 'REJECTED', 'REMOVED') returning id""",
         ).params(teamId, userId, writtenName.trim()).query(Long::class.java).optional().ifPresent {
             // 나갔다 다시 오면 같은 행이라 옛 요청·입장 알림은 지운다(두 줄로 보이지 않게)
@@ -213,11 +214,13 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
             // 처음 잇는 이름은 정리 담당만(부계정에 남의 이름을 붙여 그 사람 메시지를 빼지 못하게)
             val before = db.sql("select chat_name from team_member where id = ? and team_id = ?").params(memberId, teamId).query(String::class.java).list().firstOrNull()
             require(before != null && kr.teamlog.ingest.normName(before) == kr.teamlog.ingest.normName(name)) { "처음 들어오는 사람은 정리 담당이 승인해요" }
+            // R80: 내보내졌거나 거절됐던 사람을 팀원이 되돌리지 못하게
+            require(db.sql("select not was_removed from team_member where id = ?").param(memberId).query(Boolean::class.java).list().firstOrNull() ?: true) { "내보내졌거나 거절된 적이 있는 사람은 정리 담당이 승인해요" }
             require(db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "메시지를 뺀 이름이라 정리 담당이 승인해요" }
         }
         // 같은 대화 속 이름의 승인된 팀원이 이미 있으면 유일 인덱스로 500이 나지 않게 먼저 409
         check(db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "대화 속 이름이 '$name'인 팀원이 이미 있어요" }
-        val n = db.sql("update team_member set status = 'APPROVED', chat_name = ?, decided_by = ?, decided_at = now() where id = ? and team_id = ? and status = 'PENDING'")
+        val n = db.sql("update team_member set status = 'APPROVED', chat_name = ?, decided_by = ?, decided_at = now(), was_removed = false where id = ? and team_id = ? and status = 'PENDING'")
             .params(name, by.id, memberId, teamId).update()
         check(n == 1) { "승인할 요청이 없어요" }
         db.notice(teamId, "JOINED", memberId = memberId, actorId = by.id)

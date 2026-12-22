@@ -193,7 +193,6 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
             }
             db.sql("update team_member set status = 'LEFT', role = 'MEMBER', written_name = '탈퇴한 사용자', decided_at = now() where id = ?").param(memberId).update()
             db.sql("update todo set owner_id = null where owner_id = ? and not done").param(memberId).update()
-            db.sql("delete from member_account where member_id = ?").param(memberId).update()
             // 승인된 사람이 아무도 안 남으면 7일 뒤 삭제, 기다리던 요청은 닫는다
             val left = db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED'").param(teamId).query(Long::class.java).single()
             if (left == 0L) {
@@ -201,9 +200,9 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
                 db.sql("update team_member set status = 'REJECTED', decided_at = now() where team_id = ? and status = 'PENDING'").param(teamId).update()
             }
         }
-        // R70: 먼저 나갔거나 거절·내보내진 팀에 남은 내가 적은 이름·계정 연결도 지운다(대화 속 이름은 빼기와 맞물려 그대로)
+        // R70: 먼저 나갔거나 거절·내보내진 팀에 남은 내가 적은 이름도 지운다. 대화 속 이름과 계정 연결(슬랙·디스코드 ID)은
+        // 남긴다(R80: 근거 인용에서 탈퇴자 글을 가리는 데 쓴다. ID는 이미 그 사람 글에도 있다)
         db.sql("update team_member set written_name = '탈퇴한 사용자' where user_id = ?").param(user).update()
-        db.sql("delete from member_account where member_id in (select id from team_member where user_id = ?)").param(user).update()
         val mail = db.sql("select email from app_user where id = ?").param(user).query(String::class.java).list().firstOrNull()
         if (mail != null) { db.sql("delete from login_code where email = ?").param(mail).update(); db.sql("delete from login_fail where email = ?").param(mail).update() }
         db.sql("delete from login_session where user_id = ?").param(user).update()

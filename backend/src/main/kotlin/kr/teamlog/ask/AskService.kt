@@ -23,6 +23,8 @@ class AskService(private val ledger: LedgerService, private val llm: LlmClient, 
     fun ask(teamId: Long, userId: Long, question: String): Answer {
         require(question.isNotBlank() && question.length <= 200) { "질문은 200자까지 적어 주세요" }
         val decisions = ledger.decisions(teamId, userId) // 승인된 팀원인지 확인
+        // R80: 지워질 팀의 장부는 밖의 AI로 보내지 않는다
+        check(db.sql("select deletion_scheduled_at is null from team where id = ?").param(teamId).query(Boolean::class.java).list().firstOrNull() ?: false) { "삭제가 예약된 팀이라 물어볼 수 없어요" }
         // R65 P3-6: AI 비용이 드는 호출이라 사람마다 하루 50번까지(장부가 비어 AI를 안 부르면 세지 않는다)
         if (decisions.isNotEmpty()) {
             val n = db.sql("insert into ask_use(user_id, day, n) values (?, ?, 1) on conflict (user_id, day) do update set n = ask_use.n + 1 returning n")
