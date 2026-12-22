@@ -29,6 +29,7 @@ export default function TeamTab() {
   const head = useRef<HTMLHeadingElement>(null)
   useEffect(() => { if (raw && sec && !wide) head.current?.focus() }, [raw, sec, wide]) // 넓은 화면은 메뉴에 포커스를 둔다 // 하위 화면으로 가면 제목에서 읽기 시작
   const [members, setMembers] = useState<Member[]>([])
+  const [got, setGot] = useState(false) // R88: 불러오기 전엔 0명으로 보이지 않게
   const [pending, setPending] = useState<Member[]>([])
   const [names, setNames] = useState<Record<number, string>>({})
   const [chat, setChat] = useState<{ name: string; lastAt: string; linked: boolean }[]>([]) // A10 올린 대화의 이름
@@ -44,7 +45,7 @@ export default function TeamTab() {
   const [failed, setFailed] = useState(false) // 하나라도 못 불러오면 0명·없음으로 보이지 않게 알린다
   const load = useCallback(() => {
     const fail = () => setFailed(true)
-    api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(fail)
+    api<Member[]>(`/teams/${t}/members`).then(m => { setMembers(m); setGot(true) }).catch(fail)
     api<Channel[]>(`/teams/${t}/channels`).then(setChannels).catch(() => {})
     api<{ workspace: string | null }>(`/teams/${t}/slack`).then(r => setSlack(r.workspace)).catch(() => {})
     // D11: 카톡은 마지막으로 올린 대화가 어디까지인지
@@ -95,7 +96,7 @@ export default function TeamTab() {
       <div className="setmain">
       {sec ? <>
         <Link className="back" href={`/teams/${t}/team`}><Icon n="back" />팀 설정</Link>
-        <h1 ref={head} tabIndex={-1} style={{ marginBottom: "var(--s4)", outline: "none" }}>{TITLE[sec] ?? "팀 설정"}{sec === "members" && ` ${members.length}`}</h1>
+        <h1 ref={head} tabIndex={-1} style={{ marginBottom: "var(--s4)", outline: "none" }}>{TITLE[sec] ?? "팀 설정"}{sec === "members" && got && ` ${members.length}`}</h1>
       </> : <>
         <h1 className="mt">팀 설정</h1>
         <p className="sub">{team?.name}, {team && day(team.endsOn)}까지. 나는 {org ? "정리 담당" : "팀원"}</p>
@@ -109,7 +110,7 @@ export default function TeamTab() {
       {!sec && <>
         <div className="list mt">
           {org && <Link className="row go" href="?s=info"><span style={{ minWidth: 0 }}>팀 정보<span className="sub" style={{ display: "block", margin: 0, overflowWrap: "anywhere" }}>{team?.name}, {team && day(team.endsOn)}까지</span></span><Icon n="chev" /></Link>}
-          <Link className="row go" href="?s=members"><span>팀원</span><span className="meta">{failed ? "" : `${members.length}명`}{!failed && approver && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
+          <Link className="row go" href="?s=members"><span>팀원</span><span className="meta">{failed || !got ? "" : `${members.length}명`}{!failed && approver && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
           {!org && link && !isEnded(team) && <button className="row go" onClick={() => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast(team?.anyoneApproves ? "링크를 복사했어요. 요청이 오면 팀 탭에서 승인할 수 있어요" : "링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요. 정리 담당에게 링크를 받아 주세요"))}><span>초대 링크 복사</span><Icon n="chev" /></button>}

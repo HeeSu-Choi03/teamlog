@@ -71,14 +71,14 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
     catch (x) { setSheetErr((x as Error).message) } finally { setBusy(false) }
   }
 
-  if (missing) return <W className={embedded ? undefined : "body"}>{!embedded && <button className="back" onClick={() => router.back()}><Icon n="back" />결정 장부</button>}<div className="empty"><p>없는 결정이에요</p></div></W>
-  if (!dec) return <W className={embedded ? undefined : "body"}>{err ? <LoadError msg={err} /> : <><div className="skel" /><div className="skel" /></>}</W>
+  if (missing) return <W id={embedded ? undefined : "main"} className={embedded ? undefined : "body"}>{!embedded && <button className="back" onClick={() => router.back()}><Icon n="back" />결정 장부</button>}<div className="empty"><p>없는 결정이에요</p></div></W>
+  if (!dec) return <W id={embedded ? undefined : "main"} className={embedded ? undefined : "body"}>{!embedded && <h1 className="sr-only">결정</h1>}{err ? <LoadError msg={err} /> : <><div className="skel" aria-busy="true" /><div className="skel" /></>}</W>
   const hist = [...dec.history].reverse()
   const at = [...(dec.historyAt ?? [])].reverse()
   const by = [...(dec.historyBy ?? [])].reverse()
 
   return (
-    <W className={embedded ? undefined : "body"}>
+    <W id={embedded ? undefined : "main"} className={embedded ? undefined : "body"}>
       {!embedded && <button className="back" onClick={() => router.push(`/teams/${t}`)}><Icon n="back" />결정 장부</button>}
       <div className="topic mt"><span>{dec.topic}</span>{dec.status === "CONFIRMED" && <span className="tag ok"><Icon n="check" />{dec.confirmedBy ? `${dec.confirmedBy} 확인` : "확인됨"}</span>}</div>
       {/* 장부 옆 패널이면 페이지 제목(h1)이 따로 있으니 h2 */}

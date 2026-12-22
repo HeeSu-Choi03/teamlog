@@ -215,9 +215,9 @@ export default function Records() {
       <h1 className="mt">대화 올리기</h1>
       {isEnded(team) ? <p className="sub">끝난 팀이라 더 올리거나 정리할 수 없어요</p> : <>
       {plan && <p className="sub">{plan.plan === "PAID" ? "결제한 팀이에요" : plan.billing ? `무료로 ${Math.max(0, plan.freeLimit - plan.used)}번 더 올릴 수 있어요` : `지금은 무료로 쓰는 기간이에요 (${plan.used}번 올림)`}</p>}
-      <div className="seg" role="tablist" aria-label="올리는 방식" onKeyDown={arrowKeys}>
+      <div className="seg" role="radiogroup" aria-label="올리는 방식" onKeyDown={arrowKeys}>
         {([["file", "카톡 파일"], ["paste", "붙여넣기"], ["meeting", "회의 기록"]] as const).map(([k, l]) =>
-          <button key={k} role="tab" aria-selected={mode === k} tabIndex={mode === k ? 0 : -1} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null); setTold(false); setAbroad(false) }}>{l}</button>)}
+          <button key={k} role="radio" aria-checked={mode === k} tabIndex={mode === k ? 0 : -1} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null); setTold(false); setAbroad(false) }}>{l}</button>)}
       </div>
       <form onSubmit={upload}>
         {mode === "file" && <>
