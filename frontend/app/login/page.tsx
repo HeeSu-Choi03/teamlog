@@ -1,5 +1,5 @@
 "use client"
-import { Suspense, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { api, safePath } from "@/lib/api"
 
@@ -14,12 +14,22 @@ function Login() {
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [sent, setSent] = useState(false)
+  const [sentAt, setSentAt] = useState(0) // 코드를 보낸 때(10분 유효, 30초 뒤부터 다시 보내기)
+  const [now, setNow] = useState(0)
+  useEffect(() => {
+    if (!sent) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [sent])
+  const left = Math.max(0, Math.ceil((sentAt + 600_000 - now) / 1000))
+  const expired = sent && now > 0 && left === 0
+  const canResend = now - sentAt >= 30_000
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
   async function send(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
-    try { await api("/auth/email/start", { body: { email } }); setSent(true) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try { await api("/auth/email/start", { body: { email } }); const t = Date.now(); setSentAt(t); setNow(t); setSent(true); setCode("") } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   async function verify(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
@@ -48,10 +58,12 @@ function Login() {
           <div className="field">
             <label htmlFor="code">{email}로 보낸 6자리 코드</label>
             <input id="code" className="input code6" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
-            <p className="help">10분 안에 입력해 주세요</p>
+            <p className="help" aria-live="off">{expired ? "시간이 지났어요. 코드를 다시 받아 주세요" : `${Math.floor(left / 60)}분 ${String(left % 60).padStart(2, "0")}초 남았어요`}</p>
+            <p className="help">메일이 안 보이면 스팸함도 확인해 주세요</p>
           </div>
           {err && <p className="err" role="alert">{err}</p>}
-          <button className="btn primary block mt" disabled={busy || code.length !== 6}>확인</button>
+          {!expired && <button className="btn primary block mt" disabled={busy || code.length !== 6}>확인</button>}
+          <button type="button" className={`btn block mt${expired ? " primary" : ""}`} disabled={busy || !canResend} onClick={send}>{canResend ? "코드 다시 보내기" : `${Math.ceil((30_000 - (now - sentAt)) / 1000)}초 뒤 다시 보낼 수 있어요`}</button>
           <button type="button" className="btn ghost block mt" onClick={() => { setSent(false); setCode(""); setErr(null) }}>메일 주소 바꾸기</button>
         </form>
       )}
