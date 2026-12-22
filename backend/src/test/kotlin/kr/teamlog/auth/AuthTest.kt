@@ -135,6 +135,13 @@ class AuthTest {
             .andExpect(status().isFound).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl("/login?kakao=cancel"))
         mvc.perform(get("/api/auth/kakao/callback").param("error", "server_error"))
             .andExpect(status().isFound).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl("/login?kakao=fail"))
+        // R140: 돌아올 곳은 쿠키로 이어지고, 이 사이트 밖(//)은 버린다
+        assertEquals("/join/abc", mvc.perform(get("/api/auth/kakao").param("next", "/join/abc")).andReturn().response.getCookie("tl_oauth_next")?.value)
+        assertEquals("", mvc.perform(get("/api/auth/kakao").param("next", "//evil.test")).andReturn().response.getCookie("tl_oauth_next")?.value)
+        mvc.perform(get("/api/auth/kakao/callback").param("error", "access_denied").param("state", state).cookie(Cookie("tl_oauth_state", state), Cookie("tl_oauth_next", "/join/abc")))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl("/login?kakao=cancel&next=%2Fjoin%2Fabc"))
+        mvc.perform(get("/api/auth/kakao/callback").param("code", "good").param("state", state).cookie(Cookie("tl_oauth_state", state), Cookie("tl_oauth_next", "/join/abc")))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl("/join/abc"))
         val ids = (1..2).map {
             val t = mvc.perform(get("/api/auth/kakao/callback").param("code", "good").param("state", state).cookie(Cookie("tl_oauth_state", state)))
                 .andExpect(status().isFound).andReturn().response.getCookie("tl_session")!!.value

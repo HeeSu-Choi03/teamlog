@@ -100,7 +100,7 @@ export default function Join() {
       </dl>
       <p className="help">카톡에서 로그인이 풀리면 다른 브라우저로 열어 주세요</p>
       <div className="foot col">
-        <a className="btn primary kakao" href="/api/auth/kakao" onClick={() => { forgetLedger(); sessionStorage.setItem("next", `/join/${token}`) }}>카카오로 시작하기</a>
+        <a className="btn primary kakao" href={`/api/auth/kakao?next=${encodeURIComponent(`/join/${token}`)}`} onClick={() => { forgetLedger(); sessionStorage.setItem("next", `/join/${token}`) }}>카카오로 시작하기</a>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
           <Link className="btn ghost" href={`/login?next=${next}`}>이메일로 로그인</Link>
           <Link className="btn ghost" href="/request">가입 없이 열람·삭제 요청</Link>

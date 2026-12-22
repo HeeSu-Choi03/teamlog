@@ -51,7 +51,7 @@ function Login() {
       {kakao && !sent && <p className="info mt" role="status">{kakao === "cancel" ? "카카오 로그인을 취소했어요. 다시 하거나 메일로 시작할 수 있어요" : kakao === "off" ? "카카오 로그인은 준비 중이에요. 메일로 시작해 주세요" : "카카오 로그인을 마치지 못했어요. 다시 해 주세요"}</p>}
       {!sent ? (
         <>
-          <a className="btn block mt2 kakao" href="/api/auth/kakao" onClick={() => { forgetLedger(); sessionStorage.setItem("next", nextPath()) }}>카카오로 시작하기</a>
+          <a className="btn block mt2 kakao" href="/api/auth/kakao" onClick={e => { forgetLedger(); sessionStorage.setItem("next", nextPath()); e.currentTarget.href = `/api/auth/kakao?next=${encodeURIComponent(nextPath())}` }}>카카오로 시작하기</a>
           <form onSubmit={send}>
             <div className="field">
               <label htmlFor="email">메일로 시작하기</label>
