@@ -45,10 +45,11 @@ class PushService(
             // 곡선 밖 점처럼 키 형식만 맞는 값은 실제로 암호화해 봐야 걸러진다
             runCatching { WebPush.encrypt(ByteArray(1), WebPush.unb64(p256dh), WebPush.unb64(auth)) }.isSuccess) { "구독 키가 맞지 않아요" }
         // 같은 기기(endpoint)를 다른 계정이 다시 구독하면 그 계정으로 옮긴다
+        // R74: 탈퇴와 겹쳐도 지워진 계정으로 구독이 남지 않게(탈퇴는 app_user를 지운다)
         db.sql(
-            """insert into push_subscription(user_id, endpoint, p256dh, auth) values (?, ?, ?, ?)
+            """insert into push_subscription(user_id, endpoint, p256dh, auth) select ?, ?, ?, ? where exists (select 1 from app_user where id = ? and deleted_at is null)
                on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, created_at = now()""",
-        ).params(userId, endpoint, p256dh, auth).update()
+        ).params(userId, endpoint, p256dh, auth, userId).update()
         // 한 사람 기기는 10대까지(오래 전에 등록한 것부터 지움, 다시 등록하면 새로 등록한 것으로)
         db.sql("delete from push_subscription where user_id = ? and id not in (select id from push_subscription where user_id = ? order by created_at desc, id desc limit 10)").params(userId, userId).update()
     }

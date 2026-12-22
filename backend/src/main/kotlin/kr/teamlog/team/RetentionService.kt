@@ -10,7 +10,8 @@ import java.time.ZoneId
 
 /** 끝나는 날이 지난 팀은 읽기 전용: 올리기·정리·확정·할 일 바꾸기를 막는다(끝나는 날 당일까지는 쓸 수 있음) */
 fun JdbcClient.requireOpen(teamId: Long) {
-    val ended = sql("select ends_on < ? from team where id = ?").params(RetentionService.today(), teamId).query(Boolean::class.java).list().firstOrNull() ?: false
+    // R74: 지워진 팀이면 통과시키지 않는다(그사이 삭제된 팀에 쓰지 않게)
+    val ended = sql("select ends_on < ? from team where id = ?").params(RetentionService.today(), teamId).query(Boolean::class.java).list().firstOrNull() ?: throw IllegalStateException("팀을 찾지 못했어요")
     check(!ended) { "끝난 팀이라 읽기만 할 수 있어요. 정리 담당이 끝나는 날을 늘리면 다시 쓸 수 있어요" }
     // R65: 삭제가 예약된 팀도 바꾸지 않는다(지워질 팀에 변경·알림을 만들지 않게). 취소하면 다시 쓸 수 있다
     val doomed = sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).list().firstOrNull() ?: false

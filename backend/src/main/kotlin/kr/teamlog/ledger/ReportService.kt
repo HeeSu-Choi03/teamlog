@@ -10,9 +10,12 @@ data class Report(val id: Long, val decisionId: Long, val topic: String, val kin
 /** 결정 상세의 "문제 신고" 1탭. 처리는 정리 담당이 장부에서 고치거나 빼기로 하고, 여기서는 받고 닫기만 */
 @Service
 class ReportService(private val db: JdbcClient, private val members: MembershipService) {
+    @org.springframework.transaction.annotation.Transactional
     fun report(teamId: Long, userId: Long, decisionId: Long, kind: String, note: String) {
         require(kind == "WRONG" || kind == "PRIVACY") { "신고 종류를 골라 주세요" }
         require(note.length <= 500) { "메모는 500자까지 적어 주세요" }
+        // R74: 30건 한도를 동시에 넘지 않게 잠근다. 끝난 팀도 신고는 받는다(개인정보 신고가 막히지 않게)
+        db.lockTeam(teamId)
         val me = members.requireApproved(teamId, userId)
         val found = db.sql("select count(*) from decision where id = ? and team_id = ? and status <> 'DISMISSED'").params(decisionId, teamId).query(Long::class.java).single()
         require(found == 1L) { "결정을 찾지 못했어요" }
