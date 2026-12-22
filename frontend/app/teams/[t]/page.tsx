@@ -178,7 +178,11 @@ export default function Ledger() {
       {ds && ds.length === 0 && (
         <div className="empty">
           <p>아직 정리된 결정이 없어요</p>
-          {!isEnded(team) && <><p className="sub">단톡방 대화를 올리면 바뀐 결정을 모아 드려요</p>
+          {!isEnded(team) && <><p className="sub">{team?.uploadsFrom == null
+            ? (team?.role === "ORGANIZER" ? "단톡방에 팀로그를 먼저 알리고, 6시간 뒤부터 대화를 올릴 수 있어요" : "정리 담당이 단톡방에 알린 뒤 대화를 올릴 수 있어요")
+            : new Date(team.uploadsFrom) > new Date()
+              ? `${new Date(team.uploadsFrom).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}부터 단톡 대화를 올릴 수 있어요. 회의 기록은 지금 올려도 돼요`
+              : "단톡방 대화를 올리면 바뀐 결정을 모아 드려요"}</p>
           <div className="acts mt" style={{ justifyContent: "center" }}>
             <Link className="btn primary" href={`/teams/${t}/records`}><Icon n="up" />단톡 대화 올리기</Link>
             <Link className="btn" href={`/teams/${t}/records?m=meeting`}>회의 기록 올리기</Link>
