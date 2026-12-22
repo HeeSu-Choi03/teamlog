@@ -46,6 +46,7 @@ function OptOut() {
       <h1 className="mt">내 메시지 빼기</h1>
       {teams === null && !err && <div className="skel" />}
       {teams?.length === 0 && <div className="empty"><p>대화 속 이름이 연결된 팀이 없어요</p></div>}
+      {err && <p className="err" role="alert">{err}</p>}
       {teams && teams.length > 0 && <>
         <div className="field"><label htmlFor="team">팀</label>
           <select id="team" className="input" value={pick ?? ""} disabled={busy} onChange={e => { setP(null); setOk(false); setErr(null); setPick(Number(e.target.value)) }}>
@@ -70,7 +71,6 @@ function OptOut() {
             <div className="row"><dt>처리</dt><dd>누르면 바로</dd></div>
           </dl>
         </>}
-        {err && <p className="err" role="alert">{err}</p>}
         <div className="acts mt2">
           <button className="btn" style={{ flex: 1 }} onClick={() => router.back()}>취소</button>
           <button className="btn danger-fill" style={{ flex: 1 }} disabled={busy || !p || p.team !== pick || (p.done && p.messages === 0)} onClick={run}>{busy ? "빼는 중" : "내 메시지 빼기"}</button>

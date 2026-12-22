@@ -25,8 +25,9 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   let body: BodyInit | undefined
   if (opts.text !== undefined) { headers["Content-Type"] = "text/plain;charset=UTF-8"; body = opts.text }
   else if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.body) }
-  if (path === "/auth/logout" || path === "/auth/withdraw") forgetLedger()
-  const res = await fetch(`/api${path}`, { method: opts.method ?? (body ? "POST" : "GET"), headers, body, credentials: "same-origin" })
+  const method = opts.method ?? (body ? "POST" : "GET")
+  if (method === "POST" && (path === "/auth/logout" || path === "/auth/withdraw")) forgetLedger() // 탈퇴 화면의 GET 조회는 저장본을 지우지 않는다
+  const res = await fetch(`/api${path}`, { method, headers, body, credentials: "same-origin" })
   // 로그인 풀림(401)·동의 전(428)이면 그 화면으로 보내고, 이 호출은 끝내지 않는다(뒤 코드가 오류를 그리지 않게)
   const loginFlow = path.startsWith("/auth/email") || path.startsWith("/auth/kakao")
   const to = res.status === 401 && !loginFlow ? "/login" : res.status === 428 ? "/consent" : null

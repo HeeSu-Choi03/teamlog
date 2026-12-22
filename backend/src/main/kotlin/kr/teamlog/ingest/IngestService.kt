@@ -516,7 +516,7 @@ class IngestService(
         val aliases = db.sql("select distinct unnest(author_aliases) from message where team_id = ? and not excluded").param(teamId)
             .query { rs, _ -> rs.getString(1) }.list().filter { normName(it) == target } + accounts(teamId, me.id)
         // 수만 개여도 바인딩이 늘지 않게 한 쿼리로 센다
-        val (messages, quotes) = db.sql("""select count(*), coalesce(sum((select count(*) from decision_evidence e where e.message_id = m.id)), 0)
+        val (messages, quotes) = db.sql("""select count(*), coalesce(sum((select count(*) from decision_evidence e where e.message_id = m.id and m.body is not null)), 0) -- 원문이 지워진 말의 인용은 세지 않는다
                from message m where m.team_id = ? and not m.excluded and (m.author_name = any(?::text[]) or m.author_aliases && ?::text[])""")
             .params(teamId, authors.toTypedArray(), aliases.toTypedArray()).query { rs, _ -> rs.getLong(1) to rs.getLong(2) }.single()
         val done = db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, me.chatName).query(Long::class.java).single() > 0
