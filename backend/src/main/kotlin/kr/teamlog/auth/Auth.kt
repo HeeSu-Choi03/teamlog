@@ -128,14 +128,14 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         require(mine < 5) { "코드를 너무 많이 틀렸어요. 15분 뒤 새 코드를 받아 주세요" }
         val all = db.sql("select count(*) from login_fail where email = ? and at > now() - interval '1 hour'").param(to).query(Long::class.java).single()
         require(all < 200) { "이 메일로 코드를 너무 많이 틀렸어요. 한 시간 뒤 새 코드를 받아 주세요" }
-        require(rows.isNotEmpty()) { "이 코드로는 들어갈 수 없어요. 새 코드를 받아 주세요" }
+        require(rows.isNotEmpty()) { "코드가 맞지 않거나 시간이 지났어요. 가장 최근 메일의 코드를 넣거나 새 코드를 받아 주세요" } // R131: 코드가 있는지 없는지 문구로 알 수 없게
         val given = sha("$to:${code.trim()}").toByteArray()
         val hit = rows.firstOrNull { MessageDigest.isEqual(it.second.toByteArray(), given) }
         if (hit == null) {
             // 한 번 틀리면 살아 있는 코드 모두에 한 번(추측은 모든 코드와 맞춰 보므로)
             db.sql("update login_code set attempts = attempts + 1 where id = any(?)").param(rows.map { it.first }.toTypedArray()).update()
             db.sql("insert into login_fail(email, ip) values (?, ?)").params(to, ip).update()
-            throw IllegalArgumentException("코드가 맞지 않아요. 가장 최근 메일의 코드를 넣어 주세요")
+            throw IllegalArgumentException("코드가 맞지 않거나 시간이 지났어요. 가장 최근 메일의 코드를 넣거나 새 코드를 받아 주세요")
         }
         db.sql("update login_code set used_at = now() where email = ? and used_at is null").param(to).update() // 남은 코드도 끝
         val user = db.sql("""insert into app_user(email, display_name, agreed_at) values (?, ?, null)
