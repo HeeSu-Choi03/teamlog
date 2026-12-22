@@ -19,6 +19,7 @@ export default function Join() {
   const [name, setName] = useState("")
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [canceled, setCanceled] = useState(false) // R94: 취소 뒤 한 시간은 다시 요청할 수 없다고 먼저 알린다
   const [loadErr, setLoadErr] = useState(false)
 
   const load = useCallback(async (quiet = false) => {
@@ -52,7 +53,7 @@ export default function Join() {
   async function cancel() {
     if (!confirm("승인 요청을 취소할까요?")) return
     setBusy(true); setErr(null)
-    try { await api(`/invites/${token}/cancel`, { method: "POST" }); await load() } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try { await api(`/invites/${token}/cancel`, { method: "POST" }); await load(); setCanceled(true) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   const close = () => router.replace("/")
   const next = encodeURIComponent(`/join/${token}`)
@@ -150,6 +151,7 @@ export default function Join() {
         <div className="field"><label htmlFor="w">대화 속 내 이름</label>
           <input id="w" className="input" required maxLength={30} value={name} onChange={e => setName(e.target.value)} autoComplete="nickname" placeholder="예: 김민재" />
           <p className="help">다른 팀원 이름은 승인 뒤에 보여요</p></div>
+        {canceled && <p className="sub" role="status">요청을 취소했어요. 다시 요청은 한 시간 뒤에 할 수 있어요</p>}
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn primary block mt2" disabled={busy || !name.trim()}>{busy ? "보내는 중" : "승인 요청 보내기"}</button>
       </form>

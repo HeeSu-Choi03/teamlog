@@ -197,7 +197,8 @@ export default function Ledger() {
               ? `${new Date(team.uploadsFrom).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}부터 단톡 대화를 올릴 수 있어요. 회의 기록은 지금 올려도 돼요`
               : "단톡방 대화를 올리면 바뀐 결정을 모아 드려요"}</p>
           <div className="acts mt" style={{ justifyContent: "center" }}>
-            <Link className="btn primary" href={`/teams/${t}/records`}><Icon n="up" />단톡 대화 올리기</Link>
+            {team?.uploadsFrom == null && team?.role === "ORGANIZER" ? <Link className="btn primary" href={`/teams/${t}/notice`}>단톡방에 알리기</Link> /* R94: 알리기 전엔 막힌 올리기 대신 알리기로 */
+              : <Link className="btn primary" href={`/teams/${t}/records`}><Icon n="up" />단톡 대화 올리기</Link>}
             <Link className="btn" href={`/teams/${t}/records?m=meeting`}>회의 기록 올리기</Link>
           </div>
           {team?.role === "ORGANIZER" && joined !== null && <p className="sub mt">{joined > 1 ? `들어온 팀원 ${joined - 1}명` : "아직 들어온 팀원이 없어요"}. <Link href={`/teams/${t}/team?s=invite`}>초대 링크 보기</Link></p>}</>}

@@ -22,7 +22,7 @@ export default function MyAccount() {
 
   return (
     <main id="main" className="body plain">
-      <button className="back" onClick={() => router.back()}><Icon n="back" />닫기</button>
+      <button className="back" onClick={() => router.replace("/")}><Icon n="back" />닫기</button>
       {!me ? (err ? <LoadError msg={err} /> : <div className="skel" />) : <>
         <div className="mt" style={{ display: "flex", gap: "var(--s3)", alignItems: "center" }}>
           <span className="av" style={{ width: 56, height: 56, fontSize: 20 }} aria-hidden>{Array.from(me.name)[0]}</span>

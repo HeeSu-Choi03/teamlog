@@ -270,7 +270,10 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     fun leave(teamId: Long, userId: Long) {
         db.lockTeam(teamId)
         val me = requireApproved(teamId, userId)
-        if (me.role == "ORGANIZER" && organizers(teamId) == 1L) throw IllegalStateException("다른 팀원을 정리 담당으로 지정한 뒤 나갈 수 있어요")
+        if (me.role == "ORGANIZER" && organizers(teamId) == 1L) throw IllegalStateException(
+            // R94: 혼자 남은 팀이면 할 일은 팀 삭제
+            if (db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED'").param(teamId).query(Long::class.java).single() == 1L) "혼자 남은 팀은 나갈 수 없어요. 팀 설정에서 팀을 삭제해 주세요"
+            else "다른 팀원을 정리 담당으로 지정한 뒤 나갈 수 있어요")
         db.sql("update team_member set status = 'LEFT', role = 'MEMBER', decided_at = now() where id = ? and status = 'APPROVED'").param(me.id).update()
         db.sql("update todo set owner_id = null where owner_id = ? and not done").param(me.id).update()
     }
