@@ -72,6 +72,24 @@ class LedgerServiceTest {
     }
 
     @Test
+    fun `결정 아님은 장부에서 빠지고 같은 값은 다시 안 나오며 다른 값이면 돌아온다`() {
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        val id = ledger.decisions(team, minjae).single().id
+        ledger.dismiss(team, minjae, id)
+        assertEquals(emptyList(), ledger.decisions(team, minjae))
+        // 빠진 결정은 확정·근거 조회로 되살리지 못한다
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.confirm(team, minjae, id, "18일(금)") }
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.evidence(team, minjae, id) }
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        assertEquals(emptyList(), ledger.decisions(team, minjae))
+        // AI가 확신해도(confirmed) 되살아난 결정은 사람이 다시 보게 확인 필요로
+        ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대").copy(status = "confirmed"))))
+        val back = ledger.decisions(team, minjae).single()
+        assertEquals("17일(목) 15시", back.value)
+        assertEquals("NEEDS_CHECK", back.status)
+    }
+
+    @Test
     fun `공백·대소문자만 다른 주제는 같은 결정, 첫 기록의 이전 값도 과정에 보인다`() {
         ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자").copy(previous = "미정"))))
         ledger.apply(team, Extraction(listOf(dec("17일(목) 15시", "교수님이 발표 17일 목요일 3시로 당기셨대").copy(topic = "발표 일"))))
@@ -106,7 +124,7 @@ class LedgerServiceTest {
         db.sql("update message set body = null where team_id = ?").param(team).update()
         assertEquals(0, ledger.evidence(team, minjae, d.id).size)
         val other = members.createTeam("o", minjae, "민재", java.time.LocalDate.now().plusMonths(4))
-        assertEquals(0, ledger.evidence(other, minjae, d.id).size)
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.evidence(other, minjae, d.id) } // 다른 팀 결정은 없는 결정과 같게
         val stranger = db.sql("insert into app_user(email, display_name) values (?, 's') returning id").param("s${System.nanoTime()}@ex.test").query(Long::class.java).single()
         kotlin.test.assertFails { ledger.evidence(team, stranger, d.id) }
     }

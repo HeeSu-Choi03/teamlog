@@ -252,6 +252,7 @@ class LedgerApi(private val ledger: LedgerService, private val jobs: kr.teamlog.
     }
     @GetMapping("/decisions/{d}/evidence") fun evidence(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.evidence(t, me.userId, d)
     @PostMapping("/decisions/{d}/confirm") fun confirm(me: Me, @PathVariable t: Long, @PathVariable d: Long, @RequestBody b: Confirm) = ledger.confirm(t, me.userId, d, b.value)
+    @PostMapping("/decisions/{d}/dismiss") fun dismiss(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.dismiss(t, me.userId, d)
     @PostMapping("/decisions/{d}/unconfirm") fun unconfirm(me: Me, @PathVariable t: Long, @PathVariable d: Long) = ledger.unconfirm(t, me.userId, d)
     @GetMapping("/board") fun board(me: Me, @PathVariable t: Long, @RequestParam(defaultValue = "false") mine: Boolean) = board.board(t, me.userId, mine)
     @PutMapping("/todos/{id}/done") fun done(me: Me, @PathVariable t: Long, @PathVariable id: Long, @RequestBody b: Done) = board.setDone(t, me.userId, id, b.done)
