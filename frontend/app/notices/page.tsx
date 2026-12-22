@@ -22,11 +22,12 @@ function line(n: Notice): React.ReactNode {
       const got = [n.decisions ? `결정 ${n.decisions}개` : "", n.todos ? `할 일 ${n.todos}개` : ""].filter(Boolean).join(", ")
       return got ? <>정리가 끝났어요. {got}가 새로 나왔어요</> : <>정리가 끝났어요</>
     }
-    case "PROPOSED": return <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} <b>바뀌었을 수 있어요</b>(확인 필요)</>
-    case "RECHECK": return <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} 바뀌어서 내 할 일 &ldquo;{n.value}&rdquo;{jo(n.value ?? "", "을", "를")} <b>다시 확인</b>해야 해요</>
+    // 결정 아님으로 뺀 결정은 주제·값이 안 온다
+    case "PROPOSED": return n.topic == null ? <>장부에서 뺀 결정에 새 값이 나왔어요</> : <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} <b>바뀌었을 수 있어요</b>(확인 필요)</>
+    case "RECHECK": return n.topic == null ? <>결정이 바뀌어서 내 할 일 &ldquo;{n.value}&rdquo;{jo(n.value ?? "", "을", "를")} <b>다시 확인</b>해야 해요</> : <><b>{n.topic}</b>{jo(n.topic ?? "", "이", "가")} 바뀌어서 내 할 일 &ldquo;{n.value}&rdquo;{jo(n.value ?? "", "을", "를")} <b>다시 확인</b>해야 해요</>
     case "DELETION": return <>{who} 팀 삭제를 예약했어요. {n.value ? day(n.value) : "7일 뒤"}에 모든 기록을 지워요</>
     case "DUE_SOON": return <>내 할 일 &ldquo;{n.value}&rdquo; <b>내일 마감</b>이에요</>
-    case "CONFIRMED": { const q = `${n.topic}: ${n.value}`; return <>{who} &ldquo;{q}&rdquo;{jo(n.value ?? "", "을", "를")} 맞다고 확인했어요</> }
+    case "CONFIRMED": { if (n.topic == null) return <>{who} 결정을 확인했어요. 지금은 장부에서 뺀 결정이에요</>; const q = `${n.topic}: ${n.value}`; return <>{who} &ldquo;{q}&rdquo;{jo(n.value ?? "", "을", "를")} 맞다고 확인했어요</> }
     default: return <>새 알림이 있어요</> // 화면이 모르는 새 종류도 빈 줄로 그리지 않게
   }
 }
