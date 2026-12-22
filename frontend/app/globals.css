@@ -34,7 +34,7 @@ p{font-size:16px;line-height:1.6}
 .link{background:none;border:0;padding:0;font:inherit;color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:24px}
 svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg)}
-.row{display:block;padding:var(--s4);border-top:1px solid var(--line)}
+.row{display:block;padding:var(--s4);border-top:1px solid var(--line);overflow-wrap:anywhere;min-width:0} /* R177: 공백 없는 긴 이름이 넘치지 않게 */
 .row:first-child{border-top:0}
 .row.go{display:flex;align-items:center;gap:var(--s2);min-height:56px;color:var(--ink)}
 button.row{width:100%;background:none;border:0;border-top:1px solid var(--line);font:inherit;font-size:16px;text-align:left;cursor:pointer;border-radius:0}

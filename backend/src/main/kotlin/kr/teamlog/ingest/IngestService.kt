@@ -42,10 +42,15 @@ private val EXPORT_LIKE = Regex("""^(\d{4}년 \d{1,2}월 \d{1,2}일 (오전|오�
  * 중간의 "2026년 12월 9일 수요일" 줄은 PC 날짜 줄로 바꾸고, 시각이 거꾸로 가면(자정 넘김) 다음 날 줄을 넣는다.
  * 그런 줄이 없으면 내보내기 텍스트로 보고 그대로 둔다.
  */
+private val MOBILE_MSG = Regex("""^\d{4}(?:년 |\. )\d{1,2}(?:월 |\. )\d{1,2}(?:일|\.) (?:오전|오후) \d{1,2}:\d{2}, .+ : """)
+
 fun pasteAsExport(text: String, date: java.time.LocalDate): String {
     val lines = text.removePrefix("\uFEFF").split(Regex("\r\n|\n|\r"))
     // R154: PC 내보내기(대시 날짜 줄)는 [이름] [오후] 줄이 있어도 복사본이 아니다
-    if (lines.none { COPIED_MSG.matches(it) } || lines.any { PC_DATE.matches(it.trim()) }) return text
+    // R176: 모바일 내보내기 줄("2026년 12월 3일 오후 3:05, 이름 : 말")이 복사본 줄보다 많으면 내보내기다(본문 속 "[공지] [오후 3:00]" 인용 한 줄로 오판하지 않게).
+    // 반대로 복사본 속 모바일 모양 인용 한 줄은 복사본 그대로(R15)
+    val copied = lines.count { COPIED_MSG.matches(it) }
+    if (copied == 0 || lines.any { PC_DATE.matches(it.trim()) } || lines.count { MOBILE_MSG.containsMatchIn(it) } >= copied) return text
     fun head(d: java.time.LocalDate) = "--------------- ${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일 ${"월화수목금토일"[d.dayOfWeek.value - 1]}요일 ---------------"
     var day = date
     var last = -1

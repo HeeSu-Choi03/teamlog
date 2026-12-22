@@ -64,6 +64,10 @@ class DecisionExtractor(private val llm: LlmClient) {
                 last = e // R142: 빈 응답·일시 오류도 한 번 더
             } catch (e: org.springframework.web.client.ResourceAccessException) {
                 last = e // R142: 연결 끊김·읽기 시간 초과도 한 번 더
+            } catch (e: org.springframework.web.client.RestClientResponseException) {
+                // R166: 게이트웨이 429·5xx도 잠깐 쉬고 한 번 더(4xx 다른 오류는 다시 보내도 같다)
+                if (e.statusCode.value() != 429 && !e.statusCode.is5xxServerError) throw e
+                last = e; Thread.sleep(2_000)
             }
         }
         throw last!!

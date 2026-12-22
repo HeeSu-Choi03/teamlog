@@ -63,11 +63,16 @@ class AuthBeans {
 }
 
 @Service
-class AuthService(private val db: JdbcClient, private val mail: MailSender, private val kakao: KakaoApi, private val members: kr.teamlog.team.MembershipService) {
+class AuthService(private val db: JdbcClient, private val mail: MailSender, private val kakao: KakaoApi, private val members: kr.teamlog.team.MembershipService,
+                  @Value("\${TEAMLOG_CODE_PEPPER:}") private val pepper: String = "") {
     private val random = SecureRandom()
     private val email = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
     private fun sha(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+    /** R171: 6자리 코드는 서버 비밀로 HMAC(DB만 새면 100만 가지를 바로 대 볼 수 없게). 비밀이 없으면(로컬) 예전처럼 */
+    private fun codeHash(s: String) = if (pepper.isBlank()) sha(s) else
+        javax.crypto.Mac.getInstance("HmacSHA256").apply { init(javax.crypto.spec.SecretKeySpec(pepper.toByteArray(), "HmacSHA256")) }
+            .doFinal(s.toByteArray()).joinToString("") { "%02x".format(it) }
     /** 같은 메일을 같은 계정으로: 공백·대소문자·유니코드 정규화(NFC)·끝 점·한글 도메인(punycode)을 맞춘다. +태그는 다른 주소로 둔다 */
     fun norm(s: String): String {
         val t = java.text.Normalizer.normalize(s.trim(), java.text.Normalizer.Form.NFC).lowercase().trimEnd('.')
@@ -96,7 +101,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         val fromIp = if (ip.isBlank()) 0L else db.sql("select count(*) from login_code where ip = ? and created_at > now() - interval '1 hour'").param(ip).query(Long::class.java).single()
         check(recent < 5 && fromIp < 20) { "인증 코드를 너무 자주 요청했어요. 이미 받은 코드를 넣거나 한 시간 뒤 다시 받아 주세요" }
         val code = "%06d".format(random.nextInt(1_000_000))
-        db.sql("insert into login_code(email, code_hash, expires_at, ip) values (?, ?, now() + interval '10 minutes', ?)").params(to, sha("$to:$code"), ip).update()
+        db.sql("insert into login_code(email, code_hash, expires_at, ip) values (?, ?, now() + interval '10 minutes', ?)").params(to, codeHash("$to:$code"), ip).update()
         // R70: 메일은 커밋 뒤에(메일 서버가 느려도 잠금·DB 연결을 쥐고 있지 않게)
         val send = {
             try { mail.send(to, "팀로그 인증 코드", "인증 코드: $code\n10분 안에 입력해 주세요. 요청한 적이 없으면 이 메일은 무시해 주세요.") }
@@ -129,7 +134,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         val all = db.sql("select count(*) from login_fail where email = ? and at > now() - interval '1 hour'").param(to).query(Long::class.java).single()
         require(all < 200) { "이 메일로 코드를 너무 많이 틀렸어요. 한 시간 뒤 새 코드를 받아 주세요" }
         require(rows.isNotEmpty()) { "코드가 맞지 않거나 시간이 지났어요. 가장 최근 메일의 코드를 넣거나 새 코드를 받아 주세요" } // R131: 코드가 있는지 없는지 문구로 알 수 없게
-        val given = sha("$to:${code.trim()}").toByteArray()
+        val given = codeHash("$to:${code.trim()}").toByteArray()
         val hit = rows.firstOrNull { MessageDigest.isEqual(it.second.toByteArray(), given) }
         if (hit == null) {
             // 한 번 틀리면 살아 있는 코드 모두에 한 번(추측은 모든 코드와 맞춰 보므로)

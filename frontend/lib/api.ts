@@ -135,7 +135,7 @@ export async function downloadLedger(t: string | number, name?: string) {
   }
   if (!r.ok) throw new Error("내보내지 못했어요. 잠시 뒤 다시 해 주세요")
   const url = URL.createObjectURL(await r.blob())
-  const a = Object.assign(document.createElement("a"), { href: url, download: `${(name ?? "팀로그").replace(/[\\/:*?"<>|]/g, "_")} 결정 장부.md` })
+  const a = Object.assign(document.createElement("a"), { href: url, download: `${(name ?? "팀로그").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").replace(/[. ]+$/, "").slice(0, 80)} 결정 장부.md` })
   a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) // 바로 지우면 사파리·파이어폭스에서 못 받는다
 }
 

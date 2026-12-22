@@ -27,6 +27,8 @@ const IOS = /^(\d{4})\. (\d{1,2})\. (\d{1,2})\. (오전|오후) (\d{1,2}):(\d{2}
 const PC_DATE = /^-+ (\d{4})년 (\d{1,2})월 (\d{1,2})일 .요일 -+$/s;
 const PC_MSG = /^\[(.+?)\] \[(오전|오후) (\d{1,2}):(\d{2})\] (.*)$/s;
 const DATE_ONLY = /^\d{4}년 \d{1,2}월 \d{1,2}일 .요일$/s;
+// R176: PC 내보내기의 시각 없는 입장·퇴장 줄. 앞 메시지 본문에 붙지 않게(Kotlin 파서와 같게)
+const PC_SYSTEM = /^.{1,40}님이 (?:들어왔습니다|나갔습니다|.{1,80}님을 초대했습니다|.{1,80}님을 내보냈습니다)\.$/;
 const SEP = " : ";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -82,6 +84,7 @@ export async function parseKakao(text: string): Promise<ParseResult> {
     if ((m = line.match(PC_DATE))) { format = "pc"; pcDate = [m[1], m[2], m[3]]; cur = null; continue; }
     if (pcDate && (m = line.match(PC_MSG)) && (s = stamp(pcDate[0], pcDate[1], pcDate[2], m[2], m[3], m[4]))) { push(m[1], s, m[5]); continue; }
     if (DATE_ONLY.test(line)) { cur = null; continue; }
+    if (pcDate !== null && PC_SYSTEM.test(line)) { cur = null; skipped++; continue; } // 모바일 시스템 줄처럼 건너뛴 수로
     if (cur) { (cur as Draft).body += "\n" + line; continue; }
     if (/[^ \t]/.test(line)) skipped++;
   }

@@ -34,6 +34,8 @@ object KakaoParser {
     private val PC_DATE = Regex("^-+ (\\d{4})년 (\\d{1,2})월 (\\d{1,2})일 .요일 -+$", ALL)
     private val PC_MSG = Regex("^\\[(.+?)\\] \\[(오전|오후) (\\d{1,2}):(\\d{2})\\] (.*)$", ALL)
     private val DATE_ONLY = Regex("^\\d{4}년 \\d{1,2}월 \\d{1,2}일 .요일$", ALL)
+    // R176: PC 내보내기의 시각 없는 입장·퇴장 줄. 앞 메시지 본문에 붙지 않게(TS 파서와 같게)
+    private val PC_SYSTEM = Regex("^.{1,40}님이 (?:들어왔습니다|나갔습니다|.{1,80}님을 초대했습니다|.{1,80}님을 내보냈습니다)\\.$")
     private const val SEP = " : "
 
     private class Draft(val author: String, val at: String, val body: StringBuilder)
@@ -81,6 +83,7 @@ object KakaoParser {
                 stamp(d[0], d[1], d[2], g[2], g[3], g[4])?.let { push(g[1], it, g[5]) }
             }?.let { continue }
             if (DATE_ONLY.matches(line)) { cur = null; continue }
+            if (pcDate != null && PC_SYSTEM.matches(line)) { cur = null; skipped++; continue } // 모바일 시스템 줄처럼 건너뛴 수로
             val c = cur
             if (c != null) { c.body.append('\n').append(line); continue }
             if (line.any { it != ' ' && it != '\t' }) skipped++

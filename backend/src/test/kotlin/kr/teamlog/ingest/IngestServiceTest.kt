@@ -244,6 +244,12 @@ class IngestServiceTest {
     }
 
     @Test
+    fun `R176 - 모바일 내보내기 속 인용 한 줄로 복사본 처리하지 않는다`() {
+        val text = "2026년 12월 3일 오후 3:05, 하린 : 공지 옮겨요\n[공지] [오후 3:00] 회의 취소\n2026년 12월 3일 오후 3:06, 민재 : 알겠어요"
+        assertEquals(text, pasteAsExport(text, java.time.LocalDate.of(2026, 12, 3)))
+    }
+
+    @Test
     fun `R154 - PC 내보내기를 붙여 넣으면 고른 날짜가 아니라 파일의 날짜로`() {
         val export = "--------------- 2026년 12월 9일 수요일 ---------------\n[민재] [오후 3:12] 발표 18일로 하자\n[하린] [오후 3:13] 좋아요"
         svc.uploadPaste(team, minjae, export, java.time.LocalDate.of(2026, 12, 1))

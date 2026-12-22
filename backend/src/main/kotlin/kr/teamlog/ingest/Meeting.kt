@@ -13,7 +13,7 @@ object MeetingText {
     const val MAX_TURN = 2000 // 한 덩어리 최대 글자 수(긴 받아쓰기가 한 메시지로 정리 묶음을 넘치지 않게)
     val GENERIC = Regex("""(참석자|화자|발화자|speaker)\s*\d{1,3}""", RegexOption.IGNORE_CASE)
     private val CUE = Regex("""^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[.,]\d{3}\s*-->.*$""")
-    private val HEADER = Regex("""^(.{1,30}?)\s+(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$""")
+    private val HEADER = Regex("""^([^:：]{1,30}?)\s+(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$""")
     private val COLON = Regex("""^([^:：]{1,30}?)\s*[:：]\s*(.+)$""")
     private val VOICE = Regex("""^<v(?:\.[^\s>]*)?\s+([^>]{1,30})>(.*)$""")
     // 자막 태그만(길이 제한: 닫는 >가 없는 긴 줄에서 느려지지 않게). 본문의 a<b, List<String>은 건드리지 않는다
@@ -56,7 +56,7 @@ object MeetingText {
                 CUE.matchEntire(line)?.let { start(null, true); offset = sec(it.groupValues[1].ifEmpty { null }, it.groupValues[2], it.groupValues[3]); continue }
             }
             VOICE.matchEntire(line)?.let { val n = it.groupValues[1].trim(); start(n, known(n)); add(it.groupValues[2]); continue }
-            HEADER.matchEntire(line)?.let {
+            if (!subtitle) HEADER.matchEntire(line)?.let { // R170: 자막은 CUE가 시각을 준다(본문 "오후 3:30"을 머리줄로 읽지 않게)
                 val n = it.groupValues[1].trim()
                 start(n, known(n))
                 offset = sec(it.groupValues[2].ifEmpty { null }, it.groupValues[3], it.groupValues[4])

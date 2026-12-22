@@ -82,8 +82,9 @@ export default function TeamTab() {
     if (q.get("slack") === "ok" || q.get("discord") === "ok") toast("연결했어요")
   }, [toast])
   // 링크를 새로 만들면 팀 정보를 다시 받기 전까지 새 토큰을 쓴다
-  const [invite, setInvite] = useState<string | null>(null)
-  const token = invite ?? team?.invite
+  // R177: 만든 때의 서버 값(base)과 같을 때만 쓴다. 다른 정리 담당이 또 바꿔 팀 정보가 달라지면 서버 값을 따른다
+  const [invite, setInvite] = useState<{ token: string; base?: string } | null>(null)
+  const token = invite && invite.base === team?.invite ? invite.token : team?.invite
   const link = typeof window !== "undefined" && token ? `${window.location.origin}/join/${token}` : ""
   const copyLink = () => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast(team?.anyoneApproves ? "초대 링크를 복사했어요. 요청이 오면 팀 탭에서 승인할 수 있어요" : "초대 링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요. 정리 담당에게 링크를 받아 주세요")) // R106: 넓은 화면 메뉴에서도 쓴다
   // D3·D7 확인 창
@@ -188,7 +189,7 @@ export default function TeamTab() {
             <tr key={m.id}>
               <td><b>{m.chatName ?? m.writtenName}</b>{m.id === team?.memberId && " (나)"}</td><td>{m.writtenName}</td>
               <td>{m.role === "ORGANIZER" ? "정리 담당" : "팀원"}</td><td>{m.joinedOn ? day(m.joinedOn) : "—"}</td>
-              {org && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{org && !team?.deletionAt && m.id !== team?.memberId && <>
+              {org && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{org && m.id !== team?.memberId && <> {/* R177: 삭제 예약 중에도 역할·내보내기는 된다(서버와 같게) */}
                 <button className="btn sm" disabled={busy} aria-label={`${m.chatName ?? m.writtenName} ${m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}`} onClick={() => (m.role === "ORGANIZER" || confirm(`${m.chatName ?? m.writtenName}님에게 정리 담당을 맡길까요?\n\n팀원 내보내기, 초대 링크 바꾸기, 팀 삭제도 할 수 있게 돼요`)) && act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>{" "}
                 <button className="btn sm danger" aria-label={`${m.chatName ?? m.writtenName} 팀에서 내보내기`} onClick={() => setOut(m)}>팀에서 내보내기</button></>}</td>}
             </tr>
@@ -200,7 +201,7 @@ export default function TeamTab() {
           <div key={m.id} className="stat" style={{ flexWrap: "wrap" }}>
             <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: "1 0 auto", maxWidth: "100%" }}><span className="av" aria-hidden="true">{[...new Intl.Segmenter("ko", { granularity: "grapheme" }).segment(m.chatName ?? m.writtenName)][0]?.segment}</span>
               <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{m.chatName ?? m.writtenName}</span>{m.role === "ORGANIZER" && <span className="tag">정리 담당</span>}</span>
-            {org && !team?.deletionAt && m.id !== team?.memberId && (
+            {org && m.id !== team?.memberId && (
               <span style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
                 <button className="btn sm" disabled={busy} aria-label={`${m.chatName ?? m.writtenName} ${m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}`} onClick={() => (m.role === "ORGANIZER" || confirm(`${m.chatName ?? m.writtenName}님에게 정리 담당을 맡길까요?\n\n팀원 내보내기, 초대 링크 바꾸기, 팀 삭제도 할 수 있게 돼요`)) && act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>
                 <button className="btn sm danger" aria-label={`${m.chatName ?? m.writtenName} 팀에서 내보내기`} onClick={() => setOut(m)}>팀에서 내보내기</button>
@@ -226,7 +227,7 @@ export default function TeamTab() {
                 <span>{l}{sub && <span className="sub" style={{ display: "block", margin: 0 }}>{sub}</span>}</span></label>)}
           </div></fieldset>
         <button className="btn block mt" disabled={busy || !open} onClick={() => confirm("초대 링크를 새로 만들까요? 지금 초대 링크로는 더 들어올 수 없어요") &&
-          act(async () => { const r = await api<{ invite: string }>(`/teams/${t}/invite/reset`, { method: "POST" }); setInvite(r.invite); refreshTeam() }, "새 초대 링크를 만들었어요. 단톡 공지도 바꿔 주세요")}>새 링크 만들기</button>
+          act(async () => { const r = await api<{ invite: string }>(`/teams/${t}/invite/reset`, { method: "POST" }); setInvite({ token: r.invite, base: team?.invite ?? undefined }); refreshTeam() }, "새 초대 링크를 만들었어요. 단톡 공지도 바꿔 주세요")}>새 링크 만들기</button>
       </>}
 
       {sec === "import" && <>
@@ -280,7 +281,7 @@ export default function TeamTab() {
       {sec === "me" && <>
       <div className="list">
         <Link className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} href={`/me/opt-out?t=${t}`}>내 메시지 빼기</Link>
-        <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => confirm("팀에서 나갈까요?\n\n내 메시지와 정리된 결정은 팀에 남아요. 메시지는 나간 뒤에도 뺄 수 있지만, 다른 팀원이 같은 대화 속 이름을 쓰면 정리 담당에게 부탁해야 해요.\n맡은 할 일은 담당자 없음이 되고, 다시 들어오려면 초대 링크로 요청해요") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); forgetLedger() /* R144: 나간 팀의 저장본을 남기지 않는다 */; router.replace("/start") })}>팀 나가기</button>
+        <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => (org && members.length > 1 && members.filter(m => m.role === "ORGANIZER").length === 1 ? void setErr("나가기 전에 다른 팀원에게 정리 담당을 맡겨 주세요") /* R150·R177: 서버가 거절할 걸 미리 */ : true) && confirm("팀에서 나갈까요?\n\n내 메시지와 정리된 결정은 팀에 남아요. 메시지는 나간 뒤에도 뺄 수 있지만, 다른 팀원이 같은 대화 속 이름을 쓰면 정리 담당에게 부탁해야 해요.\n맡은 할 일은 담당자 없음이 되고, 다시 들어오려면 초대 링크로 요청해요") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); forgetLedger() /* R144: 나간 팀의 저장본을 남기지 않는다 */; router.replace("/start") })}>팀 나가기</button>
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).then(() => router.replace("/login"), () => alert("로그아웃하지 못했어요. 연결을 확인하고 다시 해 주세요"))}><Icon n="out" />로그아웃</button>
       </div>
       </>}
@@ -306,7 +307,7 @@ export default function TeamTab() {
               onClick={() => confirm(`팀을 지금 끝낼까요? 읽기만 할 수 있게 되고, 원문·인용문은 ${y(addDays(kstToday(), 30))}에 지워져요. ${team.extended ? "이미 끝나는 날을 한 번 늘린 팀이라 다시 열 수 없어요" : "끝난 뒤 한 번 끝나는 날을 늘려 다시 열 수 있어요"}`) &&
                 act(async () => { await api(`/teams/${t}/end`, { method: "POST" }); window.location.reload() })}>
               <span>팀 끝내기<span className="sub" style={{ display: "block", margin: 0 }}>읽기 전용으로 바꿔요</span></span><Icon n="chev" /></button>}
-            <button className="row go" onClick={() => { setTyped(""); setDel(true) }}>
+            <button className="row go" onClick={() => { setTyped(""); setErr(null); setDel(true) }}>
               <span style={{ color: "var(--bad)" }}>팀 삭제<span className="sub" style={{ display: "block", margin: 0, color: "var(--bad)" }}>7일 뒤 모든 기록을 지워요</span></span><Icon n="chev" /></button>
           </div>
         </>}

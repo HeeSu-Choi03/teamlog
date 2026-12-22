@@ -19,6 +19,13 @@ function Login() {
   const [resent, setResent] = useState(false)
   const [sentAt, setSentAt] = useState(0) // 코드를 보낸 때(10분 유효, 30초 뒤부터 다시 보내기)
   const [now, setNow] = useState(0)
+  // R152: 메일 앱을 다녀오며 새로고침돼도 코드 입력 단계를 잇는다(10분 안)
+  useEffect(() => {
+    try {
+      const s = JSON.parse(sessionStorage.getItem("loginCode") ?? "null") as { email: string; t: number } | null
+      if (s && Date.now() - s.t < 600_000) { setEmail(s.email); setSentAt(s.t); setNow(Date.now()); setSent(true) } // eslint-disable-line react-hooks/set-state-in-effect
+    } catch { /* 깨진 값은 무시 */ }
+  }, [])
   useEffect(() => {
     if (!sent) return
     const tick = () => setNow(Date.now())
@@ -36,11 +43,11 @@ function Login() {
 
   async function send(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null)
-    try { await api("/auth/email/start", { body: { email } }); const t = Date.now(); setResent(sent); setSentAt(t); setNow(t); setSent(true); setCode(""); requestAnimationFrame(() => document.getElementById("code")?.focus()) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try { await api("/auth/email/start", { body: { email } }); const t = Date.now(); sessionStorage.setItem("loginCode", JSON.stringify({ email, t })); setResent(sent); setSentAt(t); setNow(t); setSent(true); setCode(""); requestAnimationFrame(() => document.getElementById("code")?.focus()) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   async function verify(e: React.FormEvent) {
     e.preventDefault(); if (expired) return; setBusy(true); setErr(null)
-    try { await api("/auth/email/verify", { body: { email, code } }); sessionStorage.removeItem("next"); forgetLedger(); router.replace(nextPath()) } catch (x) { setErr((x as Error).message); setBusy(false) } // R91: 이동하는 동안 확인을 다시 열지 않는다
+    try { await api("/auth/email/verify", { body: { email, code } }); sessionStorage.removeItem("next"); sessionStorage.removeItem("loginCode"); forgetLedger(); router.replace(nextPath()) } catch (x) { setErr((x as Error).message); setBusy(false) } // R91: 이동하는 동안 확인을 다시 열지 않는다
   }
 
   return (

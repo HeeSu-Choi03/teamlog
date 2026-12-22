@@ -80,7 +80,7 @@ class MeResolver(
 @RestControllerAdvice
 class Errors {
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
-    private fun pd(s: HttpStatus, e: Exception) = ProblemDetail.forStatusAndDetail(s, e.message ?: s.reasonPhrase)
+    private fun pd(s: HttpStatus, e: Exception) = ProblemDetail.forStatusAndDetail(s, e.message ?: "요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요") // R172: 영어 사유가 화면에 나가지 않게
     private fun pd(s: HttpStatus, msg: String) = ProblemDetail.forStatusAndDetail(s, msg)
     // 내부 사유(키 이름·SQL·외부 응답)는 화면에 내보내지 않고 로그에만 종류를 남긴다
     @ExceptionHandler fun notReady(e: kr.teamlog.auth.NotReady) = pd(HttpStatus.SERVICE_UNAVAILABLE, e)
@@ -91,7 +91,10 @@ class Errors {
     @ExceptionHandler fun tooBig(e: TooLarge) = pd(HttpStatus.CONTENT_TOO_LARGE, e)
     @ExceptionHandler fun stop(e: kr.teamlog.ingest.UploadStop) = pd(HttpStatus.UNPROCESSABLE_CONTENT, e).apply { setProperty("code", e.code); e.extra.forEach { (k, v) -> setProperty(k, v) } }
     @ExceptionHandler fun other(e: Exception): ProblemDetail {
-        if (e is org.springframework.web.ErrorResponse) return e.body // 잘못된 JSON·없는 경로 등은 스프링이 정한 코드 그대로
+        // 잘못된 JSON·없는 경로 등은 스프링이 정한 코드 그대로, 문장은 한국어로(R172: 스프링 영어 detail이 화면에 나가지 않게)
+        if (e is org.springframework.web.ErrorResponse) return e.body.apply {
+            detail = when (e.statusCode.value()) { 404 -> "찾는 화면이나 기록이 없어요"; 405, 415, 406 -> "지원하지 않는 요청이에요"; 400 -> "보낸 내용의 형식이 잘못됐어요"; else -> "요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요" }
+        }
         // R123: DB 오류 메시지에는 대화 속 이름 같은 값이 들어갈 수 있어 종류만
         if (e is org.springframework.dao.DataAccessException) log.error("처리 못 한 DB 오류: {} ({})", e.javaClass.name, e.mostSpecificCause.javaClass.name)
         else log.error("처리 못 한 오류: {}", e.javaClass.name, e)
@@ -260,7 +263,7 @@ class LedgerApi(private val ledger: LedgerService, private val jobs: kr.teamlog.
             }
             appendLine().appendLine("## 할 일")
             for (x in board.board(t, me.userId)) {
-                val who = listOfNotNull(if (x.ownerLeft) "나간 팀원" else x.ownerName, x.due?.toString()).joinToString(", ")
+                val who = listOfNotNull(if (x.ownerLeft) "나간 팀원" else x.ownerName, x.due?.toString(), if (x.recheck && !x.done) "다시 확인" else null).joinToString(", ") // R169: 인쇄본과 같게
                 appendLine("- [${if (x.done) "x" else " "}] ${md(x.task)}${if (who.isEmpty()) "" else " (${md(who)})"}")
             }
         }

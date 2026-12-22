@@ -89,13 +89,15 @@ export default function Records() {
   // 다른 파일 고르기·다시 내보내기·확인: 처음 화면으로
   function reset() { setStop(null); setText(""); setFileName(""); setOkd(""); setHowto(false) }
   async function upload(e?: React.FormEvent, also = "") {
-    e?.preventDefault(); setBusy(true); setErr(null); setResult(null)
+    e?.preventDefault()
+    if (mode === "meeting" && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(start)) { setErr("회의를 시작한 때를 골라 주세요"); return } // R170
+    setBusy(true); setErr(null); setResult(null)
     const ok = okd + also; setOkd(ok)
     try {
       const q = `?consent=${UPLOAD_CONSENT}`
       const r = mode === "file" ? await api<IngestResult>(`/teams/${t}/uploads/kakao${q}${ok}`, { text })
         : mode === "paste" ? await api<IngestResult>(`/teams/${t}/uploads/paste${q}`, { body: { text, date } })
-        : await api<IngestResult>(`/teams/${t}/uploads/meeting${q}`, { body: { text, startedAt: `${start}:00`, attendees: att, externals: split(ext) } })
+        : await api<IngestResult>(`/teams/${t}/uploads/meeting${q}`, { body: { text, startedAt: `${start.slice(0, 16)}:00`, attendees: att, externals: split(ext) } })
       setJob(j => j?.status === "DONE" ? null : j) // 옛 정리 결과가 새 업로드에 붙지 않게
       setResult(`새 메시지 ${r.added}개를 넣었어요` + (r.duplicate ? `, 이미 있던 ${r.duplicate}개는 건너뛰었어요` : "") + (r.excluded ? `, 빼기를 요청한 ${r.excluded}개는 넣지 않았어요` : ""))
       setText(""); setFileName(""); setOkd(""); setStop(null); setTold(false); setAbroad(false) // 동의는 올리기마다

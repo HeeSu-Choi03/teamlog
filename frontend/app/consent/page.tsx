@@ -23,7 +23,7 @@ export default function Consent() {
   const flip = (k: string) => setOn(o => ({ ...o, [k]: !o[k] }))
   const next = () => { const n = safePath(new URLSearchParams(window.location.search).get("next")); return n.startsWith("/consent") ? "/" : n }
   // 이미 동의했으면 바로 원래 가려던 곳으로
-  useEffect(() => { api<{ agreed: boolean }>("/auth/me").then(m => { if (m.agreed) router.replace(next()) }).catch(() => {}) }, [router])
+  useEffect(() => { api<{ agreed: boolean; marketing: boolean }>("/auth/me").then(m => { if (m.agreed) router.replace(next()); else if (m.marketing) setOn(o => ({ ...o, marketing: true })) /* R174: 약관이 바뀌어 다시 동의할 때 소식 받기를 조용히 끄지 않게 */ }).catch(() => {}) }, [router])
 
   async function agree() {
     if (!ready || busy) return

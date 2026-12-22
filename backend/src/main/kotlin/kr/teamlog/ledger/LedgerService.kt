@@ -1,6 +1,7 @@
 package kr.teamlog.ledger
 
 import kr.teamlog.team.requireOpen
+import kr.teamlog.ingest.normName
 import kr.teamlog.extract.DecisionExtractor
 import kr.teamlog.extract.Extraction
 import kr.teamlog.extract.ExtractionFailed
@@ -241,13 +242,15 @@ class LedgerService(
             for (m in ev) db.sql("insert into decision_evidence values (?, ?) on conflict do nothing").params(id, m).update()
         }
 
+        // R167: 팀 할 일 이름은 한 번만 읽는다(할 일마다 전체를 읽지 않게). 이번에 넣은 것도 더해 같은 조각 안 중복을 막는다
+        val byTask = db.sql("select id, task from todo where team_id = ?").param(teamId).query { rs, _ -> rs.getLong(1) to rs.getString(2) }.list()
+            .groupBy({ sameTask(it.second) }, { it.first }).mapValues { it.value.toMutableList() }.toMutableMap()
         for (t in ex.todos) {
             if (ids(t.evidence).isEmpty()) continue
             val task = sameTask(t.task) // 직접 더한 할 일과 같은 기준으로 저장·비교
             if (task.isEmpty()) continue
             // 예전에 정규화 없이 저장된 이름(겹친 공백 등)도 같은 기준으로 찾는다
-            val same = db.sql("select id, task from todo where team_id = ?").param(teamId).query { rs, _ -> rs.getLong(1) to rs.getString(2) }.list()
-                .filter { sameTask(it.second) == task }.map { it.first }
+            val same = byTask[task].orEmpty()
             if (same.isNotEmpty()) {
                 // 먼저 생긴 할 일이 나중에 생긴 결정에 걸리도록, 아직 연결이 없는 같은 이름 할 일을 모두 잇는다
                 t.decision?.let { topic ->
@@ -256,16 +259,19 @@ class LedgerService(
                 }
                 continue
             }
-            val owner = t.owner?.let {
-                db.sql("select id from team_member where team_id = ? and chat_name = ? and status = 'APPROVED'").params(teamId, it).query(Long::class.java).optional().orElse(null)
+            // R166: AI가 낸 이름은 공백·정규화가 달라도 같은 이름으로 찾는다("민수 " → 민수). 둘 이상 맞으면 맡기지 않는다
+            val owner = t.owner?.let { o ->
+                db.sql("select id, chat_name from team_member where team_id = ? and status = 'APPROVED' and chat_name is not null").param(teamId)
+                    .query { rs, _ -> rs.getLong(1) to rs.getString(2) }.list().filter { normName(it.second) == normName(o) }.singleOrNull()?.first
             }
             // 결정에 걸어 두어야 그 결정이 바뀔 때 "다시 확인"이 켜진다
             val decisionId = t.decision?.let {
                 db.sql("select id from decision where team_id = ? and topic_norm = ? and status <> 'DISMISSED'").params(teamId, normTopic(it)).query(Long::class.java).optional().orElse(null)
             }
             val due = t.due?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
-            db.sql("insert into todo(team_id, task, owner_id, decision_id, due) values (?, ?, ?, ?, ?)")
-                .params(listOf<Any?>(teamId, task, owner, decisionId, due)).update()
+            val newId = db.sql("insert into todo(team_id, task, owner_id, decision_id, due) values (?, ?, ?, ?, ?) returning id")
+                .params(listOf<Any?>(teamId, task, owner, decisionId, due)).query(Long::class.java).single()
+            byTask.getOrPut(task) { mutableListOf() }.add(newId)
             added[1]++
         }
         return added
@@ -303,7 +309,6 @@ class LedgerService(
 
     /** B9 '아직 안 정했어요': 확인됐든 AI가 정했든 확인 필요로 돌린다(풀기와 달리 AI 값에도) */
     fun reopen(teamId: Long, userId: Long, decisionId: Long, expected: String? = null) {
-        members.requireApproved(teamId, userId)
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             val me = members.requireApproved(teamId, userId)

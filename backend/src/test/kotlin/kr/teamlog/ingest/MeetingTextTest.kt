@@ -32,6 +32,14 @@ class MeetingTextTest {
     }
 
     @Test
+    fun `R170 - 시각으로 끝나는 말 줄은 머리줄이 아니다`() {
+        val c = MeetingText.turns("하린: 회의는 10:00\n민재 01:05\n좋아요", ::known)
+        assertEquals("하린", c[0].speaker); assertEquals("회의는 10:00", c[0].text)
+        val v = MeetingText.turns("WEBVTT\n\n00:00:05.000 --> 00:00:09.000\n<v 하린>다음 회의\n내일 오후 3:30\n", ::known)
+        assertEquals(1, v.size); assertEquals("하린", v[0].speaker); assertEquals(5L, v[0].offsetSec)
+    }
+
+    @Test
     fun `말한 사람이 없는 요약도 받고 긴 덩어리는 나눈다`() {
         val long = (1..300).joinToString("\n") { "줄$it 내용입니다" }
         val t = MeetingText.turns(long, ::known)

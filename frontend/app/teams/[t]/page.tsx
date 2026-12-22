@@ -139,7 +139,7 @@ export default function Ledger() {
     e.preventDefault(); if (!q.trim()) return
     setAsking(true); setAnswer(null)
     const n = ++askNo.current // 늦게 온 옛 질문의 답이 고친 검색어 위에 뜨지 않게
-    try { const a = await api<Answer>(`/teams/${t}/ask`, { body: { question: q } }); if (n === askNo.current) { setAnswer(a); if (a.decisionIds.some(id => !ds?.some(d => d.id === id))) load() } } // CR#90: 그사이 생긴 결정이면 장부를 다시 받아 카드에 보인다
+    try { const a = await api<Answer>(`/teams/${t}/ask`, { body: { question: q } }); if (n === askNo.current) { if (a.decisionIds.some(id => !ds?.some(d => d.id === id))) await load().catch(() => {}); if (n === askNo.current) setAnswer(a) } } // R173: 장부를 먼저 받아 "장부에 없어요"가 잠깐 뜨지 않게 // CR#90: 그사이 생긴 결정이면 장부를 다시 받아 카드에 보인다
     catch (x) { if (n === askNo.current) setAnswer({ text: (x as Error).message, decisionIds: [], error: true }) } finally { if (n === askNo.current) setAsking(false) } // R91: 옛 질문이 끝나도 새 질문의 진행 표시는 그대로
   }
 
