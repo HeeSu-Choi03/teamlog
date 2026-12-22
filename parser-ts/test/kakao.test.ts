@@ -39,3 +39,9 @@ test("시스템 메시지와 알 수 없는 줄은 건너뛴 수로 센다", asy
   assert.equal(r.skipped, 2);
   assert.equal(r.format, "android");
 });
+
+test("없는 날짜·시각의 줄은 메시지가 아니라 앞 메시지 본문으로 본다", async () => {
+  const r = await parseKakao("2026년 1월 1일 오후 1:00, 가 : 앞\n2026년 2월 30일 오후 1:00, 나 : 가짜\n");
+  assert.equal(r.messages.length, 1);
+  assert.equal(r.messages[0].body, "앞\n2026년 2월 30일 오후 1:00, 나 : 가짜");
+});

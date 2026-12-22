@@ -49,8 +49,8 @@ fun pasteAsExport(text: String, date: java.time.LocalDate): String {
     var last = -1
     val out = mutableListOf(head(day))
     for (line in lines) {
-        COPIED_DATE.matchEntire(line)?.let { m ->
-            day = java.time.LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+        COPIED_DATE.matchEntire(line)?.let { m -> runCatching { java.time.LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()) }.getOrNull() }?.let { d -> // R116: 없는 날짜 줄은 본문으로
+            day = d
             last = -1
             out += head(day)
         }?.let { continue }

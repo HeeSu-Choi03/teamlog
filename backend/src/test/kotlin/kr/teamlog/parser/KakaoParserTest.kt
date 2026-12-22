@@ -40,4 +40,11 @@ class KakaoParserTest {
         assertEquals(2, r.skipped)
         assertEquals(KakaoFormat.ANDROID, r.format)
     }
+
+    @Test
+    fun `없는 날짜·시각의 줄은 메시지가 아니라 앞 메시지 본문으로 본다`() {
+        val r = KakaoParser.parse("2026년 1월 1일 오후 1:00, 가 : 앞\n2026년 2월 30일 오후 1:00, 나 : 가짜\n")
+        assertEquals(1, r.messages.size)
+        assertEquals("앞\n2026년 2월 30일 오후 1:00, 나 : 가짜", r.messages[0].body)
+    }
 }

@@ -63,12 +63,12 @@ object KakaoParser {
             ANDROID.matchEntire(line)?.let { m ->
                 format = KakaoFormat.ANDROID
                 val g = m.groupValues
-                timed(stamp(g[1], g[2], g[3], g[4], g[5], g[6]), g[7])
+                stamp(g[1], g[2], g[3], g[4], g[5], g[6])?.let { timed(it, g[7]) }
             }?.let { continue }
             IOS.matchEntire(line)?.let { m ->
                 format = KakaoFormat.IOS
                 val g = m.groupValues
-                timed(stamp(g[1], g[2], g[3], g[4], g[5], g[6]), g[7])
+                stamp(g[1], g[2], g[3], g[4], g[5], g[6])?.let { timed(it, g[7]) }
             }?.let { continue }
             PC_DATE.matchEntire(line)?.let { m ->
                 format = KakaoFormat.PC
@@ -78,7 +78,7 @@ object KakaoParser {
             val d = pcDate
             if (d != null) PC_MSG.matchEntire(line)?.let { m ->
                 val g = m.groupValues
-                push(g[1], stamp(d[0], d[1], d[2], g[2], g[3], g[4]), g[5])
+                stamp(d[0], d[1], d[2], g[2], g[3], g[4])?.let { push(g[1], it, g[5]) }
             }?.let { continue }
             if (DATE_ONLY.matches(line)) { cur = null; continue }
             val c = cur
@@ -104,8 +104,11 @@ object KakaoParser {
 
     private fun to24(ampm: String, h: Int) = if (ampm == "오전") (if (h == 12) 0 else h) else (if (h == 12) 12 else h + 12)
 
-    private fun stamp(y: String, mo: String, d: String, ampm: String, h: String, mi: String) =
-        "$y-${p2(mo.toInt())}-${p2(d.toInt())}T${p2(to24(ampm, h.toInt()))}:$mi"
+    /** R116: 없는 날짜·시각(2월 30일, 오후 13시)이면 null. 그 줄은 메시지 줄이 아니라 본문으로 본다(업로드 전체가 500으로 깨지지 않게) */
+    private fun stamp(y: String, mo: String, d: String, ampm: String, h: String, mi: String): String? {
+        val s = "$y-${p2(mo.toInt())}-${p2(d.toInt())}T${p2(to24(ampm, h.toInt()))}:$mi"
+        return runCatching { java.time.LocalDateTime.parse(s) }.getOrNull()?.let { s }
+    }
 
     private fun p2(n: Int) = n.toString().padStart(2, '0')
 

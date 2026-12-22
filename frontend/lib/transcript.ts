@@ -16,7 +16,7 @@ export function transcriptText(raw: string, name: string): string {
     if (CUE.test(l)) continue
     if (i + 1 < lines.length && CUE.test(lines[i + 1])) continue // 큐 번호·큐 ID: 바로 다음 줄이 시각 줄일 때만
     // R112: 화자는 "이름: "으로, 자막의 &gt;&gt; 같은 엔티티는 글자로
-    out.push(l.replace(/<v(?:\.[^ >]*)?\s+([^>]+)>/g, "$1: ").replace(/<[^>]+>/g, "").replace(/&(lt|gt|amp|quot|#39|nbsp);/g, (_, e: string) => ({ lt: "<", gt: ">", amp: "&", quot: '"', "#39": "'", nbsp: " " })[e] ?? "").trimEnd())
+    out.push(l.replace(/<v(?:\.[^ >]*)?\s+([^>]+)>/g, "$1: ").replace(/<\/?(?:[ibuvc]|font|ruby|rt|lang)\b[^>]*>|<\d[\d:.]*>/g, "").replace(/&(lt|gt|amp|quot|#39|nbsp);/g, (_, e: string) => ({ lt: "<", gt: ">", amp: "&", quot: '"', "#39": "'", nbsp: " " })[e] ?? "").trimEnd())
   }
   return out.join("\n").replace(/\n\s*\n(\s*\n)+/g, "\n\n").trim()
 }
@@ -27,6 +27,6 @@ export async function readText(f: File): Promise<string> {
   const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength)) // R112: 메모장 "유니코드"(UTF-16) 저장본
   if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder("utf-16le").decode(buf)
   if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder("utf-16be").decode(buf)
-  const u = new TextDecoder("utf-8").decode(buf)
-  return u.includes("\uFFFD") ? new TextDecoder("euc-kr").decode(buf) : u
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf) } // R116: 정말 깨질 때만 CP949로(본문의 \uFFFD 글자 때문에 바꾸지 않게)
+  catch { return new TextDecoder("euc-kr").decode(buf) }
 }

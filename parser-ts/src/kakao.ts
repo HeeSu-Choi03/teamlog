@@ -36,8 +36,11 @@ function to24(ampm: string, h: number): number {
   return h === 12 ? 12 : h + 12;
 }
 
-function stamp(y: string, mo: string, d: string, ampm: string, h: string, mi: string): string {
-  return `${y}-${pad(+mo)}-${pad(+d)}T${pad(to24(ampm, +h))}:${mi}`;
+/** 없는 날짜·시각이면 null(그 줄은 본문으로) */
+function stamp(y: string, mo: string, d: string, ampm: string, h: string, mi: string): string | null {
+  const H = to24(ampm, +h), D = new Date(Date.UTC(+y, +mo - 1, +d));
+  if (H > 23 || +mi > 59 || D.getUTCMonth() !== +mo - 1 || D.getUTCDate() !== +d) return null;
+  return `${y}-${pad(+mo)}-${pad(+d)}T${pad(H)}:${mi}`;
 }
 
 async function sha16(s: string): Promise<string> {
@@ -73,10 +76,11 @@ export async function parseKakao(text: string): Promise<ParseResult> {
     const head = drafts.length === 0;
     if (head && !room && (m = line.match(HEADER_ROOM))) { room = m[1]; continue; }
     if (head && HEADER_SAVED.test(line)) continue;
-    if ((m = line.match(ANDROID))) { format = "android"; timed(stamp(m[1], m[2], m[3], m[4], m[5], m[6]), m[7]); continue; }
-    if ((m = line.match(IOS))) { format = "ios"; timed(stamp(m[1], m[2], m[3], m[4], m[5], m[6]), m[7]); continue; }
+    let s: string | null;
+    if ((m = line.match(ANDROID)) && (s = stamp(m[1], m[2], m[3], m[4], m[5], m[6]))) { format = "android"; timed(s, m[7]); continue; }
+    if ((m = line.match(IOS)) && (s = stamp(m[1], m[2], m[3], m[4], m[5], m[6]))) { format = "ios"; timed(s, m[7]); continue; }
     if ((m = line.match(PC_DATE))) { format = "pc"; pcDate = [m[1], m[2], m[3]]; cur = null; continue; }
-    if (pcDate && (m = line.match(PC_MSG))) { push(m[1], stamp(pcDate[0], pcDate[1], pcDate[2], m[2], m[3], m[4]), m[5]); continue; }
+    if (pcDate && (m = line.match(PC_MSG)) && (s = stamp(pcDate[0], pcDate[1], pcDate[2], m[2], m[3], m[4]))) { push(m[1], s, m[5]); continue; }
     if (DATE_ONLY.test(line)) { cur = null; continue; }
     if (cur) { (cur as Draft).body += "\n" + line; continue; }
     if (/[^ \t]/.test(line)) skipped++;
