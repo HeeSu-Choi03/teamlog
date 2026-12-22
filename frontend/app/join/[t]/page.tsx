@@ -37,7 +37,7 @@ export default function Join() {
   }, [token, router])
   useEffect(() => { Promise.resolve().then(() => load()) }, [load])
   // R81: 승인을 기다리는 동안 30초마다 다시 본다(승인되면 팀 화면으로). 화면을 안 볼 때는 쉰다
-  const waiting = typeof mine === "object" && mine?.status === "PENDING"
+  const waiting = typeof mine === "object" && mine?.status === "PENDING" && pre?.state === "OPEN" // R91: 링크가 바뀌면 더 묻지 않는다
   useEffect(() => {
     if (!waiting) return
     const id = setInterval(() => { if (document.visibilityState === "visible") load(true) }, 30000)

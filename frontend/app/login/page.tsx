@@ -38,7 +38,7 @@ function Login() {
   }
   async function verify(e: React.FormEvent) {
     e.preventDefault(); if (expired) return; setBusy(true); setErr(null)
-    try { await api("/auth/email/verify", { body: { email, code } }); sessionStorage.removeItem("next"); router.replace(nextPath()) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    try { await api("/auth/email/verify", { body: { email, code } }); sessionStorage.removeItem("next"); router.replace(nextPath()) } catch (x) { setErr((x as Error).message); setBusy(false) } // R91: 이동하는 동안 확인을 다시 열지 않는다
   }
 
   return (

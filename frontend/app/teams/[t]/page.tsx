@@ -137,7 +137,7 @@ export default function Ledger() {
     setAsking(true); setAnswer(null)
     const n = ++askNo.current // 늦게 온 옛 질문의 답이 고친 검색어 위에 뜨지 않게
     try { const a = await api<Answer>(`/teams/${t}/ask`, { body: { question: q } }); if (n === askNo.current) setAnswer(a) }
-    catch (x) { if (n === askNo.current) setAnswer({ text: (x as Error).message, decisionIds: [], error: true }) } finally { setAsking(false) }
+    catch (x) { if (n === askNo.current) setAnswer({ text: (x as Error).message, decisionIds: [], error: true }) } finally { if (n === askNo.current) setAsking(false) } // R91: 옛 질문이 끝나도 새 질문의 진행 표시는 그대로
   }
 
   return (
@@ -163,7 +163,7 @@ export default function Ledger() {
       {member && mine > 0 && <p className="sub mt">내 할 일 {mine}개는 <Link href={`/teams/${t}/todos`}>할 일 탭</Link>에 있어요</p>}
       <form onSubmit={ask} className="search mt" role="search">
         <Icon n="search" />
-        <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null); askNo.current++ }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
+        <input aria-label="찾거나 물어보기" value={q} onChange={e => { setQ(e.target.value); setAnswer(null); askNo.current++; setAsking(false) }} placeholder="찾거나 물어보기 (예: 발표 언제야?)" maxLength={200} />
         {q.trim() && <button className="btn ghost sm" disabled={asking}>{asking ? "찾는 중" : "물어보기"}</button>}
       </form>
       <div aria-live="polite">{answer && <AnswerCard t={t} answer={answer} ds={ds ?? []} hide={hide} />}</div>
@@ -240,13 +240,14 @@ function Retention() {
   const team = useTeam()!
   const [open, setOpen] = useState(false)
   const [to, setTo] = useState("")
+  const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const y = (iso: string) => `${iso.slice(0, 4)}년 ${day(iso)}`
   const canExtend = team.role === "ORGANIZER" && !team.extended && kstToday() < team.rawPurgeOn
   const min = [addDays(team.endsOn, 1), kstToday()].sort()[1], max = addDays(team.endsOn, 30)
   async function save(e: React.FormEvent) {
-    e.preventDefault(); setErr(null)
-    try { await api(`/teams/${team.id}/ends-on`, { method: "PUT", body: { endsOn: to } }); window.location.reload() } catch (x) { setErr((x as Error).message) }
+    e.preventDefault(); if (saving) return; setErr(null); setSaving(true) // R91: 두 번 보내지 않게
+    try { await api(`/teams/${team.id}/ends-on`, { method: "PUT", body: { endsOn: to } }); window.location.reload() } catch (x) { setErr((x as Error).message); setSaving(false) }
   }
   return (
     <>
@@ -261,7 +262,7 @@ function Retention() {
           <label htmlFor="ends">새 끝나는 날 (최대 {day(max)})</label>
           <input id="ends" type="date" className="input" min={min} max={max} required value={to} onChange={e => setTo(e.target.value)} />
           {err && <p className="err" role="alert">{err}</p>}
-          <div className="acts"><button className="btn primary sm" disabled={!to}>늘리기</button><button type="button" className="btn ghost sm" onClick={() => setOpen(false)}>취소</button></div>
+          <div className="acts"><button className="btn primary sm" disabled={!to || saving}>늘리기</button><button type="button" className="btn ghost sm" onClick={() => setOpen(false)}>취소</button></div>
         </form>
       )}
     </>

@@ -44,18 +44,20 @@ export default function TeamTab() {
 
   const [failed, setFailed] = useState(false) // 하나라도 못 불러오면 0명·없음으로 보이지 않게 알린다
   const load = useCallback(() => {
-    const fail = () => setFailed(true)
-    api<Member[]>(`/teams/${t}/members`).then(m => { setMembers(m); setGot(true) }).catch(fail)
+    // R91: 다 받은 뒤 한 번에 정한다(다시 받기에 성공하면 앞의 실패 표시가 풀리게)
+    let bad = false; const fail = () => { bad = true }; const ps: Promise<unknown>[] = []
+    ps.push(api<Member[]>(`/teams/${t}/members`).then(m => { setMembers(m); setGot(true) }).catch(fail))
     api<Channel[]>(`/teams/${t}/channels`).then(setChannels).catch(() => {})
     api<{ workspace: string | null }>(`/teams/${t}/slack`).then(r => setSlack(r.workspace)).catch(() => {})
     // D11: 카톡은 마지막으로 올린 대화가 어디까지인지
     api<{ until: string | null }>(`/teams/${t}/sources/kakao`).then(x => setKakaoUntil(x.until ?? "")).catch(() => setKakaoUntil("?"))
     api<{ account: string; name: string }[]>(`/teams/${t}/accounts/unlinked`).then(setAccounts).catch(() => {})
-    api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(fail)
+    ps.push(api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(fail))
     // 정리 담당이 '정리 담당만'으로 되돌린 뒤의 403은 조용히(팀 정보만 다시 받는다)
     if (approver) api<typeof chat>(`/teams/${t}/chat-names`).then(setChat).catch(() => setChat([]))
-    if (approver) api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(x => { if (x instanceof ApiError && x.status === 403) { setPending([]); refreshTeam() } else fail() })
-    if (org) api<typeof reports>(`/teams/${t}/reports`).then(setReports).catch(fail)
+    if (approver) ps.push(api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(x => { if (x instanceof ApiError && x.status === 403) { setPending([]); refreshTeam() } else fail() }))
+    if (org) ps.push(api<typeof reports>(`/teams/${t}/reports`).then(setReports).catch(fail))
+    Promise.all(ps).then(() => setFailed(bad))
   }, [t, org, approver, refreshTeam])
   useEffect(() => { load() }, [load])
 
