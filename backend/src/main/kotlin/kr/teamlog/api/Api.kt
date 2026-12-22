@@ -22,6 +22,27 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+/**
+ * CSRF 두 번째 겹(S-04): 바꾸는 요청(POST·PUT·PATCH·DELETE)에 브라우저가 붙인 Origin(없으면 Referer)이
+ * 이 서버(Host·X-Forwarded-Host)나 화면 주소(teamlog.web-url)와 다르면 403. 둘 다 없으면(서버 간 호출·슬랙 이벤트) 통과
+ */
+@Component
+class SameOrigin(@Value("\${teamlog.web-url:/}") webUrl: String) : org.springframework.web.filter.OncePerRequestFilter() {
+    private val web = runCatching { java.net.URI(webUrl).let { if (it.host == null) null else "${it.host}:${port(it)}" } }.getOrNull()
+    private fun port(u: java.net.URI) = if (u.port > 0) u.port else if (u.scheme == "https") 443 else 80
+    override fun doFilterInternal(req: HttpServletRequest, res: jakarta.servlet.http.HttpServletResponse, chain: jakarta.servlet.FilterChain) {
+        if (req.method in setOf("POST", "PUT", "PATCH", "DELETE")) {
+            val from = (req.getHeader("Origin")?.takeIf { it != "null" } ?: req.getHeader("Referer"))
+                ?.let { runCatching { java.net.URI(it) }.getOrNull() }
+            val bad = req.getHeader("Origin") == "null" || (from != null && from.host != null && "${from.host}:${port(from)}" !in setOfNotNull(
+                // 포트는 확인할 Origin이 아니라 프록시가 알려 준 스킴에서(같은 호스트의 다른 포트를 통과시키지 않게)
+                web, req.getHeader("X-Forwarded-Host")?.let { h -> if (':' in h) h else "$h:${if ((req.getHeader("X-Forwarded-Proto") ?: req.scheme) == "https") 443 else 80}" }, "${req.serverName}:${req.serverPort}"))
+            if (bad) { res.sendError(403, "다른 사이트에서 보낸 요청이에요"); return }
+        }
+        chain.doFilter(req, res)
+    }
+}
+
 /** 요청한 사람(app_user.id). 컨트롤러 인자로 받는다 */
 data class Me(val userId: Long)
 
@@ -82,13 +103,32 @@ class Errors {
 
 class TooLarge : RuntimeException("올린 내용이 너무 커요(최대 10MB). 나눠서 올려 주세요")
 
-/** 본문 크기 제한: 카톡 파일도 10MB면 충분하다. ponytail: 길이를 안 밝힌(chunked) 요청은 못 막음, 앞단 프록시에서 막기 */
+/** 본문 크기 제한: 카톡 파일도 10MB면 충분하다. 길이를 밝히면 바로, 안 밝힌(chunked) 요청은 읽으면서 센다 */
 @Component
 class BodyLimit : org.springframework.web.filter.OncePerRequestFilter() {
+    private val max = 10L * 1024 * 1024
     override fun doFilterInternal(req: HttpServletRequest, res: jakarta.servlet.http.HttpServletResponse, chain: jakarta.servlet.FilterChain) {
         if (req.contentLengthLong > 10L * 1024 * 1024) { res.status = 413; res.contentType = "application/problem+json;charset=UTF-8"; res.writer.write("""{"status":413,"detail":"올린 내용이 너무 커요(최대 10MB). 나눠서 올려 주세요"}"""); return }
-        chain.doFilter(req, res)
+        chain.doFilter(if (req.contentLengthLong >= 0) req else Counted(req, max), res)
     }
+}
+
+/** 읽은 바이트를 세다 max를 넘으면 TooLarge(413) */
+private class Counted(req: HttpServletRequest, private val max: Long) : jakarta.servlet.http.HttpServletRequestWrapper(req) {
+    private val stream by lazy {
+        val inner = req.inputStream
+        object : jakarta.servlet.ServletInputStream() {
+            var n = 0L
+            private fun add(k: Int) { if (k > 0) { n += k; if (n > max) throw TooLarge() } }
+            override fun read(): Int = inner.read().also { if (it >= 0) add(1) }
+            override fun read(b: ByteArray, off: Int, len: Int): Int = inner.read(b, off, len).also { add(it) }
+            override fun isFinished() = inner.isFinished
+            override fun isReady() = inner.isReady
+            override fun setReadListener(l: jakarta.servlet.ReadListener) = inner.setReadListener(l)
+        }
+    }
+    override fun getInputStream(): jakarta.servlet.ServletInputStream = stream
+    override fun getReader() = java.io.BufferedReader(java.io.InputStreamReader(stream, characterEncoding ?: "UTF-8"))
 }
 
 /** 화면에 내보내는 팀원 모양(내부 사용자 id는 빼고): 승인 대기 목록에는 본인이 적은 이름, 팀원 목록에는 대화 속 이름 */

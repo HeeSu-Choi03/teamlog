@@ -26,10 +26,14 @@ class DataRequestService(private val db: JdbcClient) {
         require(teamHint.length <= 200 && chatName.length <= 50 && detail.length <= 2000) { "내용이 너무 길어요" }
         require(listOf(name, contact, teamHint, chatName).none { it.contains('\n') } && listOf(name, contact, teamHint, chatName, detail).none { hidden.containsMatchIn(it) }) { "쓸 수 없는 글자가 들어 있어요" }
         val key = mailKey(contact)
-        db.sql("select pg_advisory_xact_lock(hashtext(?))").param("data_request:$key").query { _, _ -> 1 }.list() // 동시에 보내도 3건을 넘지 않게
+        // 요청 전체를 한 잠금으로: 연락처별 3건과 전체 300건 상한이 동시에 보내도 넘지 않게(요청이 드물어 한 줄로 세워도 된다)
+        db.sql("select pg_advisory_xact_lock(hashtext('data_request'))").query { _, _ -> 1 }.list()
         val today = db.sql("select count(*) from data_request where lower(regexp_replace(trim(contact), '\\+[^@]*@', '@')) = ? and created_at > now() - interval '1 day'")
             .param(key).query(Long::class.java).single()
         check(today < 3) { "요청이 너무 많아요. 내일 다시 보내 주세요" }
+        // 연락처를 바꿔 가며 도배하지 못하게 전체 하루 상한(S-15). ponytail: IP별 한도는 요청에 IP를 남기게 되면
+        val all = db.sql("select count(*) from data_request where created_at > now() - interval '1 day'").query(Long::class.java).single()
+        check(all < 300) { "지금은 요청을 받을 수 없어요. 내일 다시 보내 주세요" }
         val due = LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(10)
         db.sql("insert into data_request(kind, name, contact, team_hint, chat_name, detail, due_on) values (?, ?, ?, ?, ?, ?, ?)")
             .params(kind, name.trim(), contact.trim(), teamHint.trim(), chatName.trim(), detail.trim(), due).update()
