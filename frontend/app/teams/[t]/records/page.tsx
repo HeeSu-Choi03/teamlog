@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { api, ApiError, arrowKeys, day, useMedia, isEnded, UPLOAD_CONSENT, type IngestResult, type Member, type Plan } from "@/lib/api"
@@ -311,6 +311,7 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
   const [people, setPeople] = useState<Member[]>([])
   const [skipOwn, setSkipOwn] = useState<number[]>([]) // '모르겠어요'로 넘긴 할 일
   const [owning, setOwning] = useState(false)
+  const owningRef = useRef(false) // 같은 순간 두 번 눌러도 한 번만
   useEffect(() => {
     // 둘 다 받아야 보인다(할 일을 못 받았는데 "새 할 일이 없어요"로 보이지 않게)
     Promise.all([api<Decision[]>(`/teams/${t}/decisions`), api<Item[]>(`/teams/${t}/board`)])
@@ -320,13 +321,13 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
   // C4 이 일은 누가 맡았나요: 정리 담당은 팀원을 고르고, 팀원은 '내가 할게요'만(담당 지정 권한과 같게)
   const org = team?.role === "ORGANIZER"
   async function own(x: Item, m: Member | "me") {
-    if (owning) return
-    setOwning(true)
+    if (owningRef.current) return
+    owningRef.current = true; setOwning(true)
     try {
       if (m === "me") await api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" })
       else await api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: m.id } })
-      toast("담당을 정했어요"); retry(k => k + 1)
-    } catch (e) { toast((e as Error).message) } finally { setOwning(false) }
+      toast("담당을 정했어요")
+    } catch (e) { toast((e as Error).message) } finally { owningRef.current = false; setOwning(false); retry(k => k + 1) } // 실패해도 다시 받아 다른 사람이 먼저 맡은 걸 보이게
   }
   // 이번 정리 중에 값이 바뀐 결정: 마지막 바뀐 시각(KST, 초까지)이 정리 시작 뒤
   const since = job.startedAt ? new Date(Date.parse(job.startedAt) + 9 * 3600e3).toISOString().slice(0, 19) : null

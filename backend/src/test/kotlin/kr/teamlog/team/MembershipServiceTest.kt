@@ -156,7 +156,7 @@ class MembershipServiceTest {
         assertEquals(listOf("지민" to false), svc.chatNames(team, harin).map { it["name"] to it["linked"] }) // A10 고를 이름
         svc.approve(team, harin, p, "지민")
         svc.requireApproved(team, third)
-        assertEquals(true, svc.chatNames(team, harin).single()["linked"])
+        assertEquals(0, svc.chatNames(team, harin).size) // 승인할 요청이 없으면 이름도 내주지 않는다
     }
 
     private fun joinHarin(): Long {

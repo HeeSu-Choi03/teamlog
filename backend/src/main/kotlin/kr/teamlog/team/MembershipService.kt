@@ -233,8 +233,12 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     /** A10 승인할 때 고를 대화 속 이름: 올린 대화의 작성자, 마지막 메시지 때(KST), 이미 팀원에 이어졌는지 */
     fun chatNames(teamId: Long, userId: Long): List<Map<String, Any?>> {
         requireApprover(teamId, userId)
+        // 승인할 요청이 있을 때만(팀원 승인 모드에서 들어오지 않은 사람의 활동 시각이 늘 보이지 않게), 내 메시지 빼기 한 이름은 빼고
+        if (db.sql("select count(*) from team_member where team_id = ? and status = 'PENDING'").param(teamId).query(Long::class.java).single() == 0L) return emptyList()
         return db.sql("""select m.author_name, max(m.at), exists (select 1 from team_member t where t.team_id = m.team_id and t.status = 'APPROVED' and t.chat_name = m.author_name)
-               from message m where m.team_id = ? and not m.excluded group by m.team_id, m.author_name order by max(m.at) desc limit 200""")
+               from message m where m.team_id = ? and not m.excluded
+                 and not exists (select 1 from opt_out o where o.team_id = m.team_id and o.chat_name = m.author_name)
+               group by m.team_id, m.author_name order by max(m.at) desc limit 200""")
             .param(teamId).query { rs, _ -> mapOf("name" to rs.getString(1), "lastAt" to rs.getObject(2, java.time.LocalDateTime::class.java), "linked" to rs.getBoolean(3)) }.list()
     }
 
