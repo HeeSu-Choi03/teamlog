@@ -339,11 +339,16 @@ class LedgerService(
         current(teamId, decisionId) // 결정 아님으로 뺀 결정은 근거도 없음
         // 나간·내보내진 사람: 대화 속 이름(normName)과 연결한 슬랙·디스코드 ID로 가린다(약속 보드의 "나간 팀원"과 같게)
         // 다시 요청해 기다리는(PENDING)·거절된 옛 팀원도 다시 승인되기 전까지는 가린다
-        val goneNames = db.sql("select chat_name from team_member where team_id = ? and status <> 'APPROVED' and chat_name is not null")
+        // R67: 같은 이름·같은 계정으로 지금 승인된 팀원이 있으면 그 사람 말이라 가리지 않는다
+        val approvedNames = db.sql("select chat_name from team_member where team_id = ? and status = 'APPROVED' and chat_name is not null")
             .param(teamId).query(String::class.java).list().filterNotNull().map { kr.teamlog.ingest.normName(it) }.toSet()
+        val goneNames = db.sql("select chat_name from team_member where team_id = ? and status <> 'APPROVED' and chat_name is not null")
+            .param(teamId).query(String::class.java).list().filterNotNull().map { kr.teamlog.ingest.normName(it) }.toSet() - approvedNames
         val goneIds = db.sql(
             """select a.provider || ':' || a.ext_id from member_account a join team_member m on m.id = a.member_id
-               where a.team_id = ? and m.status <> 'APPROVED'""",
+               where a.team_id = ? and m.status <> 'APPROVED'
+                 and not exists (select 1 from member_account x join team_member y on y.id = x.member_id
+                                 where x.team_id = a.team_id and y.status = 'APPROVED' and x.provider = a.provider and x.ext_id = a.ext_id)""",
         ).param(teamId).query(String::class.java).list().filterNotNull().toSet()
         return db.sql(
             """select m.author_name, to_char(m.at, 'YYYY-MM-DD"T"HH24:MI'),

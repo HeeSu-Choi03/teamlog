@@ -54,12 +54,16 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         return mapOf("state" to if (changed) "CHANGED" else "NONE")
     }
 
+    /** 요청 확인·취소는 바로 전 링크로도 된다(기다리는 사이 정리 담당이 링크를 새로 만들어도). 새 요청은 지금 링크로만 */
+    private fun teamOfAny(token: String) = db.sql("select id from team where invite_token = ? or invite_prev = ?").params(token, token).query(Long::class.java).list().firstOrNull()
+        ?: throw AccessDenied("이 링크는 더 쓸 수 없어요")
+
     private fun teamOf(token: String) = db.sql("select id from team where invite_token = ?").param(token).query(Long::class.java).list().firstOrNull()
         ?: throw AccessDenied("이 링크는 더 쓸 수 없어요")
 
     /** 링크로 들어온 사람의 요청 상태(A11 기다리는 중, A12 거절·내보내짐). 승인됐을 때만 팀 번호를 준다 */
     fun myRequest(token: String, userId: Long): Map<String, Any?> {
-        val teamId = teamOf(token)
+        val teamId = teamOfAny(token)
         val m = db.sql("select status, written_name, requested_at from team_member where team_id = ? and user_id = ?").params(teamId, userId)
             .query { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getObject(3, java.time.OffsetDateTime::class.java)) }.list().firstOrNull()
         return mapOf("status" to m?.first, "writtenName" to m?.second, "requestedAt" to m?.third, "teamId" to if (m?.first == "APPROVED") teamId else null)
@@ -82,7 +86,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     /** A11 요청 취소: 기다리는 요청만 */
     @Transactional
     fun cancelRequest(token: String, userId: Long) {
-        val teamId = teamOf(token)
+        val teamId = teamOfAny(token)
         // 취소 시각을 requested_at에 남겨 '취소한 뒤 한 시간'을 그때부터 센다
         db.sql("update team_member set status = 'LEFT', requested_at = now() where team_id = ? and user_id = ? and status = 'PENDING' returning id").params(teamId, userId)
             .query(Long::class.java).list().forEach { db.sql("delete from notice where member_id = ? and kind = 'JOIN_REQUEST'").param(it).update() }
@@ -205,9 +209,10 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         // D4 팀원이 승인할 때는 올린 대화에 있는 이름만: 남의 이름을 붙여 그 사람 메시지를 빼거나 확인하지 못하게(정리 담당은 그대로)
         if (by.role != "ORGANIZER") {
             require(db.sql("select count(*) from message where team_id = ? and author_name = ?").params(teamId, name).query(Long::class.java).single() > 0) { "올린 대화에 있는 이름으로 골라 주세요. 아직 대화가 없으면 정리 담당이 승인해요" }
-            // R65: 요청한 사람이 적은 이름과 같을 때만(부계정에 남의 이름을 붙이지 못하게). 다르면 정리 담당이 승인
-            val written = db.sql("select written_name from team_member where id = ? and team_id = ?").params(memberId, teamId).query(String::class.java).list().firstOrNull() ?: ""
-            require(kr.teamlog.ingest.normName(written) == kr.teamlog.ingest.normName(name)) { "요청한 사람이 적은 이름과 다른 이름은 정리 담당이 승인해요" }
+            // R67: 적은 이름은 본인 확인이 아니라, 팀원은 전에 이 사람에게 이어졌던 이름으로 다시 들어오는 것만 승인한다.
+            // 처음 잇는 이름은 정리 담당만(부계정에 남의 이름을 붙여 그 사람 메시지를 빼지 못하게)
+            val before = db.sql("select chat_name from team_member where id = ? and team_id = ?").params(memberId, teamId).query(String::class.java).list().firstOrNull()
+            require(before != null && kr.teamlog.ingest.normName(before) == kr.teamlog.ingest.normName(name)) { "처음 들어오는 사람은 정리 담당이 승인해요" }
             require(db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "메시지를 뺀 이름이라 정리 담당이 승인해요" }
         }
         // 같은 대화 속 이름의 승인된 팀원이 이미 있으면 유일 인덱스로 500이 나지 않게 먼저 409

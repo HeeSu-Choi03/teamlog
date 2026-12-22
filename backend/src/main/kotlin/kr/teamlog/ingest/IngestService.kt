@@ -251,8 +251,10 @@ class IngestService(
         // 같은 채널이 다른 글자로 두 번 연결되지 않게 형식을 좁힌다(디스코드: 앞 0 없는 숫자, 슬랙: 대문자 C·G·D로 시작)
         val ok = if (kind == "DISCORD") channel.matches(Regex("""[1-9]\d{16,19}""")) else channel.matches(Regex("""[CGD][A-Z0-9]{8,}"""))
         require(ok) { "채널 ID를 확인해 주세요(슬랙은 C로 시작하고, 디스코드는 숫자예요)" }
-        check(db.sql("select count(*) from $table where channel_id = ? and team_id <> ?").params(channel, teamId).query(Long::class.java).single() == 0L) { "다른 팀에 연결된 채널이에요" }
-        db.sql("insert into $table(team_id, channel_id) values (?, ?) on conflict do nothing").params(teamId, channel).update()
+        // 다른 팀이 같은 채널을 잡으면 유일 인덱스(V32)가 막는다(두 팀이 동시에 연결해도)
+        try {
+            db.sql("insert into $table(team_id, channel_id) values (?, ?) on conflict (team_id, channel_id) do nothing").params(teamId, channel).update()
+        } catch (e: org.springframework.dao.DuplicateKeyException) { throw IllegalStateException("다른 팀에 연결된 채널이에요") }
     }
 
     /**

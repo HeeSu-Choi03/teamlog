@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
+import { readText, transcriptText } from "@/lib/transcript"
 import { api, ApiError, arrowKeys, day, useMedia, isEnded, UPLOAD_CONSENT, type IngestResult, type Member, type Plan } from "@/lib/api"
 import { Check } from "@/components/Check"
 import { useTeam, useUploadsFrom } from "@/components/team"
@@ -250,12 +251,13 @@ export default function Records() {
           <div className="field"><label htmlFor="x">팀 밖 참석자 (선택)</label><input id="x" className="input" value={ext} onChange={e => setExt(e.target.value)} placeholder="교수님" /></div>
           <div className="field"><label htmlFor="mf">받아쓰기 파일 (선택)</label>
             <input id="mf" type="file" accept=".txt,.vtt,.srt,text/plain,text/vtt" className="input" style={{ paddingTop: 10 }} onChange={async e => {
-              const f = e.target.files?.[0]
+              const input = e.target, f = input.files?.[0]
+              input.value = "" // 같은 파일을 고쳐 다시 고를 수 있게
               if (!f) return
               if (f.size > 2_000_000) { setErr("2MB보다 작은 받아쓰기 파일만 올릴 수 있어요"); return }
-              // C2 자막 파일(vtt·srt)은 번호·시각 줄을 빼고 말만 남긴다
-              const lines = (await f.text()).replace(/^\uFEFF/, "").split(/\r?\n/)
-              setText(lines.filter(l => !/^WEBVTT/.test(l) && !/^\d+$/.test(l.trim()) && !/-->/.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim())
+              if (text.trim() && !window.confirm("받아쓰기 칸에 쓴 글을 이 파일 내용으로 바꿀까요?")) return
+              setErr(null)
+              setText(transcriptText(await readText(f), f.name))
             }} />
             <p className="help">받아쓰기 앱에서 내보낸 글(.txt, .vtt, .srt)을 고르면 아래 칸에 넣어요</p></div>
           <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>

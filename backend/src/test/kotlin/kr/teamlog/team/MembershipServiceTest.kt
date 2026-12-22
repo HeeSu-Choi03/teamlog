@@ -154,6 +154,8 @@ class MembershipServiceTest {
         val src = db.sql("insert into source(team_id, kind) values (?, 'PASTE') returning id").param(team).query(Long::class.java).single()
         db.sql("insert into message(team_id, source_id, msg_key, author_name, at, seq, body) values (?, ?, 'k1', '지민', now(), 1, '안녕')").params(team, src).update()
         assertEquals(listOf("지민" to false), svc.chatNames(team, harin).map { it["name"] to it["linked"] }) // A10 고를 이름
+        assertFailsWith<IllegalArgumentException> { svc.approve(team, harin, p, "지민") } // R67: 처음 잇는 이름은 정리 담당만
+        db.sql("update team_member set chat_name = '지민' where id = ?").param(p).update() // 전에 '지민'으로 있다 나간 사람이 다시 들어오는 경우
         svc.approve(team, harin, p, "지민")
         svc.requireApproved(team, third)
         assertEquals(0, svc.chatNames(team, harin).size) // 승인할 요청이 없으면 이름도 내주지 않는다

@@ -142,6 +142,7 @@ export default function TeamTab() {
               </div>
             </div>
           )})}
+          {!org && <div className="row sub" style={{ margin: 0 }}>처음 들어오는 사람은 정리 담당이 승인해요. 팀원은 전에 팀에 있던 사람만 다시 승인할 수 있어요</div>}
           {chat.length > 0 && <div className="row sub" style={{ margin: 0 }}>단톡 사람 {chat.length}명 중 {chat.filter(c => c.linked).length}명 들어옴{chat.some(c => !c.linked) ? `, 아직: ${chat.filter(c => !c.linked).slice(0, 5).map(c => c.name).join(", ")}${chat.filter(c => !c.linked).length > 5 ? " 등" : ""}` : ""}</div>}
         </div>
       </>}
