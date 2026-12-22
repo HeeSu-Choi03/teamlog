@@ -272,6 +272,7 @@ export default function Records() {
           <Check on={abroad} onClick={() => setAbroad(v => !v)}>정리를 위해 {chat ? "대화를" : "회의 내용을"} 해외 AI 서비스로 보내는 데 동의해요(국외 이전)</Check>
         </div>
         {err && <p className="err" role="alert">{err}</p>}
+        {!busy && !wait && (!text || !told || !abroad) && <p className="help mt">{!text ? (mode === "file" ? "파일을 고르고 " : "내용을 넣고 ") : ""}{!told || !abroad ? "위 두 가지에 체크하면 올릴 수 있어요" : "올릴 수 있어요"}</p>}
         <button className="btn primary block mt" disabled={busy || !text || !told || !abroad || wait}><Icon n="up" />{busy ? "올리는 중" : "올리기"}</button>
       </form>
       {result && <div className="info" role="status"><span>{result}</span></div>}

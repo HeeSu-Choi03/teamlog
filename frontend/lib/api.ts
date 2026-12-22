@@ -27,7 +27,9 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   else if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.body) }
   const method = opts.method ?? (body ? "POST" : "GET")
   if (method === "POST" && (path === "/auth/logout" || path === "/auth/withdraw")) forgetLedger() // 탈퇴 화면의 GET 조회는 저장본을 지우지 않는다
+  // 연결이 끊기면 브라우저 영어 문구(Failed to fetch) 대신
   const res = await fetch(`/api${path}`, { method, headers, body, credentials: "same-origin" })
+    .catch(() => { throw new Error("인터넷 연결을 확인하고 다시 해 주세요") })
   // 로그인 풀림(401)·동의 전(428)이면 그 화면으로 보내고, 이 호출은 끝내지 않는다(뒤 코드가 오류를 그리지 않게)
   const loginFlow = path.startsWith("/auth/email") || path.startsWith("/auth/kakao")
   const to = res.status === 401 && !loginFlow ? "/login" : res.status === 428 ? "/consent" : null

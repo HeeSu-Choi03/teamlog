@@ -118,6 +118,7 @@ export default function Record() {
         </div>
         {loadFail && <LoadError what="결정과 팀원을" retry={() => { setFailT(null); setTries(n => n + 1) }} />}
         {err && <p className="err" role="alert">{err}</p>}
+        {!busy && !loadFail && !wait && (!told || !abroad || !text.trim() || !name.trim() || !value.trim()) && <p className="help">메시지와 결정을 다 적고 두 가지 동의에 체크하면 기록할 수 있어요</p>}
         <div className="foot">
           <button type="button" className="btn" onClick={close}>취소</button>
           <button className="btn primary" disabled={busy || loadFail || wait || !told || !abroad || !text.trim() || !name.trim() || !value.trim()}>{busy ? "기록하는 중" : "기록하기"}</button>

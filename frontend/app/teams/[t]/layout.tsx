@@ -66,11 +66,11 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
   }, [t])
   const [tries, setTries] = useState(0)
   useEffect(() => {
-    const pick = (ts: Team[]) => { const mine = ts.find(x => String(x.id) === t); if (!mine) router.replace("/start"); else setTeam(mine) }
+    const pick = (ts: Team[]) => { const mine = ts.find(x => String(x.id) === t); if (!mine) router.replace("/start?gone=1"); else setTeam(mine) }
     const since = ledgerEpoch()
     api<Team[]>("/teams").then(ts => { saveLedger("ledger:teams", ts, since); pick(ts) }).catch(e => {
       // 로그인 끊김은 로그인으로, 팀이 없거나 권한이 없으면 시작으로. 서버 오류는 여기서 다시 시도하게(시작 화면도 같은 목록이라 또 실패한다)
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) { router.replace(e.status === 401 ? "/login" : "/start"); return }
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) { router.replace(e.status === 401 ? "/login" : "/start?gone=1"); return }
       // 서버에 닿지 못하면 이 탭에서 마지막으로 받은 팀 목록으로(로그아웃·401이면 forgetLedger가 지운다)
       try { const c = JSON.parse(sessionStorage.getItem("ledger:teams") ?? "null"); if (c) { pick(c); return } } catch {}
       setFailT(t)

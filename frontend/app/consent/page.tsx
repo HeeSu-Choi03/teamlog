@@ -48,6 +48,8 @@ export default function Consent() {
         <Check on={!!on.marketing} onClick={() => flip("marketing")}><span className="opt-l">선택</span> 새 기능 소식 받기</Check>
       </div>
       {err && <p className="err" role="alert">{err}</p>}
+      {!ready && <p className="help">필수 항목에 모두 동의해야 팀로그를 쓸 수 있어요. 쓰지 않으려면 로그아웃해 주세요</p>}
+      {!ready && <button className="btn ghost" onClick={() => api("/auth/logout", { method: "POST" }).catch(() => {}).finally(() => router.replace("/login"))}>로그아웃</button>}
       <div className="foot"><button className="btn primary" disabled={!ready || busy} onClick={agree}>동의하고 시작하기</button></div>
     </main>
   )
