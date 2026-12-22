@@ -77,6 +77,9 @@ class MembershipServiceTest {
         assertFailsWith<IllegalArgumentException> { svc.rename(team, minjae, "  ") }
         svc.rename(team, minjae, "  캡스톤 3조 (최종)  ")
         assertEquals("캡스톤 3조 (최종)", db.sql("select name from team where id = ?").param(team).query(String::class.java).single())
+        assertFailsWith<IllegalArgumentException> { svc.rename(team, minjae, "가".repeat(51)) }
+        db.sql("update team set deletion_scheduled_at = now() + interval '7 days' where id = ?").param(team).update()
+        assertFailsWith<IllegalStateException> { svc.rename(team, minjae, "다른 이름") } // R105: 삭제 예약 팀은 못 바꾼다
     }
 
     @Test

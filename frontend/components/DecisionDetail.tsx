@@ -125,8 +125,8 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
           <form onSubmit={e => { e.preventDefault(); if (mode === "fix") confirm(edit); else if (mode === "open") reopen(); else notDecision() }}>
             <h2 id="ed" style={{ marginTop: 0 }}>결정 고치기</h2>
             <div className="chips" style={{ flexWrap: "wrap", overflow: "visible" }} role="radiogroup" aria-label="어떻게 고칠까요" onKeyDown={arrowKeys}>
-              {([["fix", "내용 고치기"], ["not", "결정이 아니에요"], ["open", "아직 안 정했어요"]] as const).map(([k, l]) =>
-                <button type="button" key={k} role="radio" aria-checked={mode === k} tabIndex={mode === k ? 0 : -1} className={`chip${mode === k ? " on" : ""}`} onClick={() => setMode(k)}>{l}</button>)}
+              {([["fix", "내용 고치기"], ["not", "결정이 아니에요"], ["open", "아직 안 정했어요"]] as const).filter(([k]) => k !== "open" || dec.status !== "NEEDS_CHECK").map(([k, l]) => // R107: 이미 확인 필요면 되돌릴 게 없다
+                <button type="button" key={k} role="radio" aria-checked={mode === k} tabIndex={mode === k ? 0 : -1} className={`chip${mode === k ? " on" : ""}`} onClick={() => { setMode(k); setErr(null) }}>{l}</button>)}
             </div>
             {mode === "fix" && <div className="field"><label htmlFor="v">{dec.topic}</label><input id="v" className="input" data-autofocus="" maxLength={200} value={edit} onChange={e => setEdit(e.target.value)} />
               <p className="help">지금 내용은 &lsquo;이전&rsquo;으로 남고 고친 사람 이름이 붙어요</p></div>}

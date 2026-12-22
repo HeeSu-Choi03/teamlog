@@ -79,6 +79,7 @@ export default function TeamTab() {
   const [invite, setInvite] = useState<string | null>(null)
   const token = invite ?? team?.invite
   const link = typeof window !== "undefined" && token ? `${window.location.origin}/join/${token}` : ""
+  const copyLink = () => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast(team?.anyoneApproves ? "초대 링크를 복사했어요. 요청이 오면 팀 탭에서 승인할 수 있어요" : "초대 링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요. 정리 담당에게 링크를 받아 주세요")) // R106: 넓은 화면 메뉴에서도 쓴다
   // D3·D7 확인 창
   const [out, setOut] = useState<Member | null>(null)
   const [del, setDel] = useState(false); const [typed, setTyped] = useState("")
@@ -96,7 +97,8 @@ export default function TeamTab() {
           .map(([k, v]) => <Link key={k} href={`?s=${k}`} aria-current={sec === k ? "page" : undefined}>{v}
             {k === "members" && approver && pending.length > 0 && <span className="meta">승인 대기 {pending.length}</span>}
             {k === "reports" && !failed && <span className="meta">{reports.length}건</span>}</Link>)}
-        {team && <p className="sub">{team.name}<br />{org ? "정리 담당" : "팀원"}, {day(team.endsOn)}까지</p>}
+        {!org && link && !isEnded(team) && <button type="button" onClick={copyLink}>초대 링크 복사</button>}
+        {team && <p className="sub">{team.name}, {day(team.endsOn)}까지. 나는 {org ? "정리 담당" : "팀원"}</p>}
       </nav>}
       <div className="setmain">
       {sec ? <>
@@ -118,7 +120,7 @@ export default function TeamTab() {
           <Link className="row go" href="?s=members"><span>팀원</span><span className="meta">{failed || !got ? "" : `${members.length}명`}{!failed && approver && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
-          {!org && link && !isEnded(team) && <button className="row go" onClick={() => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast(team?.anyoneApproves ? "초대 링크를 복사했어요. 요청이 오면 팀 탭에서 승인할 수 있어요" : "초대 링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요. 정리 담당에게 링크를 받아 주세요"))}><span>초대 링크 복사</span><Icon n="chev" /></button>}
+          {!org && link && !isEnded(team) && <button className="row go" onClick={copyLink}><span>초대 링크 복사</span><Icon n="chev" /></button>}
           <Link className="row go" href="?s=import"><span>대화 가져오기</span><span className="meta">{[...new Set(channels.map(c => c.kind === "SLACK" ? "슬랙" : "디스코드"))].join(", ") || "연결 없음"}</span><Icon n="chev" /></Link>
         </div>
         <div className="list mt">
@@ -354,6 +356,7 @@ function TeamInfo() {
   const [ends, setEnds] = useState(team.endsOn)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [today] = useState(kstToday) // 렌더마다 시계를 읽지 않게
   const ro = isLocked(team)
   const max = team.extended ? team.endsOn : addDays(team.endsOn, 30)
   const changed = name.trim() !== team.name || ends !== team.endsOn
@@ -364,14 +367,14 @@ function TeamInfo() {
     try {
       if (name.trim() !== team.name) { await api(`/teams/${team.id}/name`, { method: "PUT", body: { name: name.trim() } }); renamed = true }
       if (ends !== team.endsOn) await api(`/teams/${team.id}/ends-on`, { method: "PUT", body: { endsOn: ends } })
-      toast("팀 정보를 바꿨어요"); refreshTeam()
+      setName(name.trim()); toast("팀 정보를 바꿨어요"); refreshTeam() // R105: 다듬어 저장된 이름을 칸에도
     } catch (x) { setErr(`${renamed ? "이름은 바꿨지만 끝나는 날은 못 바꿨어요. " : ""}${(x as Error).message}`); refreshTeam() } finally { setBusy(false) }
   }
   return (
     <form onSubmit={save}>
       <div className="field"><label htmlFor="tn">팀 이름</label><input id="tn" className="input" required maxLength={50} disabled={ro} value={name} onChange={e => setName(e.target.value)} /></div>
-      <div className="field"><label htmlFor="te">팀이 끝나는 날</label><input id="te" className="input" type="date" required disabled={ro} min={kstToday()} max={max} value={ends} onChange={e => setEnds(e.target.value)} />
-        <p className="help">{team.extended ? "끝나는 날은 이미 한 번 늘렸어요. 앞당길 수는 있어요" : "한 번, 30일까지 늘릴 수 있어요"}. 원문은 끝난 다음 날부터 30일 뒤 지워요</p></div>
+      <div className="field"><label htmlFor="te">팀이 끝나는 날</label><input id="te" className="input" type="date" required disabled={ro} min={today} max={max} value={ends} onChange={e => setEnds(e.target.value)} aria-describedby="te-help" />
+        <p className="help" id="te-help">{team.extended ? "끝나는 날은 이미 한 번 늘렸어요. 앞당길 수는 있어요" : "한 번, 30일까지 늘릴 수 있어요"}. 원문은 끝난 다음 날부터 30일 뒤 지워요</p></div>
       {err && <p className="err" role="alert">{err}</p>}
       {!ro && <button className="btn primary block mt2" disabled={busy || !changed || !name.trim()}>{busy ? "저장하는 중" : "저장"}</button>}
       {view}
