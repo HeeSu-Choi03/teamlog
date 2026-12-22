@@ -217,7 +217,7 @@ li+li>.row.note{border-top:1px solid var(--line)}
 @media (min-width:1024px){.app:has(.wide-todos)>.body,.app:has(.wide-todos)>.apphead{max-width:1120px}}
 .tbl{width:100%;border-collapse:collapse;font-size:15px}
 .tbl th{text-align:left;font-weight:500;font-size:13px;color:var(--ink-2);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
-.tbl td{padding:12px;border-top:1px solid var(--line);vertical-align:middle}
+.tbl td{padding:12px;border-top:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}
 .tbl tbody tr:first-child td{border-top:0}
 .tbl tr.on{background:var(--accent-weak)}
 .tbl td>.tag,.tbl td>span+.btn,.tbl td>.tag+.btn{margin-right:6px}

@@ -9,13 +9,13 @@ const MENU = [["/me", "내 계정"], ["/me/notifications", "알림"], ["/me/opt-
 export default function MeLayout({ children }: { children: React.ReactNode }) {
   const wide = useMedia("(min-width:1024px)")
   const path = usePathname()
-  if (!wide) return children
+  // CR#92: 폭이 바뀌어도 children 자리를 그대로 둬서 화면 상태(고른 팀 등)가 초기화되지 않게
   return (
-    <div className="mewrap">
-      <nav className="subnav" aria-label="내 계정">
+    <div className={wide ? "mewrap" : undefined} style={wide ? undefined : { display: "contents" }}>
+      {wide && <nav className="subnav" aria-label="내 계정">
         <Link className="brand" href="/">팀<span>로그</span></Link>
         {MENU.map(([h, l]) => <Link key={h} href={h} aria-current={path === h ? "page" : undefined}>{l}</Link>)}
-      </nav>
+      </nav>}
       {children}
     </div>
   )
