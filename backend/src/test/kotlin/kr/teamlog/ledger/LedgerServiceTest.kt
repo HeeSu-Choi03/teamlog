@@ -552,4 +552,50 @@ class LedgerServiceTest {
         runCatching { ledger.unconfirm(teamB, b, d) }; runCatching { ledger.dismiss(teamB, b, d) }; runCatching { ledger.reopen(teamB, b, d) }
         assertEquals("CONFIRMED", ledger.decisions(team, minjae).single().status)
     }
+
+    private fun person(n: String) = db.sql("insert into app_user(email, display_name) values (?, ?) returning id").params("p${System.nanoTime()}@ex.test", n).query(Long::class.java).single()
+    private fun mid(u: Long) = db.sql("select id from team_member where team_id = ? and user_id = ?").params(team, u).query(Long::class.java).single()
+
+    @Test
+    fun `기각한 결정 알림은 주제·값을 가리고, 삭제 예약 팀은 삭제 알림만, 오래된 알림과 참여 요청은 안 보인다`() {
+        val sy = person("서연"); members.requestJoin(team, sy, "서연"); members.approve(team, minjae, mid(sy), "서연")
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        val d = ledger.decisions(team, minjae).single()
+        ledger.confirm(team, minjae, d.id, d.value)
+        ledger.unconfirm(team, minjae, d.id); ledger.dismiss(team, minjae, d.id)
+        val c = notices.list(sy).single { it.kind == "CONFIRMED" }
+        assertEquals(null, c.topic); assertEquals(null, c.value)
+        // 팀원에게는 참여 요청이 안 보이고, 누구나 승인하는 팀이면 보인다
+        val dy = person("도윤"); members.requestJoin(team, dy, "도윤")
+        assertEquals(0, notices.list(sy).count { it.kind == "JOIN_REQUEST" })
+        db.sql("update team set anyone_approves = true where id = ?").param(team).update()
+        assertEquals(1, notices.list(sy).count { it.kind == "JOIN_REQUEST" })
+        // 30일 지난 알림은 목록에도 안 읽은 수에도 없다
+        db.sql("update notice set created_at = now() - interval '31 days' where team_id = ? and kind = 'CONFIRMED'").param(team).update()
+        assertEquals(0, notices.list(sy).count { it.kind == "CONFIRMED" })
+        val before = notices.unread(sy)
+        // 삭제 예약되면 삭제 알림만
+        db.sql("update team set deletion_scheduled_at = now() + interval '7 days' where id = ?").param(team).update()
+        db.sql("insert into notice(team_id, kind, actor_id, member_id) values (?, 'DELETION', ?, ?)").params(team, mid(minjae), mid(minjae)).update()
+        assertEquals(listOf("DELETION"), notices.list(sy).map { it.kind })
+        kotlin.test.assertTrue(notices.unread(sy) <= before + 1)
+    }
+
+    @Test
+    fun `팀원 승인은 전에 이어진 이름으로만, 빼기한 이름과 처음 보는 사람은 정리 담당이`() {
+        db.sql("update team set anyone_approves = true where id = ?").param(team).update()
+        val sy = person("서연"); members.requestJoin(team, sy, "서연"); members.approve(team, minjae, mid(sy), "서연")
+        val dy = person("도윤"); members.requestJoin(team, dy, "도윤")
+        assertEquals("처음 들어오는 사람은 정리 담당이 승인해요", kotlin.test.assertFailsWith<IllegalArgumentException> { members.approve(team, sy, mid(dy), "도윤") }.message)
+        kotlin.test.assertFailsWith<IllegalArgumentException> { members.approve(team, sy, mid(dy), "대화에없는이름") }
+        // 전에 하린으로 이어졌다가 다시 요청: 하린이 메시지를 뺐으면 팀원은 승인 못 하고 정리 담당은 한다
+        val hr = person("하린"); members.requestJoin(team, hr, "하린")
+        db.sql("update team_member set chat_name = '하린' where id = ?").param(mid(hr)).update()
+        db.sql("insert into opt_out(team_id, chat_name) values (?, '하린')").param(team).update()
+        val e = kotlin.test.assertFailsWith<IllegalArgumentException> { members.approve(team, sy, mid(hr), "하린") }
+        kotlin.test.assertTrue("메시지를 뺀 이름" in e.message!!)
+        members.approve(team, minjae, mid(hr), "하린")
+        members.approve(team, minjae, mid(dy), "도윤")
+        assertEquals(setOf("APPROVED"), db.sql("select status from team_member where id in (?, ?)").params(mid(hr), mid(dy)).query(String::class.java).list().toSet())
+    }
 }
