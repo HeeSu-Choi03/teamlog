@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { api, ApiError } from "@/lib/api"
+import { api, ApiError, jo } from "@/lib/api"
 
 type Preview = { state: "OPEN" | "ENDED" | "CHANGED" | "NONE"; name?: string; organizer?: string | null }
 type Mine = { status: "PENDING" | "APPROVED" | "REJECTED" | "REMOVED" | "LEFT" | null; writtenName: string | null; requestedAt: string | null; teamId: number | null }
@@ -72,7 +72,7 @@ export default function Join() {
   if (pre.state === "ENDED" && !(mine !== "guest" && mine?.status === "PENDING")) return (
     <main className="body plain" style={{ paddingTop: 56 }}>
       <h1>들어갈 수 없어요</h1>
-      <p className="sub">{team}은 끝났거나 지우기로 한 팀이에요</p>
+      <p className="sub">{team}{jo(team, "은", "는")} 끝났거나 삭제가 예약된 팀이에요</p>
       <div className="foot"><button className="btn primary" onClick={close}>닫기</button></div>
     </main>
   )

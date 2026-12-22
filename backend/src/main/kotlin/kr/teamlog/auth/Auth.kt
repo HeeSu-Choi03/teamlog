@@ -106,7 +106,8 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
         val rows = db.sql("select id, code_hash from login_code where email = ? and used_at is null and expires_at > now() order by created_at desc")
             .param(to).query { rs, _ -> rs.getLong(1) to rs.getString(2) }.list()
         val wrong = db.sql("select coalesce(sum(attempts), 0) from login_code where email = ? and created_at > now() - interval '15 minutes'").param(to).query(Long::class.java).single()
-        require(rows.isNotEmpty() && wrong < 5) { "인증 코드가 만료됐어요. 새 코드를 받아 주세요" }
+        require(wrong < 5) { "코드를 너무 많이 틀렸어요. 15분 뒤 새 코드를 받아 주세요" }
+        require(rows.isNotEmpty()) { "인증 코드가 만료됐어요. 새 코드를 받아 주세요" }
         val given = sha("$to:${code.trim()}").toByteArray()
         val hit = rows.firstOrNull { MessageDigest.isEqual(it.second.toByteArray(), given) }
         if (hit == null) {

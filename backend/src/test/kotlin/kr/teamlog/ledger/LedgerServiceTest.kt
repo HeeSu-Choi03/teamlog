@@ -284,7 +284,7 @@ class LedgerServiceTest {
         assertEquals(listOf("https://fcm.googleapis.com/fcm/send/s"), push.targets(notice("CONFIRMED"), true).map { it.endpoint }) // 조용한 시간 끔
         push.mute(team, other, true)
         assertEquals(emptyList(), push.targets(notice("CONFIRMED"), false).map { it.endpoint }) // 팀을 껐다
-        assertEquals("결정과 어긋난 말: 결정 → v", push.message(n)!!["body"])
+        assertEquals("확인된 결정과 다른 말이 나왔어요: 결정", push.message(n)!!["body"])
         push.mute(team, other, false)
         assertEquals(listOf("https://fcm.googleapis.com/fcm/send/m"), push.targets(notice("SUMMARIZED"), false).map { it.endpoint }) // 정리 끝은 올린 사람에게만
         kotlin.test.assertFailsWith<IllegalArgumentException> { push.setPrefs(other, listOf("NOPE"), true) }

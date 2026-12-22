@@ -32,7 +32,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         // 끝나는 날이 곧 지우는 날의 기준이라 상한을 둔다(학기 팀, 늘리기도 한 번 30일까지)
         require(!endsOn.isAfter(RetentionService.today().plusYears(1))) { "끝나는 날은 1년 안으로 정해 주세요" }
         require(name.trim().length in 1..50) { "팀 이름은 1~50자로 써 주세요" }
-        require(creatorName.trim().length in 1..30) { "단톡방 속 이름은 1~30자로 써 주세요" }
+        require(creatorName.trim().length in 1..30) { "대화 속 이름은 1~30자로 써 주세요" }
         val teamId = db.sql("insert into team(name, ends_on) values (?, ?) returning id").params(name.trim(), endsOn).query(Long::class.java).single()
         db.sql("insert into team_member(team_id, user_id, role, status, written_name, chat_name, decided_at) values (?, ?, 'ORGANIZER', 'APPROVED', ?, ?, now())")
             .params(teamId, creatorUserId, creatorName.trim(), creatorName.trim()).update()
@@ -72,7 +72,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         db.lockTeam(teamId)
         teamOf(token) // 잠금을 기다리는 사이 링크를 새로 만들었으면 옛 링크로는 받지 않는다(resetInvite도 같은 잠금)
         db.requireOpen(teamId)
-        check(db.sql("select deletion_scheduled_at is null from team where id = ?").param(teamId).query(Boolean::class.java).single()) { "지우기로 한 팀이라 들어갈 수 없어요" }
+        check(db.sql("select deletion_scheduled_at is null from team where id = ?").param(teamId).query(Boolean::class.java).single()) { "삭제가 예약된 팀이라 들어갈 수 없어요" }
         // 링크가 퍼져 요청이 쏟아져도 정리 담당 화면이 묻히지 않게
         val pending = db.sql("select count(*) from team_member where team_id = ? and status = 'PENDING' and user_id <> ?").params(teamId, userId).query(Long::class.java).single()
         check(pending < 30) { "승인을 기다리는 사람이 너무 많아요. 정리 담당에게 알려 주세요" }
@@ -258,7 +258,7 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     fun remove(teamId: Long, organizerUserId: Long, memberId: Long) {
         db.lockTeam(teamId)
         val me = requireOrganizer(teamId, organizerUserId)
-        require(memberId != me.id) { "자신은 내보낼 수 없어요. 나가기를 써 주세요" }
+        require(memberId != me.id) { "나 자신은 내보낼 수 없어요. 팀에서 나가려면 내 정보의 '팀 나가기'를 눌러 주세요" }
         val role = db.sql("select role from team_member where id = ? and team_id = ? and status = 'APPROVED'").params(memberId, teamId)
             .query { rs, _ -> rs.getString(1) }.list().firstOrNull() ?: throw IllegalArgumentException("팀원을 찾지 못했어요")
         if (role == "ORGANIZER" && organizers(teamId) == 1L) throw IllegalStateException("정리 담당은 한 명 이상 있어야 해요")

@@ -168,7 +168,7 @@ export default function Ledger() {
         </div>
       )}
 
-      {savedAt && <p className="sub mt">{day(new Date(savedAt + 9 * 36e5).toISOString())} {new Date(savedAt + 9 * 36e5).toISOString().slice(11, 16)}까지 받은 내용이에요. 확인·고치기는 연결된 뒤에 할 수 있어요</p>}
+      {savedAt && <p className="sub mt">{day(new Date(savedAt + 9 * 36e5).toISOString())} {new Date(savedAt + 9 * 36e5).toISOString().slice(11, 16)}까지 받은 내용이에요. 인터넷에 다시 연결되면 확인하고 고칠 수 있어요</p>}
       {err && (ds === null ? <LoadError msg={err} /> : <p className="err" role="alert">{err}</p>)}
       {ds === null && !err && <><div className="skel" /><div className="skel" /></>}
       {ds && ds.length === 0 && (

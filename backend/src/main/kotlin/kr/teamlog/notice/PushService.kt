@@ -158,7 +158,7 @@ class PushService(
             "JOIN_REQUEST" -> "참여 요청: $who" to "/teams/$t/team?s=members"
             "JOINED" -> "새 팀원: $who" to "/teams/$t/team?s=members"
             "SUMMARIZED" -> "정리 끝: 결정 ${rs.getInt(8)}개, 할 일 ${rs.getInt(9)}개" to "/teams/$t"
-            "PROPOSED" -> "결정과 어긋난 말: $topic → $value" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
+            "PROPOSED" -> "확인된 결정과 다른 말이 나왔어요: $topic" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
             "CONFIRMED" -> "확인된 결정: $topic $value" to (did?.let { "/teams/$t/d/$it" } ?: "/teams/$t")
             "RECHECK" -> "다시 확인할 할 일: $value ($topic 바뀜)" to "/teams/$t/todos"
             "DUE_SOON" -> "내일 마감: $value" to "/teams/$t/todos"

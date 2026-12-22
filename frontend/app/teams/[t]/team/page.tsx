@@ -11,7 +11,7 @@ import { Sheet } from "@/components/Sheet"
 import { LoadError } from "@/components/LoadError"
 
 type Channel = { kind: string; channel: string }
-const TITLE: Record<string, string> = { info: "팀 정보", members: "멤버", reports: "들어온 신고", invite: "초대 링크", import: "대화 가져오기", data: "팀 데이터", me: "내 정보" }
+const TITLE: Record<string, string> = { info: "팀 정보", members: "팀원", reports: "들어온 신고", invite: "초대 링크", import: "대화 가져오기", data: "팀 데이터", me: "내 정보" }
 
 /** D1 팀 탭 + D2 멤버·승인 + D3 내보내기 확인 + D4 초대 링크 + D11 대화 가져오기 연결 + D6 팀 데이터 + D7 삭제 예약 + P5 내 메시지 빼기 */
 export default function TeamTab() {
@@ -109,7 +109,7 @@ export default function TeamTab() {
       {!sec && <>
         <div className="list mt">
           {org && <Link className="row go" href="?s=info"><span style={{ minWidth: 0 }}>팀 정보<span className="sub" style={{ display: "block", margin: 0, overflowWrap: "anywhere" }}>{team?.name}, {team && day(team.endsOn)}까지</span></span><Icon n="chev" /></Link>}
-          <Link className="row go" href="?s=members"><span>멤버</span><span className="meta">{failed ? "" : `${members.length}명`}{!failed && approver && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
+          <Link className="row go" href="?s=members"><span>팀원</span><span className="meta">{failed ? "" : `${members.length}명`}{!failed && approver && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
           {!org && link && !isEnded(team) && <button className="row go" onClick={() => navigator.clipboard.writeText(link).then(() => toast(team?.anyoneApproves ? "링크를 복사했어요. 요청이 오면 팀 탭에서 승인할 수 있어요" : "링크를 복사했어요. 들어오면 정리 담당이 승인해요"), () => toast("복사하지 못했어요"))}><span>초대 링크 복사</span><Icon n="chev" /></button>}
@@ -163,9 +163,9 @@ export default function TeamTab() {
 
       {sec === "reports" && org && reports.length === 0 && <p className="sub">처리할 신고가 없어요</p>}
       {sec === "members" && <>
-      {approver && pending.length > 0 && <h2>멤버</h2>}
+      {approver && pending.length > 0 && <h2>팀원</h2>}
       {wide ? (
-        <div className="list"><table className="tbl" aria-label="멤버">
+        <div className="list"><table className="tbl" aria-label="팀원">
           <thead><tr><th>단톡 속 이름</th><th>적은 이름</th><th>역할</th><th>들어온 날</th>{org && <th><span className="sr-only">바꾸기</span></th>}</tr></thead>
           <tbody>{members.map(m => (
             <tr key={m.id}>
@@ -213,7 +213,7 @@ export default function TeamTab() {
       </>}
 
       {sec === "import" && <>
-      <p className="sub" style={{ marginTop: 0 }}>장부는 하나, 출처로 구분해요</p>
+      <p className="sub" style={{ marginTop: 0 }}>카톡·슬랙·디스코드에서 가져온 결정이 한 장부에 같이 쌓여요</p>
       <div className="list">
         <div className="stat"><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>카카오톡<span className="sub" style={{ display: "block", margin: 0 }}>{kakaoUntil === null ? " " : kakaoUntil === "?" ? "불러오지 못했어요" : kakaoUntil ? `${day(kakaoUntil)} ${kakaoUntil.slice(11, 16)}까지 올림` : "아직 올리지 않았어요"}</span></span>
           <Link className="btn sm" href={`/teams/${t}/records`}>올리기</Link></div>

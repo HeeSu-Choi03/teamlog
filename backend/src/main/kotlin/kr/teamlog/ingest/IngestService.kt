@@ -104,7 +104,7 @@ class IngestService(
     /** 동의 확인만(메시지 하나 기록처럼 따로 트랜잭션을 여는 곳에서) */
     fun requireConsent(teamId: Long, userId: Long, consent: String?, chat: Boolean) {
         members.requireApproved(teamId, userId)
-        require(consent == UPLOAD_CONSENT) { "올리기 전에 두 가지 모두 확인해 주세요" }
+        require(consent == UPLOAD_CONSENT) { "단톡에 미리 알렸는지와 해외 AI로 보내는 데 동의하는지 모두 체크해 주세요" }
         if (chat) {
             val (open, at) = db.sql("select noticed_at + interval '6 hours' <= now(), to_char((noticed_at + interval '6 hours') at time zone 'Asia/Seoul', 'FMMM\"월\" FMDD\"일\" HH24:MI') from team where id = ?")
                 .param(teamId).query { rs, _ -> (rs.getObject(1) as Boolean?) to rs.getString(2) }.single()
@@ -248,7 +248,7 @@ class IngestService(
         val table = when (kind) { "SLACK" -> "slack_channel"; "DISCORD" -> "discord_channel"; else -> throw IllegalArgumentException("모르는 채널 종류") }
         // 같은 채널이 다른 글자로 두 번 연결되지 않게 형식을 좁힌다(디스코드: 앞 0 없는 숫자, 슬랙: 대문자 C·G·D로 시작)
         val ok = if (kind == "DISCORD") channel.matches(Regex("""[1-9]\d{16,19}""")) else channel.matches(Regex("""[CGD][A-Z0-9]{8,}"""))
-        require(ok) { "채널 ID 형식이 아니에요" }
+        require(ok) { "채널 ID를 확인해 주세요(슬랙은 C로 시작하고, 디스코드는 숫자예요)" }
         db.sql("insert into $table(team_id, channel_id) values (?, ?) on conflict do nothing").params(teamId, channel).update()
     }
 
@@ -280,7 +280,7 @@ class IngestService(
         db.requireOpen(teamId)
         val scheduled = db.sql("select deletion_scheduled_at is not null from team where id = ?").param(teamId).query(Boolean::class.java).single()
         check(!scheduled) { "삭제가 예약된 팀이에요. 예약을 취소한 뒤 올려 주세요" }
-        check(!retention.rawExpired(teamId)) { "보관 기간이 지난 팀이에요" }
+        check(!retention.rawExpired(teamId)) { "보관 기간이 지나 원문을 지운 팀이라 더 올릴 수 없어요" }
     }
 
     /** 채널을 연결한 시각(연결이 없으면 null): 가져오기 앞뒤로 같아야 같은 연결이다 */

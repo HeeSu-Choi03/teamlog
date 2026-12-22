@@ -178,7 +178,7 @@ export default function Records() {
         </> : stop.code === "GAP" ? <>
           <h1 className="mt" id="stop" tabIndex={-1}>지난번 대화와 이어지지 않아요</h1>
           <p className="sub">{at(stop.from!)} ~ {at(stop.to!)} 사이 대화가 없어요</p>
-          <p className="mt">그 사이에 바뀐 결정은 장부에서 빠질 수 있어요</p>
+          <p className="mt">그 사이 바뀐 결정은 이번 정리에서 놓칠 수 있어요</p>
           {err && <p className="err" role="alert">{err}</p>}
           <div className="foot">
             <button className="btn" onClick={() => upload(undefined, "&gap=true")} disabled={busy}>{busy ? "올리는 중" : "빈틈 그대로 정리"}</button>

@@ -51,7 +51,7 @@ function OptOut() {
         <div className="field"><label htmlFor="team">팀</label>
           <select id="team" className="input" value={pick ?? ""} disabled={busy} onChange={e => { setP(null); setOk(false); setErr(null); setPick(Number(e.target.value)) }}>
             {pick == null && <option value="">팀을 골라 주세요</option>}
-            {teams.map(x => <option key={x.id} value={x.id}>{x.name} (단톡 이름: {x.chatName}){x.left ? " · 나간 팀" : ""}</option>)}
+            {teams.map(x => <option key={x.id} value={x.id}>{x.name} (대화 속 이름: {x.chatName}){x.left ? " · 나간 팀" : ""}</option>)}
           </select>
         </div>
         {pick == null ? <p className="info mt">이 팀에는 연결된 대화 속 이름이 없어요. 다른 팀을 골라 주세요</p>
