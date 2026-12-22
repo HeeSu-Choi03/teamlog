@@ -119,6 +119,8 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     fun requestJoin(teamId: Long, userId: Long, writtenName: String) {
         require(writtenName.isNotBlank()) { "이름을 적어 주세요" }
         require(writtenName.trim().length <= 30) { "이름은 30자까지 적어 주세요" }
+        // R148: 탈퇴와 겹치면 탈퇴가 끝날 때까지 기다렸다가 막는다(지운 계정이 대기 요청으로 되살아나지 않게)
+        check(db.sql("select 1 from app_user where id = ? and deleted_at is null for share").param(userId).query(Int::class.java).optional().isPresent) { "탈퇴한 계정이에요" }
         val existing = find(teamId, userId)
         if (existing != null && existing.status in setOf("APPROVED", "PENDING")) return
         // 다시 요청 도배 막기(정리 담당에게 알림이 쏟아지지 않게): 거절·내보내진 뒤 하루, 요청을 취소한 뒤 한 시간
