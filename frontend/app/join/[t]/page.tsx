@@ -51,16 +51,16 @@ export default function Join() {
   const next = encodeURIComponent(`/join/${token}`)
 
   if (loadErr) return (
-    <main className="body plain" style={{ paddingTop: 56 }}>
+    <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>팀 정보를 못 불러왔어요</h1>
       <button className="btn block mt2" onClick={load}>다시 불러오기</button>
     </main>
   )
-  if (!pre || mine === null && (pre.state === "OPEN" || pre.state === "ENDED")) return <main className="body plain" style={{ paddingTop: 56 }}><div className="skel" /><div className="skel" /></main>
+  if (!pre || mine === null && (pre.state === "OPEN" || pre.state === "ENDED")) return <main id="main" className="body plain" style={{ paddingTop: 56 }}><div className="skel" /><div className="skel" /></main>
 
   // A12b·없는 링크
   if (pre.state === "CHANGED" || pre.state === "NONE") return (
-    <main className="body plain" style={{ paddingTop: 56 }}>
+    <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>이 링크는 더 쓸 수 없어요</h1>
       <p className="sub">{pre.state === "CHANGED" ? "정리 담당이 초대 링크를 새로 만들었어요" : "링크 주소가 맞는지 확인해 주세요"}</p>
       {pre.state === "CHANGED" && <p className="mt">단톡 공지의 새 링크로 다시 들어와 주세요</p>}
@@ -70,7 +70,7 @@ export default function Join() {
 
   const team = pre.name ?? ""
   if (pre.state === "ENDED" && !(mine !== "guest" && mine?.status === "PENDING")) return (
-    <main className="body plain" style={{ paddingTop: 56 }}>
+    <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>들어갈 수 없어요</h1>
       <p className="sub">{team}{jo(team, "은", "는")} 끝났거나 삭제가 예약된 팀이에요</p>
       <div className="foot"><button className="btn primary" onClick={close}>닫기</button></div>
@@ -79,7 +79,7 @@ export default function Join() {
 
   // A8 로그인 전: 팀 이름과 정리 담당 이름만
   if (mine === "guest") return (
-    <main className="body plain" style={{ paddingTop: 56 }}>
+    <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>{team}<br />팀로그에 들어가기</h1>
       {pre.organizer && <p className="sub">{pre.organizer}님이 단톡 대화로 결정과 할 일을 정리해 두었어요</p>}
       <h2>들어가는 순서</h2>
@@ -104,7 +104,7 @@ export default function Join() {
   const m = mine!
   // A11 승인 기다리는 중
   if (m.status === "PENDING") return (
-    <main className="body plain" style={{ paddingTop: 56 }}>
+    <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>승인 요청을 보냈어요</h1>
       <p className="sub">{pre.state === "ENDED" ? "이 팀은 끝났거나 곧 지워져요. 승인돼도 읽기만 할 수 있어요" : "정리 담당이 승인하면 이 링크를 다시 열어 들어오면 돼요"}</p>
       <dl className="list kv mt">
@@ -123,7 +123,7 @@ export default function Join() {
 
   // A12 거절·내보내짐: 다시 요청하면 승인을 다시 받는다
   if ((m.status === "REJECTED" || m.status === "REMOVED") && !again) return (
-    <main className="body plain" style={{ paddingTop: 56 }}>
+    <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>{m.status === "REJECTED" ? "승인 요청이 거절됐어요" : "팀에서 내보내졌어요"}</h1>
       <p className="sub">{team}{m.writtenName ? `, 적은 이름 "${m.writtenName}"` : ""}</p>
       <p className="mt">{m.status === "REJECTED" ? "정리 담당이 단톡의 그 사람과 다르다고 봤어요" : "다시 요청하면 정리 담당이 승인해야 들어갈 수 있어요"}</p>
@@ -136,7 +136,7 @@ export default function Join() {
 
   // A9 내 이름 적기(처음, 나갔다 다시, 다시 요청)
   return (
-    <main className="body plain" style={{ paddingTop: 56 }}>
+    <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>단톡에서 쓰는 내 이름을 적어 주세요</h1>
       <p className="sub">단톡방에 보이는 이름 그대로 적어요</p>
       <form onSubmit={send}>

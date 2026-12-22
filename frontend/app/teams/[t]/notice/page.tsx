@@ -34,7 +34,7 @@ export default function Notice() {
   }
 
   return (
-    <main className="body">
+    <main id="main" className="body">
       <Link className="back" href={`/teams/${t}`}><Icon n="back" />닫기</Link>
       <h1 className="mt">대화를 올리기 전에<br />단톡방에 먼저 알려 주세요</h1>
       <h2>단톡방에 올릴 메시지</h2>

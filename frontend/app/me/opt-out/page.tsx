@@ -42,7 +42,7 @@ function OptOut() {
   }
 
   return (
-    <main className="body plain">
+    <main id="main" className="body plain">
       <Link className="back" href="/me"><Icon n="back" />내 계정</Link>
       <h1 className="mt">내 메시지 빼기</h1>
       {teams === null && (err ? <LoadError msg={err} /> : <div className="skel" />)}

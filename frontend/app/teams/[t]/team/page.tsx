@@ -84,7 +84,7 @@ export default function TeamTab() {
   async function exportLedger() { await act(() => downloadLedger(t, team?.name)) }
 
   return (
-    <main className={"body" + (wide ? " setgrid" : "")}>
+    <main id="main" className={"body" + (wide ? " setgrid" : "")}>
       {wide && <nav className="subnav" aria-label="팀 설정">
         {Object.entries(TITLE).filter(([k]) => (org || !["invite", "reports", "info"].includes(k)) && (k !== "reports" || reports.length > 0 || sec === "reports"))
           .map(([k, v]) => <Link key={k} href={`?s=${k}`} aria-current={sec === k ? "page" : undefined}>{v}
@@ -234,7 +234,7 @@ export default function TeamTab() {
             <span className="sub" style={{ marginTop: 0 }}>{c.kind === "SLACK" ? "슬랙" : "디스코드"} 채널 {c.channel}</span>
             <span style={{ display: "flex", gap: 4 }}>
               <button className="btn sm" disabled={isEnded(team)} onClick={() => act(async () => { const r = await api<{ added: number } | null>(`/teams/${t}/channels/${c.kind}/${c.channel}/sync`, { method: "POST" }); toast(r ? `새 메시지 ${r.added}개를 가져왔어요` : "새 메시지가 없어요") })}>가져오기</button>
-              {live && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/channels/${c.kind}/${c.channel}`, { method: "DELETE" }))} aria-label="채널 연결 해제"><Icon n="x" /></button>}
+              {live && <button className="btn sm" onClick={() => act(() => api(`/teams/${t}/channels/${c.kind}/${c.channel}`, { method: "DELETE" }))} aria-label={`${c.channel} 연결 해제`}><Icon n="x" /></button>}
             </span>
           </div>
         ))}

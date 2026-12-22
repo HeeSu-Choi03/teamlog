@@ -99,7 +99,7 @@ export default function TeamLayout({ children }: { children: React.ReactNode }) 
         {tabs.map(x => <Link key={x.label} href={x.href} className={`tab${x.on ? " on" : ""}`} aria-current={x.on ? "page" : undefined}><Icon n={x.n} />{x.label}</Link>)}
       </nav>
       {sw && <TeamSheet current={t} onClose={() => setSw(false)} />}
-      {team ? children : failed ? <div className="body"><LoadError what="팀을" retry={() => { setFailT(null); setTries(n => n + 1) }} /></div> : <div className="body"><div className="skel" /><div className="skel" /></div>}
+      {team ? children : failed ? <main id="main" className="body"><LoadError what="팀을" retry={() => { setFailT(null); setTries(n => n + 1) }} /></main> : <main id="main" className="body" aria-busy="true"><div className="skel" /><div className="skel" /></main>}
     </TeamRefresh.Provider></TeamCtx.Provider>
   )
 }

@@ -51,7 +51,7 @@ export default function Notifications() {
   }
 
   return (
-    <main className="body plain">
+    <main id="main" className="body plain">
       <button className="back" onClick={() => window.history.length > 1 ? router.back() : router.replace("/me")}><Icon n="back" />내 계정</button>
       <h1>알림</h1>
       <p className="sub">알림마다 팀 이름이 붙어요. 팀마다 끌 수 있어요</p>

@@ -26,7 +26,7 @@ export default function Share() {
   }
   useEffect(() => { Promise.resolve().then(load) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <main className="body plain">
+    <main id="main" className="body plain">
       <h1 className="mt">어느 팀에 기록할까요</h1>
       {text && <blockquote className="quote clamp">{text}</blockquote>}
       {failed ? (

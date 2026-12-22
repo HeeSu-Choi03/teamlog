@@ -17,12 +17,19 @@ data class Answer(val text: String, val decisionIds: List<Long>) {
  * - 원문 대화는 보내지 않는다(장부의 결정·바뀐 과정만)
  */
 @Service
-class AskService(private val ledger: LedgerService, private val llm: LlmClient) {
+class AskService(private val ledger: LedgerService, private val llm: LlmClient, private val db: org.springframework.jdbc.core.simple.JdbcClient) {
     private val json = jacksonMapperBuilder().disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build()
 
     fun ask(teamId: Long, userId: Long, question: String): Answer {
         require(question.isNotBlank() && question.length <= 200) { "질문은 200자까지 적어 주세요" }
-        return answer(ledger.decisions(teamId, userId), question) // decisions가 승인된 팀원인지 확인
+        val decisions = ledger.decisions(teamId, userId) // 승인된 팀원인지 확인
+        // R65 P3-6: AI 비용이 드는 호출이라 사람마다 하루 50번까지(장부가 비어 AI를 안 부르면 세지 않는다)
+        if (decisions.isNotEmpty()) {
+            val n = db.sql("insert into ask_use(user_id, day, n) values (?, ?, 1) on conflict (user_id, day) do update set n = ask_use.n + 1 returning n")
+                .params(userId, kr.teamlog.team.RetentionService.today()).query(Int::class.java).single()
+            check(n <= DAILY) { "물어보기는 하루 ${DAILY}번까지예요. 내일 다시 물어봐 주세요" }
+        }
+        return answer(decisions, question)
     }
 
     fun answer(decisions: List<LedgerDecision>, question: String): Answer {
@@ -46,6 +53,7 @@ class AskService(private val ledger: LedgerService, private val llm: LlmClient) 
     }
 
     companion object {
+        const val DAILY = 50
         val NOT_FOUND = Answer("장부에 없어요. 팀에 직접 물어봐 주세요.", emptyList())
 
         val SYSTEM = """

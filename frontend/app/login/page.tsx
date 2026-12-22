@@ -6,7 +6,7 @@ import { api, safePath } from "@/lib/api"
 const nextPath = () => safePath(new URLSearchParams(window.location.search).get("next"))
 
 /** A2 로그인 + A2b 인증 코드 */
-export default function Page() { return <Suspense fallback={<main className="body plain" style={{ paddingTop: 56 }}><h1>팀로그</h1></main>}><Login /></Suspense> }
+export default function Page() { return <Suspense fallback={<main id="main" className="body plain" style={{ paddingTop: 56 }}><h1>팀로그</h1></main>}><Login /></Suspense> }
 
 function Login() {
   const router = useRouter()
@@ -40,7 +40,7 @@ function Login() {
   }
 
   return (
-    <main className="body plain" style={{ paddingTop: 56 }}>
+    <main id="main" className="body plain" style={{ paddingTop: 56 }}>
       <h1>팀로그</h1>
       <p className="sub">단톡과 회의에서 바뀐 결정을 한곳에 모아요</p>
       {kakao && !sent && <p className="info mt" role="status">{kakao === "cancel" ? "카카오 로그인을 취소했어요. 다시 하거나 메일로 시작할 수 있어요" : "카카오 로그인을 마치지 못했어요. 다시 해 주세요"}</p>}
@@ -61,9 +61,11 @@ function Login() {
           <div className="field">
             <label htmlFor="code">{email}로 보낸 6자리 코드</label>
             <input id="code" className="input code6" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
-            {expired ? <p className="help" role="status">시간이 지났어요. 코드를 다시 받아 주세요</p>
-              : <p className="help">{`${Math.floor(left / 60)}분 ${String(left % 60).padStart(2, "0")}초 남았어요`}</p>}
-            {resent && !expired && <p className="help" role="status">새 코드를 보냈어요. 가장 최근 메일의 코드를 넣어 주세요</p>}
+            {!expired && <p className="help">{`${Math.floor(left / 60)}분 ${String(left % 60).padStart(2, "0")}초 남았어요`}</p>}
+            <div role="status">
+              {expired && <p className="help">시간이 지났어요. 코드를 다시 받아 주세요</p>}
+              {resent && !expired && <p className="help">새 코드를 보냈어요. 가장 최근 메일의 코드를 넣어 주세요</p>}
+            </div>
             <p className="help">메일이 안 보이면 스팸함도 확인해 주세요</p>
           </div>
           {err && <p className="err" role="alert">{err}</p>}

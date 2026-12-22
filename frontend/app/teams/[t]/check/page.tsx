@@ -53,12 +53,12 @@ export default function Check() {
     } finally { setBusy(false) }
   }
 
-  if (!list) return <main className="body">{err ? <LoadError msg={err} /> : <div className="skel" style={{ height: 160 }} />}</main>
+  if (!list) return <main id="main" className="body">{err ? <LoadError msg={err} /> : <div className="skel" style={{ height: 160 }} />}</main>
 
   if (!d) {
     const skipped = list.length - handled
     return (
-      <main className="body">
+      <main id="main" className="body">
         <h1 className="mt" id="card" tabIndex={-1}>{list.length ? "확인할 결정을 다 봤어요" : "확인할 결정이 없어요"}</h1>
         {skipped > 0 && <p className="sub">건너뛴 {skipped}개는 장부에 &quot;확인 필요&quot;로 남아 있어요</p>}
         <div className="foot"><Link className="btn primary block" href={`/teams/${t}`}>결정 장부 보기</Link></div>
@@ -68,7 +68,7 @@ export default function Check() {
 
   const ro = isEnded(team)
   return (
-    <main className="body">
+    <main id="main" className="body">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <Link className="back" href={`/teams/${t}`} aria-label="결정 장부"><Icon n="back" /><span aria-hidden>확인 필요 {i + 1} / {list.length}</span></Link>
         <button className="btn ghost sm" onClick={next} disabled={busy}>건너뛰기</button>

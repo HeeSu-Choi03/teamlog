@@ -35,7 +35,7 @@ export default function Consent() {
   }
 
   return (
-    <main className="body plain">
+    <main id="main" className="body plain">
       <h1 className="mt2">시작하기 전에<br />확인해 주세요</h1>
       <div className="list mt">
         <Check on={all} onClick={() => { const v = !all; setOn({ age14: v, terms: v, privacy: v, overseas: v, marketing: v }) }}><b>모두 동의</b></Check>

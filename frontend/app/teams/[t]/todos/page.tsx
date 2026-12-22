@@ -118,12 +118,12 @@ export default function Todos() {
   }
 
   return (
-    <main className={`body${wide && !mine ? " wide-todos" : ""}`}>
+    <main id="main" className={`body${wide && !mine ? " wide-todos" : ""}`}>
       {mine ? <>
         <h1 className="mt">{myName ? `${myName.chatName ?? myName.writtenName}님 할 일` : "내 할 일"}</h1>
         {until && <p className="sub">{day(until)} {until.slice(11, 16)} 대화까지</p>}
       </> : <h1 className="mt">할 일</h1>}
-      <div className="seg" role="tablist" onKeyDown={arrowKeys}>
+      <div className="seg" role="tablist" aria-label="할 일 보기" onKeyDown={arrowKeys}>
         <button role="tab" aria-selected={mine} tabIndex={mine ? 0 : -1} className={mine ? "on" : ""} onClick={() => { setMine(true); setAdding(false) }}>내 할 일</button>
         <button role="tab" aria-selected={!mine} tabIndex={mine ? -1 : 0} className={!mine ? "on" : ""} onClick={() => { setMine(false); setAdding(false) }}>팀 전체</button>
       </div>

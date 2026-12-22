@@ -60,7 +60,7 @@ export default function Notices() {
   ] : []
 
   return (
-    <main className="body plain">
+    <main id="main" className="body plain">
       <button className="back" onClick={() => history.length > 1 ? router.back() : router.push("/")}><Icon n="back" />닫기</button>
       <h1>알림</h1>
       <Link className="row go list mt" href="/me/notifications"><span>휴대폰으로도 받기</span><Icon n="chev" /></Link>

@@ -357,7 +357,7 @@ class LedgerService(
                from decision_evidence e join decision d on d.id = e.decision_id join message m on m.id = e.message_id
                left join source s on s.id = m.source_id
                left join team_member u on u.id = s.uploaded_by and u.status = 'APPROVED'
-               where d.team_id = ? and d.id = ? and m.team_id = d.team_id and not m.excluded and m.body is not null
+               where d.team_id = ? and d.id = ? and d.status <> 'DISMISSED' and m.team_id = d.team_id and not m.excluded and m.body is not null
                order by m.at desc, m.seq desc limit 50""",
         ).params(teamId, decisionId).query { rs, _ ->
             @Suppress("UNCHECKED_CAST")

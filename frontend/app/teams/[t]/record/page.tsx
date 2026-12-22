@@ -63,15 +63,15 @@ export default function Record() {
   }
 
   if (onlyEvidence) return (
-    <main className="body plain">
+    <main id="main" className="body plain">
       <h1 className="mt">근거로만 붙였어요</h1>
       <p className="sub">그 뒤에 말한 값이 이미 있어서 결정 값은 그대로예요</p>
       <Link className="btn primary block mt" href={`/teams/${t}/d/${onlyEvidence}`}>결정 보기</Link>
     </main>
   )
-  if (team?.ended) return <main className="body"><p className="sub mt">끝난 팀이라 기록할 수 없어요</p></main>
+  if (team?.ended) return <main id="main" className="body"><p className="sub mt">끝난 팀이라 기록할 수 없어요</p></main>
   return (
-    <main className="body plain">
+    <main id="main" className="body plain">
       <button className="back" onClick={close}><Icon n="back" />닫기</button>
       <h1>결정으로 기록</h1>
       <form onSubmit={save}>

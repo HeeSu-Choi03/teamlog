@@ -8,7 +8,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ko">
-      <body><div className="app">{children}</div><ServiceWorker /></body>
+      <body><a className="skip" href="#main">본문으로 건너뛰기</a><div className="app">{children}</div><ServiceWorker /></body>
     </html>
   )
 }

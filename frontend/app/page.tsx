@@ -22,7 +22,7 @@ export default function Home() {
       api<Team[]>("/teams").then(ts => router.replace(ts.length === 1 ? `/teams/${ts[0].id}` : "/start")).catch(() => router.replace("/start"))
     }).catch(() => setGuest(true))
   }, [router])
-  if (down) return <main className="body plain" style={{ paddingTop: 56 }}><h1>팀로그</h1><LoadError /></main>
+  if (down) return <main id="main" className="body plain" style={{ paddingTop: 56 }}><h1>팀로그</h1><LoadError /></main>
   if (!guest) return <div className="body plain landing"><div className="skel" style={{ marginTop: 80 }} /></div>
   return <Landing />
 }
@@ -41,7 +41,7 @@ function Landing() {
     setBad(true)
   }
   return (
-    <main className="body plain landing">
+    <main id="main" className="body plain landing">
       <header className="land-head">
         <div className="brand">팀<span>로그</span></div>
         <nav className="land-nav" aria-label="시작">

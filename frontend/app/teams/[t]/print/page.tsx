@@ -18,10 +18,10 @@ export default function PrintLedger() {
   }, [t])
   useEffect(() => { if (data && team) { const id = setTimeout(() => window.print(), 300); return () => clearTimeout(id) } }, [data, team])
 
-  if (err) return <main className="body"><p className="err" role="alert">{err}</p></main>
-  if (!data || !team) return <main className="body"><div className="skel" /></main>
+  if (err) return <main id="main" className="body"><p className="err" role="alert">{err}</p></main>
+  if (!data || !team) return <main id="main" className="body"><div className="skel" /></main>
   return (
-    <main className="body print">
+    <main id="main" className="body print">
       <div className="noprint info mt"><span>인쇄 창에서 &lsquo;PDF로 저장&rsquo;을 고르세요</span><button className="btn sm" onClick={() => window.print()}>다시 열기</button></div>
       <h1>{team.name} 결정 장부</h1>
       <p className="sub">{day(kstToday())} 기준, {day(team.endsOn)}까지인 팀</p>

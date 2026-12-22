@@ -126,7 +126,7 @@ export default function Ledger() {
   }
 
   return (
-    <main className="body">
+    <main id="main" className="body">
       <h1 className="sr-only">결정</h1>
       {gaps.map(g => <div key={g.from} className="info mt"><span>{md(g.from)}~{md(g.to)} 대화가 빠졌어요</span></div>)}
       {isEnded(team) && <>
@@ -150,7 +150,7 @@ export default function Ledger() {
       </form>
       <div aria-live="polite">{answer && <AnswerCard t={t} answer={answer} ds={ds ?? []} hide={hide} />}</div>
 
-      <div className="chips" role="tablist" onKeyDown={arrowKeys}>
+      <div className="chips" role="tablist" aria-label="결정 거르기" onKeyDown={arrowKeys}>
         {([["all", "전체"], ["check", hide ? "바뀌었을 수 있어요" : "확인 필요"], ["changed", "바뀐 것"], ["mine", "내 관련"]] as const).filter(([k]) => (!hide || k !== "check" || clashes.length > 0) && (k !== "mine" || myDs.length > 0)).map(([k, l]) =>
           <button key={k} role="tab" aria-selected={fe === k} tabIndex={fe === k ? 0 : -1} className={`chip${fe === k ? " on" : ""}`} onClick={() => setF(k)}>{l} {ds ? count(k) : ""}</button>)}
       </div>

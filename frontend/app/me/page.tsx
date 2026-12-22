@@ -21,7 +21,7 @@ export default function MyAccount() {
   )
 
   return (
-    <main className="body plain">
+    <main id="main" className="body plain">
       <button className="back" onClick={() => router.back()}><Icon n="back" />닫기</button>
       {!me ? (err ? <LoadError msg={err} /> : <div className="skel" />) : <>
         <div className="mt" style={{ display: "flex", gap: "var(--s3)", alignItems: "center" }}>

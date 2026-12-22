@@ -164,6 +164,8 @@ dialog.sheet>.sheet-body{padding:20px 16px calc(16px + env(safe-area-inset-botto
 .tag.prev{text-decoration:none;display:inline-block;margin-right:6px;font-size:12px;padding:0 6px;background:var(--surface)}
 .foot.col{border-top:1px solid var(--line)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:8px;top:-60px;z-index:100;padding:12px 16px;background:var(--surface,#fff);border-radius:8px}
+.skip:focus{top:8px}
 /* D9 끝난 팀 */
 .ended{background:var(--warn-bg);color:var(--warn-ink);font-size:14px;padding:10px 16px;margin:0}
 .kv .row{display:flex;justify-content:space-between;gap:12px;margin:0}

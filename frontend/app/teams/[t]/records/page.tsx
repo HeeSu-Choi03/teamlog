@@ -128,7 +128,7 @@ export default function Records() {
   if (job && watch && job.status === "DONE") return <Result t={t} job={job} onClose={() => { setWatch(false); setResult(null) }} />
   if (job && watch && job.status !== "DONE") {
     if (job.status === "FAILED") return (
-      <main className="body">
+      <main id="main" className="body">
         <h1 className="mt" id="stop" tabIndex={-1}>정리를 끝내지 못했어요</h1>
         <p className="sub">메시지 {job.total.toLocaleString()}개 중 {job.done.toLocaleString()}개까지 읽었어요</p>
         <p className="mt">다시 시도하면 읽은 곳 다음부터 이어서 해요</p>
@@ -142,7 +142,7 @@ export default function Records() {
     const range = job.firstAt && job.lastAt ? ` (${md(job.firstAt)} ~ ${md(job.lastAt)})` : ""
     const steps = [`메시지 읽기${range}`, `참여자 ${job.authors}명 찾기`, job.step === 3 && job.total ? `결정과 할 일 찾는 중 (${job.done.toLocaleString()}/${job.total.toLocaleString()})` : "결정과 할 일 찾기", "바뀐 결정 이어 붙이기"]
     return (
-      <main className="body">
+      <main id="main" className="body">
         <h1 className="mt" id="stop" tabIndex={-1}>대화를 정리하고 있어요</h1>
         <p className="sub">{job.total ? `메시지 ${job.total.toLocaleString()}개, ` : ""}화면을 떠나도 계속 정리해요</p>
         <p className="sr-only" aria-live="polite">{["메시지 읽는 중", "참여자 찾는 중", "결정과 할 일 찾는 중", "바뀐 결정 이어 붙이는 중"][job.step - 1] ?? ""}</p>
@@ -160,7 +160,7 @@ export default function Records() {
   if (stop) {
     const [title, why] = B3[stop.code] ?? []
     return (
-      <main className="body">
+      <main id="main" className="body">
         {title ? <>
           <h1 className="mt" id="stop" tabIndex={-1}>{title}</h1>
           {fileName && <p className="sub">올린 파일: {fileName}</p>}
@@ -205,11 +205,11 @@ export default function Records() {
   }
 
   return (
-    <main className="body">
+    <main id="main" className="body">
       <h1 className="mt">대화 올리기</h1>
       {isEnded(team) ? <p className="sub">끝난 팀이라 더 올리거나 정리할 수 없어요</p> : <>
       {plan && <p className="sub">{plan.plan === "PAID" ? "결제한 팀이에요" : plan.billing ? `무료로 ${Math.max(0, plan.freeLimit - plan.used)}번 더 올릴 수 있어요` : `지금은 무료로 쓰는 기간이에요 (${plan.used}번 올림)`}</p>}
-      <div className="seg" role="tablist" onKeyDown={arrowKeys}>
+      <div className="seg" role="tablist" aria-label="올리는 방식" onKeyDown={arrowKeys}>
         {([["file", "카톡 파일"], ["paste", "붙여넣기"], ["meeting", "회의 기록"]] as const).map(([k, l]) =>
           <button key={k} role="tab" aria-selected={mode === k} tabIndex={mode === k ? 0 : -1} className={mode === k ? "on" : ""} onClick={() => { setMode(k); setText(""); setFileName(""); setErr(null); setTold(false); setAbroad(false) }}>{l}</button>)}
       </div>
@@ -369,7 +369,7 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
   </>
 
   return (
-    <main className="body">
+    <main id="main" className="body">
       {job.first ? <>
         <h1 className="mt" id="stop" tabIndex={-1}>정리가 끝났어요</h1>
         <p className="sub">{team?.name ? `${team.name}, ` : ""}메시지 {job.total.toLocaleString()}개</p>

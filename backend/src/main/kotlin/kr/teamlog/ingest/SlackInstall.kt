@@ -111,6 +111,11 @@ class SlackInstallService(
         return row.first to row.second
     }
 
+    private fun requireConnected(table: String, teamId: Long, channel: String) {
+        val n = db.sql("select count(*) from $table where team_id = ? and channel_id = ?").params(teamId, channel).query(Long::class.java).single()
+        if (n == 0L) throw kr.teamlog.team.AccessDenied("팀에 연결된 채널이 아니에요")
+    }
+
     /** 가져오기는 채널마다 1분에 한 번(외부 호출 한도·남용) */
     private fun gate(teamId: Long, kind: String, channel: String) {
         val n = db.sql("""insert into sync_gate(team_id, kind, channel_id, last_at) values (?, ?, ?, now())
@@ -142,6 +147,7 @@ class SlackInstallService(
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             val me = members.requireOrganizer(teamId, userId) // 그사이 역할이 바뀌었으면 저장하지 않는다
+            db.requireOpen(teamId) // 설치하는 사이 끝났거나 삭제가 예약됐으면 저장하지 않는다
             // 다른 워크스페이스로 바꾸면 예전 채널 연결·위치는 의미가 없다: 지운다(가져온 대화는 남음)
             val before = db.sql("select workspace_id from slack_install where team_id = ?").param(teamId).query(String::class.java).list().firstOrNull()
             if (before != null && before != grant.workspaceId) db.sql("delete from slack_channel where team_id = ?").param(teamId).update()
@@ -185,6 +191,7 @@ class SlackInstallService(
         tx.executeWithoutResult {
             db.lockTeam(teamId)
             members.requireOrganizer(teamId, userId)
+            db.requireOpen(teamId)
             val before = db.sql("select guild_id from discord_install where team_id = ?").param(teamId).query(String::class.java).list().firstOrNull()
             if (before != null && before != guild) db.sql("delete from discord_channel where team_id = ?").param(teamId).update()
             db.sql("insert into discord_install(team_id, guild_id) values (?, ?) on conflict (team_id) do update set guild_id = excluded.guild_id, created_at = now()").params(teamId, guild).update()
@@ -196,6 +203,7 @@ class SlackInstallService(
         members.requireApproved(teamId, userId)
         val sealed = db.sql("select token_enc from slack_install where team_id = ?").param(teamId).query(String::class.java).list().firstOrNull()
             ?: throw IllegalStateException("먼저 슬랙을 연결해 주세요")
+        requireConnected("slack_channel", teamId, channel) // 연결 안 된 아무 문자열로 한도 행을 만들지 않게
         gate(teamId, "SLACK", channel)
         return ingest.syncSlack(teamId, userId, channel, slackApi(box().open(sealed)))
     }
@@ -206,6 +214,7 @@ class SlackInstallService(
         members.requireApproved(teamId, userId)
         val guild = db.sql("select guild_id from discord_install where team_id = ?").param(teamId).query(String::class.java).list().firstOrNull()
             ?: throw IllegalStateException("먼저 디스코드 봇을 팀 서버에 초대해 주세요")
+        requireConnected("discord_channel", teamId, channel) // 연결된 채널만 외부 API를 부른다(봇 한도는 모든 팀 공용)
         val api = discordApi(discordToken)
         // 봇 하나를 모든 팀이 같이 쓴다: 이 팀이 초대한 서버의 채널만
         if (api.guildOf(channel) != guild) throw kr.teamlog.team.AccessDenied("이 팀이 연결한 디스코드 서버의 채널이 아니에요")
