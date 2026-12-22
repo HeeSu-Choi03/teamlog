@@ -141,7 +141,8 @@ class LedgerService(
                 // 우리 쪽 버그(스키마·제약)일 수 있어 남긴다. 메시지에는 SQL 값이 들어갈 수 있어 종류만
                 failed++; log.error("정리 조각 실패(저장) team={}: {}", teamId, e.javaClass.simpleName); false
             }
-            if (ok) { p = p.copy(done = p.done + planned.size); progress(p) } // 진행 기록은 조각 성공·실패와 따로
+            if (ok) p = p.copy(done = p.done + planned.size)
+            progress(p) // 실패 조각에서도 불러 작업이 살아 있다고 남긴다(멈춤 판정·같이 도는 두 번째 작업 막기)
         }
         progress(p.copy(step = 4))
         // 새로 생긴 결정·할 일이 있을 때만 알린다

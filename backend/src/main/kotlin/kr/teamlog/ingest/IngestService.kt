@@ -491,7 +491,8 @@ class IngestService(
     /** D11: 카톡으로 올린 대화가 어디까지인지(KST, 없으면 null). 최근 50개 목록에 기대지 않는다 */
     fun kakaoUntil(teamId: Long, userId: Long): String? {
         members.requireApproved(teamId, userId)
-        return db.sql("select to_char(max(covered_until) at time zone 'Asia/Seoul', 'YYYY-MM-DD\"T\"HH24:MI') from source where team_id = ? and kind in ('KAKAO_FILE', 'PASTE')")
+        // 메시지 시각(KST 벽시계 timestamp) 기준: 서버 시간대와 상관없이 '정리 안 할 새 대화 없음'의 until과 같은 기준
+        return db.sql("select to_char(max(m.at), 'YYYY-MM-DD\"T\"HH24:MI') from message m join source s on s.id = m.source_id where s.team_id = ? and s.kind in ('KAKAO_FILE', 'PASTE')")
             .param(teamId).query(String::class.java).list().firstOrNull()
     }
 

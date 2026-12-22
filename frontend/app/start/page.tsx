@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { api, ApiError, day, type Team } from "@/lib/api"
+import { addDays, api, ApiError, day, kstToday, type Team } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 
 /** A4 시작 방법 + A5 팀 만들기 + A4b 팀 링크 붙여넣기 + B11 팀 전환 */
@@ -65,7 +65,7 @@ export default function Start() {
         <div className="field"><label htmlFor="n">팀 이름</label><input id="n" className="input" required maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder="도시재생 캡스톤 3조" /></div>
         <div className="field"><label htmlFor="m">단톡방에서 내 이름</label><input id="m" className="input" required maxLength={30} value={me} onChange={e => setMe(e.target.value)} />
           <p className="help">단톡방에 보이는 이름 그대로 적어 주세요. 내 말을 찾는 데 써요</p></div>
-        <div className="field"><label htmlFor="e">팀이 끝나는 날</label><input id="e" className="input" type="date" required value={ends} onChange={e => setEnds(e.target.value)} /></div>
+        <div className="field"><label htmlFor="e">팀이 끝나는 날</label><input id="e" className="input" type="date" required min={kstToday()} max={addDays(kstToday(), 365)} value={ends} onChange={e => setEnds(e.target.value)} /></div>
         {/* A5: 서버(RetentionService)와 같은 규칙. 날짜는 만든 뒤 팀 데이터 화면에서 서버가 계산해 보여 준다 */}
         <h2>지우는 때</h2>
         <dl className="list kv">
