@@ -93,7 +93,7 @@ class Errors {
     @ExceptionHandler fun other(e: Exception): ProblemDetail {
         if (e is org.springframework.web.ErrorResponse) return e.body // 잘못된 JSON·없는 경로 등은 스프링이 정한 코드 그대로
         log.error("처리 못 한 오류: {}", e.javaClass.name, e)
-        return pd(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 문제가 생겼어요. 다시 해 주세요")
+        return pd(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 문제가 생겼어요. 조금 뒤 다시 해 주세요")
     }
     @ExceptionHandler fun auth(e: Unauthenticated) = pd(HttpStatus.UNAUTHORIZED, e)
     @ExceptionHandler fun consent(e: kr.teamlog.auth.NeedConsent) = pd(HttpStatus.PRECONDITION_REQUIRED, e)

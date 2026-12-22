@@ -40,7 +40,7 @@ class PushService(
     fun subscribe(userId: Long, endpoint: String, p256dh: String, auth: String) {
         if (!ready()) throw NotReady("푸시 알림은 준비 중이에요")
         val u = runCatching { URI(endpoint) }.getOrNull()
-        require(u != null && u.scheme == "https" && u.port in listOf(-1, 443) && pushHostOk(u.host) && endpoint.length <= 1000) { "구독 주소가 맞지 않아요" }
+        require(u != null && u.scheme == "https" && u.port in listOf(-1, 443) && pushHostOk(u.host) && endpoint.length <= 1000) { "이 기기에서는 알림을 켤 수 없어요" }
         require(runCatching { WebPush.publicKey(WebPush.unb64(p256dh)) }.isSuccess && runCatching { WebPush.unb64(auth).size == 16 }.getOrDefault(false) &&
             // 곡선 밖 점처럼 키 형식만 맞는 값은 실제로 암호화해 봐야 걸러진다
             runCatching { WebPush.encrypt(ByteArray(1), WebPush.unb64(p256dh), WebPush.unb64(auth)) }.isSuccess) { "구독 키가 맞지 않아요" }

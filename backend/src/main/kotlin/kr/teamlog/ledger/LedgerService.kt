@@ -331,7 +331,7 @@ class LedgerService(
     /** 이 팀의 결정이면 지금 값, 아니면 다른 팀 결정과 없는 결정을 같은 오류로 */
     private fun current(teamId: Long, decisionId: Long): String =
         db.sql("select value from decision where id = ? and team_id = ? and status <> 'DISMISSED'").params(decisionId, teamId)
-            .query { rs, _ -> rs.getString(1) }.optional().orElseThrow { AccessDenied("결정을 찾을 수 없어요") }
+            .query { rs, _ -> rs.getString(1) }.optional().orElseThrow { AccessDenied("결정을 찾지 못했어요") }
 
     /** 결정의 근거 대화(최근 3개). 빼기했거나 보관 기간이 지나 본문이 지워진 메시지, 나갔거나 내보내진 팀원의 말은 안 보인다 */
     fun evidence(teamId: Long, userId: Long, decisionId: Long): List<EvidenceQuote> {
