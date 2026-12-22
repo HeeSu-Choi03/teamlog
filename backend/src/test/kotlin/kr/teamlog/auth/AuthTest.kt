@@ -153,4 +153,25 @@ class AuthTest {
         val b = mvc.perform(get("/api/auth/me").cookie(Cookie("tl_session", login("$mail.", code())))).andReturn().response.contentAsString
         assertEquals(a, b)
     }
+
+    private fun start(mail: String, ip: String) = mvc.perform(post("/api/auth/email/start").with { it.remoteAddr = ip; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail"}"""))
+
+    @Test
+    fun `같은 메일은 +태그를 바꿔도 시간당 다섯 번까지만 코드를 보낸다`() {
+        val n = System.nanoTime()
+        repeat(5) { start("t$n+$it@ex.test", "10.1.1.$it").andExpect(status().isOk) }
+        start("t$n+9@ex.test", "10.1.1.9").andExpect(status().isConflict)
+        start("o$n@ex.test", "10.1.1.9").andExpect(status().isOk) // 다른 메일은 그대로
+    }
+
+    @Test
+    fun `메일 하나에 한 시간 스무 번 틀리면 맞는 코드도 막힌다`() {
+        val mail = "w${System.nanoTime()}@ex.test"
+        start(mail, "10.2.0.1").andExpect(status().isOk)
+        val code = Regex("\\d{6}").find(sent.last { it.first == mail }.second)!!.value
+        repeat(20) { db.sql("insert into login_fail(email, ip) values (?, ?)").params(mail, "10.2.1.$it").update() }
+        mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.2.0.1"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isBadRequest)
+        db.sql("update login_fail set at = now() - interval '61 minutes' where email = ?").param(mail).update()
+        mvc.perform(post("/api/auth/email/verify").with { it.remoteAddr = "10.2.0.1"; it }.contentType(MediaType.APPLICATION_JSON).content("""{"email":"$mail","code":"$code"}""")).andExpect(status().isOk)
+    }
 }

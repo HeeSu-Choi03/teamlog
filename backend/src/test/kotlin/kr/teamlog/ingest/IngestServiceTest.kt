@@ -262,4 +262,20 @@ class IngestServiceTest {
         assertEquals(latest, svc.coveredUntil(team, minjae))
         assertFailsWith<AccessDenied> { svc.coveredUntil(team, user("남")) }
     }
+
+    @Test
+    fun `같은 채널은 한 팀에만, 연결과 풀기는 정리 담당만`() {
+        val other = user("다른")
+        val team2 = members.createTeam("t2", other, "다른", java.time.LocalDate.now().plusMonths(4))
+        val ch = "C${System.nanoTime().toString().takeLast(10)}"
+        svc.connectChannel(team, minjae, "SLACK", ch)
+        svc.connectChannel(team, minjae, "SLACK", ch) // 같은 팀에 다시는 그대로
+        assertEquals("다른 팀에 연결된 채널이에요", assertFailsWith<IllegalStateException> { svc.connectChannel(team2, other, "SLACK", ch) }.message)
+        assertFailsWith<AccessDenied> { svc.connectChannel(team, harin, "SLACK", "C${System.nanoTime().toString().takeLast(10)}") }
+        assertFailsWith<AccessDenied> { svc.disconnectChannel(team, harin, "SLACK", ch) }
+        assertFailsWith<AccessDenied> { svc.channels(team, other) }
+        assertEquals(listOf("SLACK" to ch), svc.channels(team, harin))
+        svc.disconnectChannel(team, minjae, "SLACK", ch)
+        svc.connectChannel(team2, other, "SLACK", ch) // 풀린 뒤에는 다른 팀이 잡을 수 있다
+    }
 }

@@ -516,4 +516,40 @@ class LedgerServiceTest {
         assertEquals(1, r.added)
         assertEquals(1, r.skippedLines)
     }
+
+    @Test
+    fun `물어보기는 하루 50번까지, AI가 실패하면 횟수를 돌려주고 빈 장부는 세지 않는다`() {
+        var fail = false
+        val ask = kr.teamlog.ask.AskService(ledger, kr.teamlog.llm.LlmClient { _, _ -> if (fail) throw IllegalStateException("x") else """{"answer":"a","decisions":[]}""" }, db)
+        val n = { db.sql("select coalesce(sum(n), 0) from ask_use where user_id = ?").param(minjae).query(Int::class.java).single() }
+        ask.ask(team, minjae, "발표 언제?") // 장부가 비면 AI를 안 부르고 세지 않는다
+        assertEquals(0, n())
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        fail = true
+        kotlin.test.assertFailsWith<IllegalStateException> { ask.ask(team, minjae, "발표 언제?") }
+        assertEquals(0, n())
+        fail = false
+        repeat(kr.teamlog.ask.AskService.DAILY) { ask.ask(team, minjae, "발표 언제?") }
+        val over = kotlin.test.assertFailsWith<IllegalStateException> { ask.ask(team, minjae, "발표 언제?") }
+        kotlin.test.assertTrue("하루" in over.message!!)
+    }
+
+    @Test
+    fun `대기 중인 사람과 다른 팀 승인자는 기각·확정 풀기·다시 열기를 못 한다`() {
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        val d = ledger.decisions(team, minjae).single().id
+        ledger.confirm(team, minjae, d, "18일(금)")
+        val wait = db.sql("insert into app_user(email, display_name) values (?, '대기') returning id").param("w${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        members.requestJoin(team, wait, "대기")
+        val b = db.sql("insert into app_user(email, display_name) values (?, '비') returning id").param("b${System.nanoTime()}@ex.test").query(Long::class.java).single()
+        val teamB = members.createTeam("b", b, "비", java.time.LocalDate.now().plusMonths(4))
+        for (u in listOf(wait)) {
+            kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.unconfirm(team, u, d) }
+            kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.dismiss(team, u, d) }
+            kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.reopen(team, u, d) }
+        }
+        // 다른 팀 승인자가 자기 팀 id로 남의 결정 번호를 넣어도 바뀌지 않는다
+        runCatching { ledger.unconfirm(teamB, b, d) }; runCatching { ledger.dismiss(teamB, b, d) }; runCatching { ledger.reopen(teamB, b, d) }
+        assertEquals("CONFIRMED", ledger.decisions(team, minjae).single().status)
+    }
 }
