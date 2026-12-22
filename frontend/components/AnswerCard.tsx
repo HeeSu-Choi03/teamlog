@@ -23,7 +23,7 @@ function LastQuote({ t, id }: { t: string; id: number }) {
 
 /** B16 물어보기 답: 답한 결정마다 값·이전 값·근거·결정 보기. 장부에 없으면 그렇게 말한다 */
 export function AnswerCard({ t, answer, ds, hide }: { t: string; answer: { text: string; decisionIds: number[]; error?: boolean }; ds: Decision[]; hide: boolean }) {
-  if (answer.error) return <p className="err" role="alert">{answer.text}</p>
+  if (answer.error) return <p className="err">{answer.text}</p> // 바깥 aria-live 영역이 읽는다(두 번 읽히지 않게)
   // 팀원 화면에서 숨긴 '확인 필요' 결정은 답 카드로도 보이지 않는다
   const used = answer.decisionIds.map(id => ds.find(d => d.id === id)).filter((d): d is Decision => !!d && !(hide && d.status === "NEEDS_CHECK")).slice(0, 3)
   if (used.length === 0) return (
@@ -45,7 +45,7 @@ export function AnswerCard({ t, answer, ds, hide }: { t: string; answer: { text:
             <div className="now">{d.value}</div>
             {prev && <p className="sub" style={{ margin: "4px 0 0" }}><span className="was">{prev}</span>에서{at ? ` ${day(at)}에` : ""} 바뀜</p>}
             <LastQuote t={t} id={d.id} />
-            <Link className="btn sm mt" href={`/teams/${t}/d/${d.id}`}>결정 보기</Link>
+            <Link className="btn sm mt" href={`/teams/${t}/d/${d.id}`} aria-label={`${d.topic} 결정 보기`}>결정 보기</Link>
           </div>
         )
       })}
