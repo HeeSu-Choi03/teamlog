@@ -62,9 +62,10 @@ class BoardServiceTest {
         board.add(team, harin, "발표 연습", null, memberId(harin))
         kotlin.test.assertFailsWith<IllegalArgumentException> { board.add(team, harin, "남의 일", null, memberId(minjae)) }
         kotlin.test.assertFailsWith<IllegalArgumentException> { board.add(team, harin, "  ", null, memberId(harin)) }
-        board.add(team, minjae, "장소 예약", java.time.LocalDate.of(2026, 12, 20), null)
+        board.add(team, minjae, "장소 예약", kr.teamlog.team.RetentionService.today(), null)
         kotlin.test.assertFailsWith<IllegalStateException> { board.add(team, minjae, "장소 예약", null, null) }
         kotlin.test.assertFailsWith<IllegalStateException> { board.add(team, minjae, " 장소  예약", null, null) } // 공백만 달라도 같은 일
+        kotlin.test.assertFailsWith<IllegalStateException> { board.add(team, minjae, "장소\u3000예약", null, null) } // 전각 공백도 같은 일
         kotlin.test.assertFailsWith<IllegalArgumentException> { board.add(team, minjae, "먼 일", java.time.LocalDate.of(9999, 1, 1), null) }
         assertEquals(listOf("설문 정리", "발표 연습"), board.board(team, harin, mineOnly = true).map { it.task })
         assertEquals(null, board.board(team, minjae).single { it.task == "장소 예약" }.ownerId)

@@ -51,9 +51,9 @@ class BoardService(private val db: JdbcClient, private val members: MembershipSe
      */
     @Transactional
     fun add(teamId: Long, userId: Long, task: String, due: LocalDate?, memberId: Long?): Long {
-        db.requireOpen(teamId)
         db.lockTeam(teamId)
         val me = members.requireApproved(teamId, userId)
+        db.requireOpen(teamId) // 잠금 뒤에 본다(끝내기와 겹쳐도 끝난 팀에 들어가지 않게)
         val t = kr.teamlog.ledger.sameTask(task)
         require(kr.teamlog.ledger.cleanText(t)) { "할 일은 1~200자로 써 주세요" }
         val today = kr.teamlog.team.RetentionService.today()

@@ -47,7 +47,7 @@ fun cleanText(v: String) = v.codePointCount(0, v.length) in 1..200 &&
     v.codePoints().anyMatch { Character.getType(it).toByte() in SEEN_TYPES && it !in BLANK_LOOKING }
 
 /** 같은 할 일인지 볼 때: 한글 조합 방식(NFC)·앞뒤·겹친 공백 차이는 같은 것으로 */
-fun sameTask(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC).trim().replace(Regex("\\s+"), " ")
+fun sameTask(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC).replace(Regex("[\\s\\p{Z}]+"), " ").trim() // 전각 공백(U+3000)도
 
 /** parts: 나눈 조각 수, failed: 읽지 못해 다음 정리로 미룬 조각 수 */
 data class SummarizeResult(val parts: Int, val failed: Int)
@@ -233,12 +233,14 @@ class LedgerService(
             if (ids(t.evidence).isEmpty()) continue
             val task = sameTask(t.task) // 직접 더한 할 일과 같은 기준으로 저장·비교
             if (task.isEmpty()) continue
-            val exists = db.sql("select count(*) from todo where team_id = ? and task = ?").params(teamId, task).query { rs, _ -> rs.getLong(1) }.single() > 0
-            if (exists) {
+            // 예전에 정규화 없이 저장된 이름(겹친 공백 등)도 같은 기준으로 찾는다
+            val same = db.sql("select id, task from todo where team_id = ?").param(teamId).query { rs, _ -> rs.getLong(1) to rs.getString(2) }.list()
+                .filter { sameTask(it.second) == task }.map { it.first }
+            if (same.isNotEmpty()) {
                 // 먼저 생긴 할 일이 나중에 생긴 결정에 걸리도록, 아직 연결이 없는 같은 이름 할 일을 모두 잇는다
                 t.decision?.let { topic ->
-                    db.sql("update todo set decision_id = (select id from decision where team_id = ? and topic_norm = ? and status <> 'DISMISSED') where team_id = ? and task = ? and decision_id is null")
-                        .params(teamId, normTopic(topic), teamId, task).update()
+                    for (sid in same) db.sql("update todo set decision_id = (select id from decision where team_id = ? and topic_norm = ? and status <> 'DISMISSED') where id = ? and decision_id is null")
+                        .params(teamId, normTopic(topic), sid).update()
                 }
                 continue
             }

@@ -27,7 +27,7 @@ export default function Todos() {
   const [until, setUntil] = useState<string | null>(null)
   useEffect(() => {
     api<Decision[]>(`/teams/${t}/decisions`).then(setDs).catch(() => {})
-    api<{ coveredUntil: string | null }[]>(`/teams/${t}/sources`).then(x => setUntil(x.map(s => s.coveredUntil ?? "").sort().at(-1) || null)).catch(() => {})
+    api<{ coveredUntil: string | null }>(`/teams/${t}/sources/until`).then(x => setUntil(x.coveredUntil)).catch(() => {})
   }, [t])
 
   async function act(fn: () => Promise<unknown>) { setErr(null); try { await fn(); await load(); return true } catch (x) { setErr((x as Error).message); return false } }
@@ -55,6 +55,8 @@ export default function Todos() {
     catch (x) { setFormErr((x as Error).message) } finally { setSaving(false) }
   }
 
+  // 서버(LocalDate.plusYears)와 같은 달력 연도: 2월 29일은 없는 해에 28일로
+  const addYears = (d: string, n: number) => { const [y, m, dd] = d.split("-").map(Number); const day = m === 2 && dd === 29 && new Date(Date.UTC(y + n, 1, 29)).getUTCMonth() !== 1 ? 28 : dd; return `${y + n}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}` }
   const why = (x: Todo) => {
     const d = ds.find(y => y.id === x.decisionId)
     return d ? `${d.topic}: ${d.value}${d.status === "NEEDS_CHECK" ? " (확인 필요)" : ""}` : "걸린 결정이 바뀌었어요"
@@ -112,8 +114,8 @@ export default function Todos() {
         {until && <p className="sub">{day(until)} {until.slice(11, 16)} 대화까지</p>}
       </> : <h1 className="mt">할 일</h1>}
       <div className="seg" role="tablist" onKeyDown={arrowKeys}>
-        <button role="tab" aria-selected={mine} tabIndex={mine ? 0 : -1} className={mine ? "on" : ""} onClick={() => setMine(true)}>내 할 일</button>
-        <button role="tab" aria-selected={!mine} tabIndex={mine ? -1 : 0} className={!mine ? "on" : ""} onClick={() => setMine(false)}>팀 전체</button>
+        <button role="tab" aria-selected={mine} tabIndex={mine ? 0 : -1} className={mine ? "on" : ""} onClick={() => { setMine(true); setAdding(false) }}>내 할 일</button>
+        <button role="tab" aria-selected={!mine} tabIndex={mine ? -1 : 0} className={!mine ? "on" : ""} onClick={() => { setMine(false); setAdding(false) }}>팀 전체</button>
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       {items === null && !err && <><div className="skel" /><div className="skel" /></>}
@@ -127,21 +129,21 @@ export default function Todos() {
       {!ro && items && (adding ? (
         <form className="list mt" style={{ padding: "var(--s4)" }} onSubmit={add}>
           <div className="field" style={{ marginTop: 0 }}><label htmlFor="task">{mine ? "빠진 내 일" : "할 일"}</label>
-            <input id="task" className="input" value={task} onChange={e => setTask(e.target.value)} maxLength={200} required autoFocus /></div>
+            <input id="task" className="input" value={task} onChange={e => setTask(e.target.value)} maxLength={200} required autoFocus disabled={saving} /></div>
           <div className="field"><label htmlFor="due">마감일 (없으면 비워 두세요)</label>
-            <input id="due" type="date" className="input" value={due} onChange={e => setDue(e.target.value)} min={addDays(today, -365)} max={addDays(today, 365 * 5)} /></div>
+            <input id="due" type="date" className="input" value={due} onChange={e => setDue(e.target.value)} min={addYears(today, -1)} max={addYears(today, 5)} disabled={saving} /></div>
           {!mine && <div className="field"><label htmlFor="owner">담당</label>
-            <select id="owner" className="input" value={owner} onChange={e => setOwner(e.target.value)}>
+            <select id="owner" className="input" disabled={saving} value={owner} onChange={e => setOwner(e.target.value)}>
               <option value="">담당자 없음</option>
               {members.map(m => <option key={m.id} value={m.id}>{m.chatName ?? m.writtenName}</option>)}
             </select></div>}
           {formErr && <p className="err" role="alert">{formErr}</p>}
-          <div className="acts"><button className="btn primary sm" disabled={!task.trim() || saving}>더하기</button><button type="button" className="btn ghost sm" onClick={close}>취소</button></div>
+          <div className="acts"><button className="btn primary sm" disabled={!task.trim() || saving}>더하기</button><button type="button" className="btn ghost sm" onClick={close} disabled={saving}>취소</button></div>
         </form>
       ) : (
         <div className="acts">
           {(mine || org) && <button ref={opener} className="btn sm" onClick={() => setAdding(true)}>{mine ? "빠진 내 일 추가" : "할 일 추가"}</button>}
-          {mine && unowned > 0 && <button className="btn sm" onClick={() => setMine(false)}>담당자 없는 일 {unowned}</button>}
+          {mine && unowned > 0 && <button className="btn sm" onClick={() => { setMine(false); setAdding(false) }}>담당자 없는 일 {unowned}</button>}
         </div>
       ))}
     </main>
