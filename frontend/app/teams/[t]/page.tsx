@@ -77,9 +77,9 @@ export default function Ledger() {
   const q1 = hide && !savedAt ? unsure.find(d => !skip.includes(d.id)) : undefined
   const focusNext = () => requestAnimationFrame(() => (document.getElementById("q1") ?? document.querySelector<HTMLElement>("[role=search] input"))?.focus())
   const [qBusy, setQBusy] = useState(false)
-  async function sure(d: Decision) {
+  async function sure(d: Decision, focus = true) {
     setQBusy(true)
-    try { await api(`/teams/${t}/decisions/${d.id}/confirm`, { body: { value: d.value, expected: d.value } }); await load(); focusNext() }
+    try { await api(`/teams/${t}/decisions/${d.id}/confirm`, { body: { value: d.value, expected: d.value } }); await load(); if (focus) focusNext(); else requestAnimationFrame(() => document.querySelector<HTMLElement>(".warn .acts .btn")?.focus()) }
     // 목록을 다시 받아도(load가 err를 비움) 확인 실패 안내는 남긴다
     catch (x) { const m = x instanceof ApiError ? x.message : "인터넷 연결을 확인해 주세요"; await load(); setErr(m) } finally { setQBusy(false) }
   }
@@ -87,7 +87,7 @@ export default function Ledger() {
   useEffect(() => { if (team?.role === "ORGANIZER") api<Member[]>(`/teams/${t}/pending`).then(p => setPending(p.length)).catch(() => {}) }, [t, team])
 
   // 팀원은 어긋난 말이 없으면 '바뀌었을 수 있어요' 칩이 사라지므로 전체로
-  const fe = hide && f === "check" && !(ds ?? []).some(d => d.status === "CONFIRMED" && d.proposed) ? "all" : f
+  const fe = f === "mine" && !myDs.length ? "all" : hide && f === "check" && !(ds ?? []).some(d => d.status === "CONFIRMED" && d.proposed) ? "all" : f
   const shown = useMemo(() => (ds ?? []).filter(d => !(hide && d.status === "NEEDS_CHECK") &&
     (fe === "all" || (fe === "check" && (d.status === "NEEDS_CHECK" || d.proposed)) || (fe === "changed" && d.history.length > 1) || (fe === "mine" && myDs.includes(d.id))) &&
     (!q.trim() || `${d.topic} ${d.value}`.toLowerCase().includes(q.trim().toLowerCase()))), [ds, fe, q, hide, myDs])
@@ -146,7 +146,7 @@ export default function Ledger() {
           <p style={{ marginTop: 4, overflowWrap: "anywhere" }}>{clash.topic}: 대화에서 &ldquo;{clash.proposed}&rdquo;</p>
           <p style={{ overflowWrap: "anywhere" }}>확인된 결정 <b>{clash.value}</b></p>
           <div className="acts"><Link className="btn sm" href={`/teams/${t}/d/${clash.id}`} onClick={e => { if (wide) { e.preventDefault(); setSel(clash.id) } }}>결정 보기</Link>
-            {!isEnded(team) && !savedAt && <button className="btn ghost sm" disabled={qBusy} onClick={() => sure(clash)}>괜찮아요</button>}
+            {!isEnded(team) && !savedAt && <button className="btn ghost sm" disabled={qBusy} onClick={() => sure(clash, false)}>괜찮아요</button>}
             {clashes.length > 1 && <button className="btn ghost sm" onClick={() => setF("check")}>외 {clashes.length - 1}건 보기</button>}</div>
         </div>
       )}
