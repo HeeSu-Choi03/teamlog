@@ -23,7 +23,7 @@ export default function Todos() {
   const org = team?.role === "ORGANIZER" && !ro
   const loadMembers = useCallback(() => api<Member[]>(`/teams/${t}/members`).then(setMembers).catch(() => {}), [t])
   useEffect(() => { loadMembers() }, [loadMembers])
-  const load = useCallback(() => api<Todo[]>(`/teams/${t}/board`).then(setItems).catch(e => setErr(e.message)), [t])
+  const load = useCallback(() => api<Todo[]>(`/teams/${t}/board`).then(x => { setItems(x); return true }).catch(e => { setErr(e.message); return false }), [t])
   useEffect(() => { load() }, [load])
   // 다시 확인 이유(걸린 결정)와 기준 시각
   const [ds, setDs] = useState<Decision[]>([])
@@ -42,7 +42,7 @@ export default function Todos() {
     if (acting.current) return false
     acting.current = true; setBusy(true); setErr(null); setSaid("")
     try {
-      await fn(); await load(); setSaid(msg)
+      await fn(); if (await load()) setSaid(msg) // R91: 목록을 못 받았으면 옮겼다고 읽어 주지 않는다
       requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>("main h1")?.focus() })
       return true
     } catch (x) { setErr((x as Error).message); window.scrollTo({ top: 0 }); loadMembers(); return false } finally { acting.current = false; setBusy(false) } // R84: 나간 팀원이 담당 목록에 남지 않게
