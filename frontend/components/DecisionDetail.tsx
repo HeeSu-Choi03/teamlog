@@ -67,7 +67,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
   async function sendReport(e: React.FormEvent) {
     e.preventDefault(); if (busy) return
     setBusy(true); setSheetErr(null)
-    try { await api(`/teams/${t}/decisions/${d}/reports`, { body: { kind, note } }); setReport(false); setNote(""); toast("신고했어요. 정리 담당이 확인해요") }
+    try { await api(`/teams/${t}/decisions/${d}/reports`, { body: { kind, note } }); setReport(false); setNote(""); toast(team?.role === "ORGANIZER" ? "신고했어요. 팀 탭의 들어온 신고에서 볼 수 있어요" : "신고했어요. 정리 담당이 확인해요") }
     catch (x) { setSheetErr((x as Error).message) } finally { setBusy(false) }
   }
 
