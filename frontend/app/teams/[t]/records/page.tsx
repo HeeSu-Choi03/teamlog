@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { api, ApiError, arrowKeys, day, useMedia, isEnded, UPLOAD_CONSENT, type IngestResult, type Member, type Plan, type Team } from "@/lib/api"
+import { api, ApiError, arrowKeys, day, useMedia, isEnded, UPLOAD_CONSENT, type IngestResult, type Member, type Plan } from "@/lib/api"
 import { Check } from "@/components/Check"
 import { useTeam, useUploadsFrom } from "@/components/team"
 
@@ -291,7 +291,7 @@ export default function Records() {
 }
 
 /** B4 첫 결과 · B7 지난번 이후 달라진 것: 이번 정리로 바뀐 결정과 새 할 일. 확인 필요는 B5에서 한 장씩 */
-type Item = { id: number; ownerName: string | null; recheck: boolean; decisionId: number | null }
+type Item = { id: number; task: string; ownerId: number | null; ownerName: string | null; due: string | null; done: boolean; recheck: boolean; decisionId: number | null }
 const hm = (s: string) => `${md(s)} ${s.slice(11, 16)}`
 function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void }) {
   const team = useTeam()
@@ -300,11 +300,26 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
   const [todos, setTodos] = useState<Item[] | null>(null)
   const [why, setWhy] = useState<Record<number, string>>({})
   const [bad, setBad] = useState(false); const [tries, retry] = useState(0)
+  const [people, setPeople] = useState<Member[]>([])
+  const [skipOwn, setSkipOwn] = useState<number[]>([]) // '모르겠어요'로 넘긴 할 일
+  const [owning, setOwning] = useState(false)
   useEffect(() => {
     // 둘 다 받아야 보인다(할 일을 못 받았는데 "새 할 일이 없어요"로 보이지 않게)
     Promise.all([api<Decision[]>(`/teams/${t}/decisions`), api<Item[]>(`/teams/${t}/board`)])
       .then(([x, y]) => { setDs(x); setTodos(y); setBad(false) }).catch(() => setBad(true))
+    api<Member[]>(`/teams/${t}/members`).then(setPeople).catch(() => {})
   }, [t, tries])
+  // C4 이 일은 누가 맡았나요: 정리 담당은 팀원을 고르고, 팀원은 '내가 할게요'만(담당 지정 권한과 같게)
+  const org = team?.role === "ORGANIZER"
+  async function own(x: Item, m: Member | "me") {
+    if (owning) return
+    setOwning(true)
+    try {
+      if (m === "me") await api(`/teams/${t}/todos/${x.id}/claim`, { method: "POST" })
+      else await api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: m.id } })
+      toast("담당을 정했어요"); retry(k => k + 1)
+    } catch (e) { toast((e as Error).message) } finally { setOwning(false) }
+  }
   // 이번 정리 중에 값이 바뀐 결정: 마지막 바뀐 시각(KST, 초까지)이 정리 시작 뒤
   const since = job.startedAt ? new Date(Date.parse(job.startedAt) + 9 * 3600e3).toISOString().slice(0, 19) : null
   const changed = (ds ?? []).filter(d => d.history.length > 1 && since && (d.historyAt?.at(-1) ?? "") >= since).slice(0, 3)
@@ -370,10 +385,22 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
               {n > 0 && <p className="sub" style={{ margin: "6px 0 0" }}>걸린 할 일 {n}개에 &quot;다시 확인&quot;을 붙였어요</p>}
             </div>
           })}
-          {fresh.length > 0 && <div className="row">
+          {fresh.length > 0 && fresh.length > 5 && <div className="row">
             <div className="topic">새 할 일 {fresh.length}개</div>
             <div className="now">{by.map(([k, n]) => `${k} ${n}개`).join(", ")}</div>
           </div>}
+          {fresh.length > 0 && fresh.length <= 5 && fresh.map(x => {
+            const ask = x.ownerId == null && !x.done && !skipOwn.includes(x.id) && !isEnded(team)
+            return <div key={x.id} className="row">
+              <div className="topic">{ask ? "이 일은 누가 맡았나요?" : "할 일"}</div>
+              <div className="now">{x.task}{!ask && `, ${x.ownerName ?? "담당자 없음"}`}{x.due && !ask ? `, ${day(x.due)}` : ""}</div>
+              {ask && <div className="chips mt" style={{ flexWrap: "wrap", overflow: "visible" }} role="group" aria-label={`${x.task} 담당`}>
+                {org ? people.map(m => <button key={m.id} type="button" className="chip" aria-busy={owning || undefined} onClick={() => own(x, m)}>{m.chatName ?? m.writtenName}</button>)
+                  : <button type="button" className="chip" aria-busy={owning || undefined} onClick={() => own(x, "me")}>내가 할게요</button>}
+                <button type="button" className="chip" onClick={() => setSkipOwn(v => [...v, x.id])}>모르겠어요</button>
+              </div>}
+            </div>
+          })}
           {clash.length > 0 && <div className="row">
             <div className="topic">결정과 어긋난 말 {clash.length}개</div>
             <div className="now">&ldquo;{clash[0].proposed}&rdquo;</div>
