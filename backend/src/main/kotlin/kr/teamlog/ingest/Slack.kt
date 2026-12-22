@@ -73,7 +73,7 @@ fun isFuture(at: java.time.LocalDateTime) = at.isAfter(java.time.LocalDateTime.n
 object SlackFetch {
     // ponytail: 팀 시간대는 한국 고정. 해외 팀이 생기면 team에 시간대 컬럼
     private val ZONE = ZoneId.of("Asia/Seoul")
-    private val KEEP = setOf(null, "thread_broadcast", "me_message")
+    private val KEEP = setOf(null, "thread_broadcast", "me_message", "file_share") // R130: 파일을 붙여 쓴 글도 본문이 있으면 가져온다
 
     /** oldest 이후(그 ts는 빼고) 메시지를 오래된 순으로. 스레드 안 답글·수정·삭제는 아직 반영하지 않는다 */
     fun history(api: SlackApi, channel: String, oldest: String?): Fetched<String> {

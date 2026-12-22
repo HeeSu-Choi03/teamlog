@@ -105,7 +105,12 @@ class IngestService(
     fun requireConsent(teamId: Long, userId: Long, consent: String?, chat: Boolean) {
         members.requireApproved(teamId, userId)
         require(consent == UPLOAD_CONSENT) { "단톡에 미리 알렸는지와 해외 AI로 보내는 데 동의하는지 모두 체크해 주세요" }
-        if (chat) {
+        if (chat) requireNoticed(teamId)
+    }
+
+    /** R130: 대화를 가져오는 모든 길(카톡·붙여넣기·슬랙·디스코드)은 단톡방에 알린 지 6시간 뒤부터 */
+    fun requireNoticed(teamId: Long) {
+        run {
             val (open, at) = db.sql("select noticed_at + interval '6 hours' <= now(), to_char((noticed_at + interval '6 hours') at time zone 'Asia/Seoul', 'FMMM\"월\" FMDD\"일\" HH24:MI') from team where id = ?")
                 .param(teamId).query { rs, _ -> (rs.getObject(1) as Boolean?) to rs.getString(2) }.single()
             check(open != null) { "먼저 단톡방에 팀로그를 알려 주세요" }

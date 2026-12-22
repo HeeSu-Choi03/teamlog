@@ -40,7 +40,7 @@ class SlackInstallTest {
     @Test
     fun `설치하면 토큰을 암호화해 저장하고, state는 한 번만, 가져오기는 그 토큰으로`() {
         val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("s${System.nanoTime()}@ex.test").query(Long::class.java).single()
-        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4))
+        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4)).also { noticed(it) }
         val url = slack.installUrl(team, me)
         val state = Regex("state=([^&]+)").find(url)!!.groupValues[1]
         assertFailsWith<kr.teamlog.team.AccessDenied> { slack.finish("abc", state, me + 999) } // 링크를 받은 다른 사람은 안 됨(state도 소진)
@@ -67,7 +67,7 @@ class SlackInstallTest {
     @Test
     fun `디스코드는 이 팀이 초대한 서버의 채널만 가져온다`() {
         val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("g${System.nanoTime()}@ex.test").query(Long::class.java).single()
-        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4))
+        val team = members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4)).also { noticed(it) }
         assertEquals(false, slack.discordConnected(team, me)) // R98: 연결 상태
         db.sql("insert into discord_install(team_id, guild_id) values (?, 'G1')").param(team).update()
         assertEquals(true, slack.discordConnected(team, me))
@@ -85,7 +85,7 @@ class SlackInstallTest {
 
     private fun organizerTeam(): Pair<Long, Long> {
         val me = db.sql("insert into app_user(email, display_name) values (?, '민재') returning id").param("f${System.nanoTime()}@ex.test").query(Long::class.java).single()
-        return members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4)) to me
+        return members.createTeam("t", me, "민재", java.time.LocalDate.now().plusMonths(4)).also { noticed(it) } to me
     }
     private fun stateOf(url: String) = Regex("state=([^&]+)").find(url)!!.groupValues[1]
     private fun count(sql: String, team: Long) = db.sql(sql).param(team).query(Long::class.java).single()
@@ -156,4 +156,7 @@ class SlackInstallTest {
             assertEquals(messages, count("select count(*) from message where team_id = ?", team))
         } finally { workspaceId = "T1"; guildId = "G1" }
     }
+
+    /** R130: 가져오기는 단톡방에 알린 지 6시간 뒤부터 */
+    private fun noticed(team: Long) = db.sql("update team set noticed_at = now() - interval '7 hours' where id = ?").param(team).update()
 }

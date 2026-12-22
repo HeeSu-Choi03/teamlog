@@ -210,6 +210,7 @@ class SlackInstallService(
         val sealed = db.sql("select token_enc from slack_install where team_id = ?").param(teamId).query(String::class.java).list().firstOrNull()
             ?: throw IllegalStateException("먼저 슬랙을 연결해 주세요")
         requireConnected("slack_channel", teamId, channel) // 연결 안 된 아무 문자열로 한도 행을 만들지 않게
+        ingest.requireNoticed(teamId) // R130: 카톡처럼 알린 지 6시간 뒤부터
         gate(teamId, "SLACK", channel)
         return ingest.syncSlack(teamId, userId, channel, slackApi(box().open(sealed)))
     }
@@ -221,6 +222,7 @@ class SlackInstallService(
         val guild = db.sql("select guild_id from discord_install where team_id = ?").param(teamId).query(String::class.java).list().firstOrNull()
             ?: throw IllegalStateException("먼저 디스코드 봇을 팀 서버에 초대해 주세요")
         requireConnected("discord_channel", teamId, channel) // 연결된 채널만 외부 API를 부른다(봇 한도는 모든 팀 공용)
+        ingest.requireNoticed(teamId) // R130
         gate(teamId, "DISCORD", channel) // R93: 한도를 먼저(채널 확인도 디스코드 호출이라 공용 봇 한도를 쓴다)
         val api = discordApi(discordToken)
         // 봇 하나를 모든 팀이 같이 쓴다: 이 팀이 초대한 서버의 채널만
