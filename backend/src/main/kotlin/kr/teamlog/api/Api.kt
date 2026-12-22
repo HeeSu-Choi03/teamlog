@@ -163,6 +163,7 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
     @PostMapping fun create(me: Me, @RequestBody b: NewTeam) = mapOf("id" to members.createTeam(b.name, me.userId, b.creatorName, b.endsOn))
     @PostMapping("/{t}/invite/reset") fun resetInvite(me: Me, @PathVariable t: Long) = mapOf("invite" to members.resetInvite(t, me.userId))
     @GetMapping fun mine(me: Me) = members.myTeams(me.userId)
+    @GetMapping("/waiting") fun waiting(me: Me) = members.myWaiting(me.userId)
     @GetMapping("/{t}/members") fun list(me: Me, @PathVariable t: Long) = members.members(t, me.userId).map { MemberView(it.id, it.role, it.chatName, it.writtenName, it.joinedOn) }
     @GetMapping("/{t}/pending") fun pending(me: Me, @PathVariable t: Long) = members.pending(t, me.userId).map { MemberView(it.id, it.role, it.chatName, it.writtenName, requestedAt = it.requestedAt) }
     @GetMapping("/{t}/chat-names") fun chatNames(me: Me, @PathVariable t: Long) = members.chatNames(t, me.userId)

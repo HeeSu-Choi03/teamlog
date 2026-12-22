@@ -112,6 +112,7 @@ class MembershipServiceTest {
         assertEquals(null, svc.myRequest(token, harin)["status"])
         svc.joinByInvite(token, harin, "하린")
         assertEquals("PENDING", svc.myRequest(token, harin)["status"])
+        assertEquals(1, svc.myWaiting(harin).size) // R163: 시작 화면에 기다리는 팀
         assertEquals(null, svc.myRequest(token, harin)["teamId"]) // 승인 전엔 팀 번호도 안 준다
         db.sql("update team_member set requested_at = now() - interval '2 hours' where user_id = ?").param(harin).update() // 오래전에 보낸 요청이어도
         svc.cancelRequest(token, harin)

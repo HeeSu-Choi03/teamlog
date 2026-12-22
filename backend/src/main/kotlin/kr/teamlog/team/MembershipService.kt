@@ -157,6 +157,11 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
     }
 
     /** 내가 승인된 팀 목록(로그인 직후 어느 팀으로 갈지): id, 이름, 내 역할, 끝나는 날, 삭제 예약 시각, 내 팀원 id */
+    /** R163: 승인을 기다리는 팀(이름만). 시작 화면이 "아직 팀이 없어요"로만 보이지 않게. 링크는 주지 않는다(바뀐 초대 링크가 새지 않게) */
+    fun myWaiting(userId: Long): List<String> =
+        db.sql("select t.name from team t join team_member m on m.team_id = t.id where m.user_id = ? and m.status = 'PENDING' order by m.requested_at desc")
+            .param(userId).query(String::class.java).list().filterNotNull()
+
     fun myTeams(userId: Long): List<Map<String, Any?>> =
         db.sql("""select t.id, t.name, m.role, t.ends_on, t.deletion_scheduled_at, m.id, t.ends_on_extended, t.noticed_at + interval '6 hours',
                          t.invite_token, t.anyone_approves from team t join team_member m on m.team_id = t.id

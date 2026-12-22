@@ -10,6 +10,7 @@ import { LoadError } from "@/components/LoadError"
 export default function Start() {
   const router = useRouter()
   const [teams, setTeams] = useState<Team[] | null>(null)
+  const [waiting, setWaiting] = useState<string[]>([]) // R163: 승인을 기다리는 팀
   const [mode, setMode0] = useState<"pick" | "new" | "link">("pick")
   const setMode = (m: "pick" | "new" | "link") => { setErr(null); setMode0(m); requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus()) } // 다른 모드의 오류가 남지 않게, R88: 눌렀던 버튼이 사라지면 새 제목으로 포커스
   const [listErr, setListErr] = useState<string | null>(null) // 팀 목록 오류는 폼 오류와 따로
@@ -26,6 +27,7 @@ export default function Start() {
     const r = q.get("slack") ?? q.get("discord")
     if (r === "fail" || r === "cancel") Promise.resolve().then(() => setNotice(r === "fail" ? "연결하지 못했어요. 팀 탭에서 다시 해 주세요" : "연결을 취소했어요"))
     else if (q.get("gone")) Promise.resolve().then(() => setNotice("그 팀에는 더 들어갈 수 없어요. 팀이 지워졌거나, 나갔거나 내보내졌을 수 있어요. 다시 들어가려면 초대 링크로 요청해 주세요"))
+    api<string[]>("/teams/waiting").then(setWaiting).catch(() => {})
     api<Team[]>("/teams").then(setTeams).catch(e => { if (!(e instanceof ApiError && e.status === 401)) setListErr(e.message) })
   }, [router])
 
@@ -47,6 +49,7 @@ export default function Start() {
       {notice && <div className="info">{notice}</div>}
       {mode === "pick" && <>
         <h1 tabIndex={-1} style={{ outline: "none" }}>{teams && teams.length ? "어느 팀으로 갈까요?" : "팀로그를 시작해요"}</h1>
+        {waiting.length > 0 && <div className="info mt">{waiting.join(", ")}에서 승인을 기다리고 있어요. 정리 담당이 승인하면 여기에 보여요</div>}
         {teams === null ? (listErr ? <LoadError msg={listErr} /> : <div className="skel" />) : teams.length > 0 && (
           <div className="list mt">
             {teams.map(t => (
