@@ -85,4 +85,17 @@ class GuardTest {
         notices.purge()
         assertEquals(1L, db.sql("select count(*) from notice where team_id = ? and kind = 'JOINED' and member_id = ? and created_at < now() - interval '20 days'").params(team, me).query(Long::class.java).single())
     }
+
+    @Test
+    fun `정리 담당 둘이 동시에 나가도 한 명은 남는다`() {
+        members.setRole(team, minjae, members.requireApproved(team, harin).id, true)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val start = java.util.concurrent.CountDownLatch(1)
+        val results = listOf(minjae, harin).map { u -> pool.submit<Result<Unit>> { start.await(); runCatching { members.leave(team, u) } } }
+        start.countDown()
+        val ok = results.map { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }
+        pool.shutdown()
+        assertEquals(1, ok.count { it.isSuccess }) // 잠금 덕분에 둘 다 나가지 못한다
+        assertEquals(1L, db.sql("select count(*) from team_member where team_id = ? and status = 'APPROVED' and role = 'ORGANIZER'").param(team).query(Long::class.java).single())
+    }
 }
