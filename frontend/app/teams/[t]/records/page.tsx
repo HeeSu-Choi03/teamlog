@@ -127,7 +127,7 @@ export default function Records() {
   useEffect(() => { if (stop || watch) document.getElementById("stop")?.focus() }, [stop, watch, job?.status])
   async function summarize() {
     setBusy(true); setErr(null); setResult(null)
-    try { setWatch(true); got(await api<Job>(`/teams/${t}/summarize`, { method: "POST" })) } // 바로 끝났으면(정리할 것 없음) 완료 안내
+    try { setJob(null); setWatch(true); got(await api<Job>(`/teams/${t}/summarize`, { method: "POST" })) } // 바로 끝났으면(정리할 것 없음) 완료 안내
     catch (x) { setWatch(false); setErr((x as Error).message) } finally { setBusy(false) }
   }
 
@@ -146,7 +146,7 @@ export default function Records() {
       </main>
     )
     const range = job.firstAt && job.lastAt ? ` (${md(job.firstAt)} ~ ${md(job.lastAt)})` : ""
-    const steps = [`메시지 읽기${range}`, `참여자 ${job.authors}명 찾기`, job.step === 3 && job.total ? `결정과 할 일 찾는 중 (${job.done.toLocaleString()}/${job.total.toLocaleString()})` : "결정과 할 일 찾기", "바뀐 결정 이어 붙이기"]
+    const steps = [`메시지 읽기${range}`, job.step < 2 ? "참여자 찾기" : `참여자 ${job.authors}명 찾기`, job.step === 3 && job.total ? `결정과 할 일 찾는 중 (${job.done.toLocaleString()}/${job.total.toLocaleString()})` : "결정과 할 일 찾기", "바뀐 결정 이어 붙이기"]
     return (
       <main id="main" className="body">
         <h1 className="mt" id="stop" tabIndex={-1}>대화를 정리하고 있어요</h1>
@@ -292,7 +292,7 @@ export default function Records() {
         </div>
         {err && <p className="err" role="alert">{err}</p>}
         {!busy && !wait && (!text || !told || !abroad) && <p className="help mt">{!text ? (mode === "file" ? (!told || !abroad ? "파일을 고르고 위 두 가지에 체크하면" : "파일을 고르면") : (!told || !abroad ? "내용을 넣고 위 두 가지에 체크하면" : "내용을 넣으면")) : "위 두 가지에 체크하면"} 올릴 수 있어요</p>}
-        <button className="btn primary block mt" disabled={busy || !text || !told || !abroad || wait}><Icon n="up" />{busy ? "올리는 중" : "올리기"}</button>
+        <button className="btn primary block mt" disabled={busy || !text || !told || !abroad || wait || chat && from === undefined}><Icon n="up" />{busy ? "올리는 중" : "올리기"}</button>
       </form>
       {result && <div className="info" role="status"><span>{result}</span>{job?.status === "DONE" && !!job.total && !watch && <button className="btn sm" onClick={() => setWatch(true)}>결과 보기</button>}</div>}
       <h2>정리</h2>

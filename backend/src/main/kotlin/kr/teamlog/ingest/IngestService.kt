@@ -117,6 +117,8 @@ class IngestService(
     fun uploadKakao(teamId: Long, userId: Long, text: String, gapOk: Boolean = false, otherOk: Boolean = false): IngestResult {
         val me = members.requireApproved(teamId, userId)
         if (text.isBlank()) throw UploadStop("EMPTY", "빈 파일이에요")
+        // R85: 화면의 10MB 제한을 서버도 지킨다(글자 수로, 한글 3바이트 기준 넉넉히)
+        require(text.length <= 10 * 1024 * 1024) { "파일이 너무 커요. 10MB까지 올릴 수 있어요" }
         val parsed = KakaoParser.parse(text)
         if (parsed.messages.isEmpty()) {
             if (text.lineSequence().take(200).any { ENGLISH_EXPORT.containsMatchIn(it.take(300)) }) throw UploadStop("ENGLISH", "영어로 설정된 카톡에서 내보낸 파일이에요")
