@@ -216,7 +216,8 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
             require(before != null && kr.teamlog.ingest.normName(before) == kr.teamlog.ingest.normName(name)) { "처음 들어오는 사람은 정리 담당이 승인해요" }
             // R80: 내보내졌거나 거절됐던 사람을 팀원이 되돌리지 못하게
             require(db.sql("select not was_removed from team_member where id = ?").param(memberId).query(Boolean::class.java).list().firstOrNull() ?: true) { "내보내졌거나 거절된 적이 있는 사람은 정리 담당이 승인해요" }
-            require(db.sql("select count(*) from opt_out where team_id = ? and chat_name = ?").params(teamId, name).query(Long::class.java).single() == 0L) { "메시지를 뺀 이름이라 정리 담당이 승인해요" }
+            // R111: 빼기 판정과 같은 normName으로(Hana를 뺐으면 hana로도 못 잇게)
+            require(db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query(String::class.java).list().none { it != null && kr.teamlog.ingest.normName(it) == kr.teamlog.ingest.normName(name) }) { "메시지를 뺀 이름이라 정리 담당이 승인해요" }
         }
         // R100: 없거나 이미 처리된 요청이면 이름 겹침보다 그 사실을 먼저 알린다
         check(db.sql("select exists(select 1 from team_member where id = ? and team_id = ? and status = 'PENDING')").params(memberId, teamId).query(Boolean::class.java).single()) { "승인할 요청이 없어요" }
@@ -255,11 +256,14 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
         requireApprover(teamId, userId)
         // 승인할 요청이 있을 때만(팀원 승인 모드에서 들어오지 않은 사람의 활동 시각이 늘 보이지 않게), 내 메시지 빼기 한 이름은 빼고
         if (db.sql("select count(*) from team_member where team_id = ? and status = 'PENDING'").param(teamId).query(Long::class.java).single() == 0L) return emptyList()
-        return db.sql("""select m.author_name, max(m.at), exists (select 1 from team_member t where t.team_id = m.team_id and t.status = 'APPROVED' and t.chat_name = m.author_name)
-               from message m where m.team_id = ? and not m.excluded
-                 and not exists (select 1 from opt_out o where o.team_id = m.team_id and o.chat_name = m.author_name)
-               group by m.team_id, m.author_name order by max(m.at) desc limit 200""")
-            .param(teamId).query { rs, _ -> mapOf("name" to rs.getString(1), "lastAt" to rs.getObject(2, java.time.LocalDateTime::class.java), "linked" to rs.getBoolean(3)) }.list()
+        // R111: 빼기·이어짐은 승인·업로드와 같은 normName으로 본다
+        val n = { x: String -> kr.teamlog.ingest.normName(x) }
+        val out = db.sql("select chat_name from opt_out where team_id = ?").param(teamId).query(String::class.java).list().filterNotNull().map(n).toSet()
+        val linked = db.sql("select chat_name from team_member where team_id = ? and status = 'APPROVED' and chat_name is not null").param(teamId).query(String::class.java).list().filterNotNull().map(n).toSet()
+        return db.sql("select m.author_name, max(m.at) from message m where m.team_id = ? and not m.excluded group by m.author_name order by max(m.at) desc")
+            .param(teamId).query { rs, _ -> rs.getString(1) to rs.getObject(2, java.time.LocalDateTime::class.java) }.list()
+            .filter { n(it.first) !in out }.take(200)
+            .map { (name, at) -> mapOf("name" to name, "lastAt" to at, "linked" to (n(name) in linked)) }
     }
 
     private fun organizers(teamId: Long) =

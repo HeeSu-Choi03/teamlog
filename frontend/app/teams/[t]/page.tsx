@@ -144,7 +144,7 @@ export default function Ledger() {
   return (
     <main id="main" className="body">
       <h1 className="sr-only">결정</h1>
-      {pending > 0 && <div className="info"><span>들어오려는 사람 <b>{pending}명</b>이 승인을 기다려요</span><Link className="btn primary sm" href={`/teams/${t}/team?s=members`}>승인하러 가기</Link></div>}
+      {pending > 0 && (team?.role === "ORGANIZER" || team?.anyoneApproves) && <div className="info"><span>들어오려는 사람 <b>{pending}명</b>이 승인을 기다려요</span><Link className="btn primary sm" href={`/teams/${t}/team?s=members`}>승인하러 가기</Link></div>}
       {gaps.map(g => <div key={g.from} className="info mt"><span>{md(g.from)}~{md(g.to)} 대화가 빠졌어요</span></div>)}
       {isEnded(team) && <>
         <button className="btn primary block mt" onClick={download} disabled={exporting}>{exporting ? "내보내는 중" : "결정 장부 내보내기"}</button>

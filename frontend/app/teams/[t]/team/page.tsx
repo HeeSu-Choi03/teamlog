@@ -33,7 +33,8 @@ export default function TeamTab() {
   const [got, setGot] = useState(false) // R88: 불러오기 전엔 0명으로 보이지 않게
   const [pending, setPending] = useState<Member[]>([])
   const [names, setNames] = useState<Record<number, string>>({})
-  const [chat, setChat] = useState<{ name: string; lastAt: string; linked: boolean }[]>([]) // A10 올린 대화의 이름
+  const [chat, setChat] = useState<{ name: string; lastAt: string; linked: boolean }[]>([])
+  const [chatErr, setChatErr] = useState(false) // A10 올린 대화의 이름
   const [channels, setChannels] = useState<Channel[]>([])
   const [slack, setSlack] = useState<string | null | undefined>(undefined) // R98: undefined 불러오는 중, "?" 실패(연결 버튼을 잘못 띄우지 않게)
   const [discord, setDiscord] = useState<boolean | null>(null)
@@ -57,7 +58,7 @@ export default function TeamTab() {
     api<{ account: string; name: string }[]>(`/teams/${t}/accounts/unlinked`).then(setAccounts).catch(() => {})
     ps.push(api<{ at: string | null }>(`/teams/${t}/deletion`).then(r => setDeletionAt(r.at)).catch(fail))
     // 정리 담당이 '정리 담당만'으로 되돌린 뒤의 403은 조용히(팀 정보만 다시 받는다)
-    if (approver) api<typeof chat>(`/teams/${t}/chat-names`).then(setChat).catch(() => setChat([]))
+    if (approver) api<typeof chat>(`/teams/${t}/chat-names`).then(setChat).catch(() => setChatErr(true)) // R110: 못 받은 것을 "대화 없음"으로 보이지 않게
     if (approver) ps.push(api<Member[]>(`/teams/${t}/pending`).then(setPending).catch(x => { if (x instanceof ApiError && x.status === 403) { setPending([]); refreshTeam() } else fail() }))
     if (org) ps.push(api<typeof reports>(`/teams/${t}/reports`).then(setReports).catch(fail))
     Promise.all(ps).then(() => setFailed(bad))
@@ -143,7 +144,7 @@ export default function TeamTab() {
               <div className="field" style={{ marginTop: 8 }}><label htmlFor={`c${p.id}`}>연결할 대화 속 이름</label>
                 <input id={`c${p.id}`} className="input" maxLength={50} list={`cl${p.id}`} value={names[p.id] ?? p.writtenName} onChange={e => setNames({ ...names, [p.id]: e.target.value })} />
                 <datalist id={`cl${p.id}`}>{chat.filter(c => !c.linked).map(c => <option key={c.name} value={c.name} />)}</datalist>
-                <p className="help">{chat.length === 0 ? "아직 올린 대화가 없어요" : hit ? `이 이름의 마지막 메시지 ${day(hit.lastAt)} ${hit.lastAt.slice(11, 16)}${hit.linked ? ", 이미 팀원에 이어진 이름이에요" : ""}` : "올린 대화에 없는 이름이에요"}{same > 0 ? `. 같은 이름의 다른 요청 ${same}개` : ""}</p></div>
+                <p className="help">{chatErr ? "대화 속 이름을 불러오지 못했어요. 직접 적어 주세요" : chat.length === 0 ? "아직 올린 대화가 없어요" : hit ? `이 이름의 마지막 메시지 ${day(hit.lastAt)} ${hit.lastAt.slice(11, 16)}${hit.linked ? ", 이미 팀원에 이어진 이름이에요" : ""}` : "올린 대화에 없는 이름이에요"}{same > 0 ? `. 같은 이름의 다른 요청 ${same}개` : ""}</p></div>
               {isEnded(team) && <p className="help">끝난 팀이라 승인할 수 없어요</p>}
               <div className="acts">
                 <button className="btn primary sm" disabled={!approver || isLocked(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
