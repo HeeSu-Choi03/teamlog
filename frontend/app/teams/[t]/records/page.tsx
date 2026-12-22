@@ -79,7 +79,7 @@ export default function Records() {
     if (!/\.txt$/i.test(f.name)) { setStop({ code: "NOT_KAKAO" }); return }
     if (f.size > 10 * 1024 * 1024) { setStop({ code: "TOO_LARGE" }); return }
     if (f.size === 0) { setStop({ code: "EMPTY" }); return }
-    setText(await f.text())
+    try { setText(await f.text()) } catch { setErr("파일을 읽지 못했어요. 다시 골라 주세요") }
   }
   const split = (s: string) => s.split(/[,\n]/).map(x => x.trim()).filter(Boolean)
 
@@ -272,7 +272,7 @@ export default function Records() {
               if (f.size > 2_000_000) { setErr("2MB보다 작은 받아쓰기 파일만 올릴 수 있어요"); return }
               if (text.trim() && !window.confirm("받아쓰기 칸에 쓴 글을 이 파일 내용으로 바꿀까요?")) return
               setErr(null)
-              setText(transcriptText(await readText(f), f.name))
+              try { setText(transcriptText(await readText(f), f.name)) } catch { setErr("파일을 읽지 못했어요. 다시 골라 주세요") }
             }} />
             <p className="help">받아쓰기 앱에서 내보낸 글(.txt, .vtt, .srt)을 고르면 아래 칸에 넣어요</p></div>
           <div className="field"><label htmlFor="m">받아쓰기 결과</label><textarea id="m" className="input" required value={text} onChange={e => setText(e.target.value)} placeholder={"민재 00:01\n발표는 17일로 하죠"} /></div>

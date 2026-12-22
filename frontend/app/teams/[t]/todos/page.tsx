@@ -129,6 +129,7 @@ export default function Todos() {
       </div>
       {err && (items === null ? <LoadError msg={err} /> : <p className="err" role="alert">{err}</p>)}
       {items === null && !err && <><div className="skel" /><div className="skel" /></>}
+      {!mine && items && view.length > 0 && !ro && <p className="sub">끝냄은 맡은 사람만 눌러요</p>}
       {items && view.length === 0 && <div className="empty"><p>{mine ? "맡은 할 일이 없어요" : "아직 할 일이 없어요"}</p></div>}
       {mine ? mineGroups.filter(([, xs]) => xs.length > 0).map(([name, xs, reason]) => (
         <section key={name}><h2>{name}</h2><div className="list">{xs.map(x => row(x, reason))}</div></section>

@@ -136,6 +136,7 @@ export default function TeamTab() {
                 <input id={`c${p.id}`} className="input" list={`cl${p.id}`} value={names[p.id] ?? p.writtenName} onChange={e => setNames({ ...names, [p.id]: e.target.value })} />
                 <datalist id={`cl${p.id}`}>{chat.filter(c => !c.linked).map(c => <option key={c.name} value={c.name} />)}</datalist>
                 <p className="help">{chat.length === 0 ? "아직 올린 대화가 없어요" : hit ? `이 이름의 마지막 메시지 ${day(hit.lastAt)} ${hit.lastAt.slice(11, 16)}${hit.linked ? ", 이미 팀원에 이어진 이름이에요" : ""}` : "올린 대화에 없는 이름이에요"}{same > 0 ? `. 같은 이름의 다른 요청 ${same}개` : ""}</p></div>
+              {isEnded(team) && <p className="help">끝난 팀이라 승인할 수 없어요</p>}
               <div className="acts">
                 <button className="btn primary sm" disabled={!approver || isEnded(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? p.writtenName } }), "승인했어요")}>승인</button>
                 <button className="btn sm" disabled={!approver || isEnded(team)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/reject`, { method: "POST" }), "거절했어요")}>거절</button>
@@ -263,7 +264,7 @@ export default function TeamTab() {
       {sec === "me" && <>
       <div className="list">
         <Link className="opt" style={{ padding: "0 16px" }} href={`/me/opt-out?t=${t}`}>내 메시지 빼기</Link>
-        <button className="opt" style={{ padding: "0 16px" }} onClick={() => confirm("팀에서 나갈까요?") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); router.replace("/start") })}>팀 나가기</button>
+        <button className="opt" style={{ padding: "0 16px" }} onClick={() => confirm("팀에서 나갈까요? 정리된 결정은 팀에 남고, 맡은 할 일은 담당자 없음이 돼요. 다시 들어오려면 초대 링크로 요청해요") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); router.replace("/start") })}>팀 나가기</button>
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).finally(() => router.replace("/login"))}><Icon n="out" />로그아웃</button>
       </div>
       </>}
