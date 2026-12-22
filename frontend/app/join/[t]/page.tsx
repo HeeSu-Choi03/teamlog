@@ -112,7 +112,7 @@ export default function Join() {
         <div className="stat"><dt>적은 이름</dt><dd>{m.writtenName}</dd></div>
         {m.requestedAt && <div className="stat"><dt>보낸 시각</dt><dd>{when(m.requestedAt)}</dd></div>}
       </dl>
-      <p className="help">알림이 없어도 팀 링크를 다시 누르면 결과가 보여요</p>
+      <p className="help">알림이 없어도 초대 링크를 다시 누르면 결과가 보여요</p>
       {err && <p className="err" role="alert">{err}</p>}
       <div className="foot">
         <button className="btn" onClick={cancel} disabled={busy}>요청 취소</button>

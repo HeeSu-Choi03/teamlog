@@ -6,7 +6,7 @@ import { api, type Team } from "@/lib/api"
 import { useTeam } from "@/components/team"
 import { Icon } from "@/components/Icon"
 
-/** A6 팀 링크 공유: 첫 대화를 올리기 전에 단톡방에 먼저 알린다(사전 고지 겸 초대). 정리 담당이 복사한 때부터 6시간 뒤 올릴 수 있다 */
+/** A6 초대 링크 공유: 첫 대화를 올리기 전에 단톡방에 먼저 알린다(사전 고지 겸 초대). 정리 담당이 복사한 때부터 6시간 뒤 올릴 수 있다 */
 export default function Notice() {
   const team = useTeam()
   const { t } = useParams<{ t: string }>()

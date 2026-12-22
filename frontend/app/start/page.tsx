@@ -6,7 +6,7 @@ import { addDays, api, ApiError, day, kstToday, type Team } from "@/lib/api"
 import { Icon } from "@/components/Icon"
 import { LoadError } from "@/components/LoadError"
 
-/** A4 시작 방법 + A5 팀 만들기 + A4b 팀 링크 붙여넣기 + B11 팀 전환 */
+/** A4 시작 방법 + A5 팀 만들기 + A4b 초대 링크 붙여넣기 + B11 팀 전환 */
 export default function Start() {
   const router = useRouter()
   const [teams, setTeams] = useState<Team[] | null>(null)
@@ -35,7 +35,7 @@ export default function Start() {
   function go(e: React.FormEvent) {
     e.preventDefault()
     const m = link.match(/join\/([0-9a-f]{32})/)
-    if (!m) { setErr("팀 링크를 그대로 붙여 넣어 주세요"); return }
+    if (!m) { setErr("초대 링크를 그대로 붙여 넣어 주세요"); return }
     router.push(`/join/${m[1]}`)
   }
 
@@ -55,7 +55,7 @@ export default function Start() {
           </div>
         )}
         <button className="btn primary block mt2" onClick={() => setMode("new")}>새 팀 만들기</button>
-        <button className="btn block mt" onClick={() => setMode("link")}>받은 팀 링크로 들어가기</button>
+        <button className="btn block mt" onClick={() => setMode("link")}>받은 초대 링크로 들어가기</button>
       </>}
 
       {mode === "new" && <form onSubmit={create}>
@@ -80,7 +80,7 @@ export default function Start() {
 
       {mode === "link" && <form onSubmit={go}>
         <button type="button" className="back" onClick={() => setMode("pick")}><Icon n="back" />돌아가기</button>
-        <h1>팀 링크 붙여넣기</h1>
+        <h1>초대 링크 붙여넣기</h1>
         <div className="field"><label htmlFor="l">정리 담당에게 받은 링크</label><input id="l" className="input" required value={link} onChange={e => setLink(e.target.value)} /></div>
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn primary block mt2">들어가기</button>

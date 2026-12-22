@@ -35,7 +35,7 @@ function TeamSheet({ current, onClose }: { current: string; onClose: () => void 
       {live.length > 0 && <div className="list">{live.map(row)}</div>}
       <div className="list mt">
         <Link href="/start?new=1" className="row go" onClick={onClose}><span>새 팀 만들기</span><Icon n="chev" /></Link>
-        <Link href="/start?link=1" className="row go" onClick={onClose}><span>받은 팀 링크로 들어가기</span><Icon n="chev" /></Link>
+        <Link href="/start?link=1" className="row go" onClick={onClose}><span>받은 초대 링크로 들어가기</span><Icon n="chev" /></Link>
         {ended.length > 0 && <button className="row go" aria-expanded={old} onClick={() => setOld(!old)}><span>끝난 팀 {ended.length}개 {old ? "접기" : "보기"}</span><Icon n="down" /></button>}
       </div>
       {old && <div className="list mt">{ended.map(row)}</div>}

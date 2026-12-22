@@ -345,7 +345,7 @@ function Result({ t, job, onClose }: { t: string; job: Job; onClose: () => void 
 
   const foot = job.first ? <>
     {link
-      ? <button className="btn primary" onClick={() => (navigator.clipboard?.writeText(link) ?? Promise.reject()).then(() => toast("팀 링크를 복사했어요"), () => toast("복사하지 못했어요"))}><Icon n="copy" />팀 링크 복사</button>
+      ? <button className="btn primary" onClick={() => (navigator.clipboard?.writeText(link) ?? Promise.reject()).then(() => toast("초대 링크를 복사했어요"), () => toast("복사하지 못했어요"))}><Icon n="copy" />초대 링크 복사</button>
       : <Link className="btn primary" href={`/teams/${t}`} onClick={onClose}>결정 장부 보기</Link>}
     {check > 0
       ? <Link className="btn ghost" href={`/teams/${t}/check`}>확인 필요 {check}개 먼저 보기</Link>
