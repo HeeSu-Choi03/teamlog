@@ -651,4 +651,15 @@ class LedgerServiceTest {
         assertFailsWith<kr.teamlog.team.AccessDenied> { jobs.start(team, stranger) }
         assertEquals("FAILED", jobs.latest(team, minjae)!!["status"])
     }
+
+    @Test
+    fun `내보내진 사람은 장부와 근거를 못 본다`() {
+        val sy = person("서연"); members.requestJoin(team, sy, "서연"); members.approve(team, minjae, mid(sy), "서연")
+        ledger.apply(team, Extraction(listOf(dec("18일(금)", "발표는 18일 금요일로 하자"))))
+        val d = ledger.decisions(team, sy).single().id
+        assertEquals(1, ledger.evidence(team, sy, d).size)
+        members.remove(team, minjae, mid(sy))
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.evidence(team, sy, d) }
+        kotlin.test.assertFailsWith<kr.teamlog.team.AccessDenied> { ledger.decisions(team, sy) }
+    }
 }
