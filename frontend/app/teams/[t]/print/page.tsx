@@ -25,7 +25,7 @@ export default function PrintLedger() {
   if (!data || !team) return <main id="main" className="body"><div className="skel" /></main>
   return (
     <main id="main" className="body print">
-      <div className="noprint info mt"><span>인쇄 창에서 &lsquo;PDF로 저장&rsquo;을 고르세요</span><button className="btn sm" onClick={() => window.print()}>인쇄 창 다시 열기</button></div>
+      <div className="noprint info mt"><span>인쇄 창에서 &lsquo;PDF로 저장&rsquo;을 골라 주세요</span><button className="btn sm" onClick={() => window.print()}>인쇄 창 다시 열기</button></div>
       <h1>{team.name} 결정 장부</h1>
       <p className="sub">{day(kstToday())} 기준, {day(team.endsOn)}까지인 팀</p>
       <h2>결정 {data.ds.length}</h2>

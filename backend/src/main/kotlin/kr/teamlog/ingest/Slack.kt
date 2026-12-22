@@ -15,7 +15,7 @@ fun interface SlackApi {
 }
 
 /** 슬랙이 ok=false로 답함. 메시지에는 슬랙 오류 코드만 넣는다(토큰·본문은 넣지 않음) */
-class SlackError(val code: String) : RuntimeException("슬랙 오류: $code")
+class SlackError(val code: String) : RuntimeException("슬랙에서 답을 받지 못했어요. 잠시 뒤 다시 해 주세요($code)")
 
 /** 외부 API가 멈춰도 가져오기가 끝없이 기다리지 않게: 연결 5초, 응답 30초 */
 internal fun timeouts() = org.springframework.http.client.SimpleClientHttpRequestFactory().apply {

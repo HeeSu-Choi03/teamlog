@@ -262,7 +262,7 @@ class IngestService(
         // 다른 팀이 같은 채널을 잡으면 유일 인덱스(V32)가 막는다(두 팀이 동시에 연결해도)
         try {
             db.sql("insert into $table(team_id, channel_id) values (?, ?) on conflict (team_id, channel_id) do nothing").params(teamId, channel).update()
-        } catch (e: org.springframework.dao.DuplicateKeyException) { throw IllegalStateException("다른 팀에 연결된 채널이에요") }
+        } catch (e: org.springframework.dao.DuplicateKeyException) { throw IllegalStateException("다른 팀에 이미 연결된 채널이에요. 다른 채널을 골라 주세요") }
     }
 
     /**
@@ -566,7 +566,7 @@ class IngestService(
         db.lockTeam(teamId)
         val me = members.requireFormerOrCurrent(teamId, userId)
         requireNameFree(teamId, me)
-        val name = me.chatName ?: error("대화 속 이름이 아직 연결되지 않았어요")
+        val name = me.chatName ?: error("대화 속 이름이 아직 이어지지 않았어요. 정리 담당에게 이어 달라고 해 주세요")
         db.sql("insert into opt_out(team_id, chat_name) values (?, ?) on conflict do nothing").params(teamId, name).update()
         // 이름 비교는 업로드와 같은 normName(Kotlin)으로: DB 정규식과 공백 정의가 달라 새는 것을 막는다
         val target = normName(name)

@@ -38,11 +38,11 @@ class KakaoRestApi(private val restKey: String, private val secret: String) : Ka
         }
         val token = http.post().uri("https://kauth.kakao.com/oauth/token")
             .contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED).body(form)
-            .retrieve().body(Map::class.java)?.get("access_token") as? String ?: throw IllegalStateException("카카오 로그인에 실패했어요")
+            .retrieve().body(Map::class.java)?.get("access_token") as? String ?: throw IllegalStateException("카카오 로그인을 마치지 못했어요. 다시 해 주세요")
         val me = http.get().uri("https://kapi.kakao.com/v2/user/me").header("Authorization", "Bearer $token").retrieve().body(Map::class.java)
-            ?: throw IllegalStateException("카카오 로그인에 실패했어요")
+            ?: throw IllegalStateException("카카오 로그인을 마치지 못했어요. 다시 해 주세요")
         val nick = ((me["properties"] as? Map<*, *>)?.get("nickname") as? String)
-        return (me["id"] ?: throw IllegalStateException("카카오 로그인에 실패했어요")).toString() to nick
+        return (me["id"] ?: throw IllegalStateException("카카오 로그인을 마치지 못했어요. 다시 해 주세요")).toString() to nick
     }
 }
 
@@ -132,7 +132,7 @@ class AuthService(private val db: JdbcClient, private val mail: MailSender, priv
             // 한 번 틀리면 살아 있는 코드 모두에 한 번(추측은 모든 코드와 맞춰 보므로)
             db.sql("update login_code set attempts = attempts + 1 where id = any(?)").param(rows.map { it.first }.toTypedArray()).update()
             db.sql("insert into login_fail(email, ip) values (?, ?)").params(to, ip).update()
-            throw IllegalArgumentException("인증 코드가 맞지 않아요")
+            throw IllegalArgumentException("코드가 맞지 않아요. 가장 최근 메일의 코드를 넣어 주세요")
         }
         db.sql("update login_code set used_at = now() where email = ? and used_at is null").param(to).update() // 남은 코드도 끝
         val user = db.sql("""insert into app_user(email, display_name, agreed_at) values (?, ?, null)

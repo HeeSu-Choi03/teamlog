@@ -333,7 +333,7 @@ export default function TeamTab() {
           <div className="row"><dt>말·결정</dt><dd>팀 기록에 남아요</dd></div>
           <div className="row"><dt>맡던 할 일</dt><dd>담당자 없음으로</dd></div>
           <div className="row"><dt>그 사람 메시지 빼기</dt><dd>나간 뒤에도 본인이 가능</dd></div>
-          <div className="row"><dt>다시 들어오기</dt><dd>하루 뒤 요청, 승인 필요</dd></div>
+          <div className="row"><dt>다시 들어오기</dt><dd>하루 뒤부터 다시 요청할 수 있고, 승인이 필요해요</dd></div>
         </dl>
         {err && <p className="err" role="alert">{err}</p>}
         <div className="acts">

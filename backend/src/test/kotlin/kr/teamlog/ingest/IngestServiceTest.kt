@@ -270,7 +270,7 @@ class IngestServiceTest {
         val ch = "C${System.nanoTime().toString().takeLast(10)}"
         svc.connectChannel(team, minjae, "SLACK", ch)
         svc.connectChannel(team, minjae, "SLACK", ch) // 같은 팀에 다시는 그대로
-        assertEquals("다른 팀에 연결된 채널이에요", assertFailsWith<IllegalStateException> { svc.connectChannel(team2, other, "SLACK", ch) }.message)
+        assertEquals("다른 팀에 이미 연결된 채널이에요. 다른 채널을 골라 주세요", assertFailsWith<IllegalStateException> { svc.connectChannel(team2, other, "SLACK", ch) }.message)
         assertFailsWith<AccessDenied> { svc.connectChannel(team, harin, "SLACK", "C${System.nanoTime().toString().takeLast(10)}") }
         assertFailsWith<AccessDenied> { svc.disconnectChannel(team, harin, "SLACK", ch) }
         assertFailsWith<AccessDenied> { svc.channels(team, other) }
