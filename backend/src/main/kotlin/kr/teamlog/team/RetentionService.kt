@@ -48,11 +48,11 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
         members.requireOrganizer(teamId, organizerUserId)
         val cur = db.sql("select ends_on from team where id = ?").param(teamId).query(LocalDate::class.java).single()
         check(!cur.isBefore(today())) { "이미 끝난 팀이에요" }
-        setEndsOn(teamId, organizerUserId, today().minusDays(1))
+        setEndsOn(teamId, organizerUserId, today().minusDays(1), endNow = true)
     }
 
     @Transactional // R89: 잠금이 요청 끝까지 유지되게
-    fun setEndsOn(teamId: Long, organizerUserId: Long, endsOn: LocalDate) {
+    fun setEndsOn(teamId: Long, organizerUserId: Long, endsOn: LocalDate, endNow: Boolean = false) {
         db.lockTeam(teamId)
         members.requireOrganizer(teamId, organizerUserId)
         check(db.sql("select deletion_scheduled_at is null from team where id = ?").param(teamId).query(Boolean::class.java).single()) { "삭제가 예약된 팀이라 바꿀 수 없어요" } // R137
@@ -61,7 +61,10 @@ class RetentionService(private val db: JdbcClient, private val members: Membersh
         check(today().isBefore(rawPurgeDay(cur))) { "보관 기간이 지나 원문을 지운 팀이라 끝나는 날을 바꿀 수 없어요. 이어 가려면 새 팀을 만들어 주세요" }
         when {
             endsOn == cur -> return
-            endsOn.isBefore(cur) -> require(!rawPurgeDay(endsOn).isBefore(today().plusDays(7))) { "원문을 지우는 날이 7일 이상 남도록 정해 주세요" } // 어제로 당기기는 D9 '지금 끝내기'(정리 담당만)
+            endsOn.isBefore(cur) -> {
+                require(endNow || !endsOn.isBefore(today())) { "끝나는 날은 오늘이나 그 뒤로 정해 주세요. 바로 끝내려면 '팀 끝내기'를 써 주세요" } // CR#98: 화면 min과 같게
+                require(!rawPurgeDay(endsOn).isBefore(today().plusDays(7))) { "원문을 지우는 날이 7일 이상 남도록 정해 주세요" } // 어제로 당기기는 D9 '지금 끝내기'(정리 담당만)
+            }
             else -> {
                 check(!extended) { "끝나는 날은 한 번만 늘릴 수 있어요" }
                 require(!endsOn.isAfter(cur.plusDays(30))) { "끝나는 날은 최대 30일까지 늘릴 수 있어요" }

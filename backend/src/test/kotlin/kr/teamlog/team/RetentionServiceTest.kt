@@ -87,8 +87,9 @@ class RetentionServiceTest {
     fun `당기기는 7일 여유, 늘리기는 한 번 최대 30일, 지운 뒤엔 못 바꾸고 정리·올리기도 막힌다`() {
         val today = RetentionService.today()
         db.sql("update team set ends_on = ? where id = ?").params(today.plusDays(10), team).update()
-        assertFailsWith<IllegalArgumentException> { svc.setEndsOn(team, minjae, today.minusDays(30)) } // 원문이 하루 뒤 지워질 날짜
-        svc.setEndsOn(team, minjae, today.minusDays(24)) // 원문 지우는 날 = 오늘+7
+        assertFailsWith<IllegalArgumentException> { svc.setEndsOn(team, minjae, today.minusDays(1)) } // CR#98: 지난 날은 '팀 끝내기'로만
+        assertFailsWith<IllegalArgumentException> { svc.setEndsOn(team, minjae, today.minusDays(30), endNow = true) } // 원문이 하루 뒤 지워질 날짜
+        svc.setEndsOn(team, minjae, today.minusDays(24), endNow = true) // 원문 지우는 날 = 오늘+7
         assertFailsWith<IllegalArgumentException> { svc.setEndsOn(team, minjae, today.plusDays(7)) } // 30일 넘게 늘리기
         svc.setEndsOn(team, minjae, today)
         assertFailsWith<IllegalStateException> { svc.setEndsOn(team, minjae, today.plusDays(1)) } // 두 번째 늘리기
