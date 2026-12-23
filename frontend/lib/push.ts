@@ -8,6 +8,7 @@ const key = (b64: string) => Uint8Array.from(atob(b64.replace(/-/g, "+").replace
  *  브라우저 구독만 남았으면(등록 실패, 탈퇴 뒤 다시 가입 등) 다시 등록해 보고, 안 되면 꺼짐 */
 export async function pushOn(): Promise<boolean> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false
+  if (typeof Notification !== "undefined" && Notification.permission !== "granted") return false // R180: 기기에서 알림을 끄면 꺼짐으로 보이게(켜기 흐름의 안내를 탄다)
   const reg = await navigator.serviceWorker.getRegistration()
   const sub = await reg?.pushManager.getSubscription()
   if (!sub) return false

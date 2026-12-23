@@ -1,5 +1,6 @@
 "use client"
 import { useState } from "react"
+import Link from "next/link"
 import { addYears, api, day, kstToday, type Decision, type Member, type Todo } from "@/lib/api"
 
 type Filter = "open" | "recheck" | "none" | "done"
@@ -18,6 +19,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act, reload }: {
   const [busy, setBusy] = useState(false)
   const [prog, setProg] = useState(0) // R96: 많이 고르면 오래 걸려 몇 개째인지 보인다
   const [bulkErr, setBulkErr] = useState<string | null>(null)
+  const [doneMsg, setDoneMsg] = useState("")
   const today = kstToday()
 
   const live = (x: Todo) => !x.done
@@ -47,6 +49,8 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act, reload }: {
     setBusy(false)
     setSel(left) // 못 바꾼 일만 골라 둔 채로 남긴다
     if (left.size) { setBulkErr(`${picked.length}개 중 ${picked.length - left.size}개만 바꿨어요. ${why}`); return false }
+    // R182: 툴바가 사라져도 결과를 읽어 주고 포커스를 제목으로
+    setDoneMsg(`${picked.length}개를 바꿨어요`); requestAnimationFrame(() => document.querySelector<HTMLElement>("main h1")?.focus())
     return true
   }
   const head = (k: "owner" | "due", label: string) => (
@@ -60,6 +64,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act, reload }: {
 
   return <>
     <div className="chips mt" role="group" aria-label="할 일 거르기">{chip("open", "진행 중")}{chip("recheck", "다시 확인")}{chip("none", "담당자 없음")}{chip("done", "끝낸 일")}</div>
+    <p role="status" className="sr-only">{doneMsg}</p>
     {pickable && picked.length > 0 && (
       <div className="bulk mt" role="toolbar" aria-label={`${picked.length}개 골랐어요`} aria-busy={busy}>
         <span role="status">{busy ? `${picked.length}개 중 ${prog}개째 바꾸는 중` : `${picked.length}개 골랐어요`}</span>
@@ -91,7 +96,7 @@ export function TodoTable({ t, items, members, ds, me, org, ro, act, reload }: {
                 <td className={x.done ? "done-t" : undefined} style={{ overflowWrap: "anywhere" }}>{x.task}</td>
                 <td className={name(x) ? undefined : "sub"}>{name(x) || "담당자 없음"}</td>
                 <td>{x.due ? day(x.due) : <span className="sub">날짜 없음</span>}</td>
-                <td className="sub">{d?.topic ?? (x.decisionId == null ? "걸린 결정 없음" : "")}</td>
+                <td className="sub">{d ? <Link href={`/teams/${t}/d/${d.id}`}>{d.topic}</Link> : x.decisionId == null ? "걸린 결정 없음" : ""}</td>
                 <td>
                   {late > 0 && <span style={{ color: "var(--bad)" }}>{late}일 지남</span>}
                   {x.recheck && !x.done && <span className="tag warn">다시 확인</span>}

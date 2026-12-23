@@ -78,7 +78,7 @@ export default function Records() {
 
   async function pick(f: File | undefined) {
     if (!f) return
-    setFileName(f.name); setErr(null); setOkd("")
+    setFileName(f.name); setErr(null); setOkd(""); setText("") // R181: 앞 파일 내용이 새 파일 이름으로 올라가지 않게
     if (!/\.txt$/i.test(f.name)) { setStop({ code: "NOT_KAKAO" }); return }
     if (f.size > 10 * 1024 * 1024) { setStop({ code: "TOO_LARGE" }); return }
     if (f.size === 0) { setStop({ code: "EMPTY" }); return }
@@ -99,7 +99,7 @@ export default function Records() {
         : mode === "paste" ? await api<IngestResult>(`/teams/${t}/uploads/paste${q}`, { body: { text, date } })
         : await api<IngestResult>(`/teams/${t}/uploads/meeting${q}`, { body: { text, startedAt: `${start.slice(0, 16)}:00`, attendees: att, externals: split(ext) } })
       setJob(j => j?.status === "DONE" ? null : j) // 옛 정리 결과가 새 업로드에 붙지 않게
-      setResult(`새 메시지 ${r.added}개를 넣었어요` + (r.duplicate ? `, 이미 있던 ${r.duplicate}개는 건너뛰었어요` : "") + (r.excluded ? `, 빼기를 요청한 ${r.excluded}개는 넣지 않았어요` : ""))
+      setResult(`새 메시지 ${r.added}개를 넣었어요` + (r.duplicate ? `, 이미 있던 ${r.duplicate}개는 건너뛰었어요` : "") + (r.excluded ? `, 빼기를 요청한 ${r.excluded}개는 넣지 않았어요` : "") + (r.skippedLines ? `, 읽지 못한 줄 ${r.skippedLines}개는 빠졌어요` : "")) // R181
       setText(""); setFileName(""); setOkd(""); setStop(null); setTold(false); setAbroad(false) // 동의는 올리기마다
     } catch (x) {
       if (x instanceof ApiError && x.status === 422 && x.data?.code) setStop(x.data as Stop)
