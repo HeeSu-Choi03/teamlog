@@ -44,12 +44,12 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
   async function confirm(value: string) {
     if (acting) return
     setErr(null); setActing(true)
-    try { await api(`/teams/${t}/decisions/${d}/confirm`, { body: { value, expected: dec?.value } }); setEdit(null); toast("확인한 결정으로 바꿨어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if ((x as { status?: number }).status === 409) { load(); setEdit(null) } /* R165: 새 값을 보이게 시트를 닫는다 */ } finally { setActing(false) } // R91: 본 값과 지금 값이 다르면 서버가 409, 새 값을 다시 보여 준다
+    try { await api(`/teams/${t}/decisions/${d}/confirm`, { body: { value, expected: dec?.value } }); setEdit(null); toast("확인한 결정으로 바꿨어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if ([409, 403].includes((x as { status?: number }).status ?? 0)) { load(); onChange?.(); setEdit(null) } /* R165: 새 값을 보이게 시트를 닫는다 */ } finally { setActing(false) } // R91: 본 값과 지금 값이 다르면 서버가 409, 새 값을 다시 보여 준다
   }
   async function reopen() {
     if (acting) return
     setErr(null); setActing(true)
-    try { await api(`/teams/${t}/decisions/${d}/reopen`, { body: { expected: dec?.value } }); setEdit(null); toast("아직 안 정한 결정으로 돌렸어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if (x instanceof ApiError && x.status === 409) load() /* R165 */ } finally { setActing(false) }
+    try { await api(`/teams/${t}/decisions/${d}/reopen`, { body: { expected: dec?.value } }); setEdit(null); toast("아직 안 정한 결정으로 돌렸어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if (x instanceof ApiError && (x.status === 409 || x.status === 403)) { load(); onChange?.() } /* R184: 다른 사람이 먼저 바꾸거나 뺐으면 목록도 다시 */ /* R165 */ } finally { setActing(false) }
   }
   async function notDecision() {
     if (acting) return
@@ -57,12 +57,12 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
     try {
       await api(`/teams/${t}/decisions/${d}/dismiss`, { body: { expected: dec?.value } }); setEdit(null); toast("장부에서 뺐어요"); onChange?.()
       if (embedded) load(); else router.replace(`/teams/${t}`)
-    } catch (x) { setErr((x as Error).message); if (x instanceof ApiError && x.status === 409) load() } finally { setActing(false) }
+    } catch (x) { setErr((x as Error).message); if (x instanceof ApiError && (x.status === 409 || x.status === 403)) { load(); onChange?.() } /* R184: 다른 사람이 먼저 바꾸거나 뺐으면 목록도 다시 */ } finally { setActing(false) }
   }
   async function unconfirm() {
     if (acting || !window.confirm("확인을 풀까요?\n\n다음 정리부터 AI가 값을 바꿀 수 있고, 팀에 알림이 가요")) return // R165
     setErr(null); setActing(true)
-    try { await api(`/teams/${t}/decisions/${d}/unconfirm`, { body: { expected: dec?.value } }); toast("확인을 풀었어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if (x instanceof ApiError && x.status === 409) load() } finally { setActing(false) }
+    try { await api(`/teams/${t}/decisions/${d}/unconfirm`, { body: { expected: dec?.value } }); toast("확인을 풀었어요"); load(); onChange?.() } catch (x) { setErr((x as Error).message); if (x instanceof ApiError && (x.status === 409 || x.status === 403)) { load(); onChange?.() } /* R184: 다른 사람이 먼저 바꾸거나 뺐으면 목록도 다시 */ } finally { setActing(false) }
   }
   async function sendReport(e: React.FormEvent) {
     e.preventDefault(); if (busy) return
@@ -102,6 +102,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
       </>}
 
       {evBad && <LoadError what="근거 대화를" retry={() => setEvTry(n => n + 1)} />}
+      {!evBad && quotes.length === 0 && <p className="sub mt">남아 있는 근거 대화가 없어요. 보관 기간이 지나 지웠거나 말한 팀원이 나갔어요</p>}
       {quotes.length > 0 && <>
         <h2>근거 대화</h2>
         <ul className="plain">{quotes.map((q, i) => <li key={i} className="mt">

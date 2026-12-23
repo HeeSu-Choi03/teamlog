@@ -77,7 +77,7 @@ export default function TeamTab() {
     if (busy) return false
     setBusy(true); setErr(null)
     try { await fn(); if (done) toast(done); load(); setTimeout(() => { if (document.activeElement === document.body) head.current?.focus() }, 400); return true } // R114: 승인한 줄이 사라져도 포커스를 제목으로
-    catch (x) { setErr((x as Error).message); toast((x as Error).message); return false } finally { setBusy(false) } // 위 알림은 화면 위에 있어 내려와 있을 때도 보이게 토스트를 같이 둔다
+    catch (x) { setErr((x as Error).message); toast((x as Error).message); if (x instanceof ApiError && (x.status === 409 || x.status === 403)) load() /* R183: 그사이 처리된 줄이 남지 않게 */; return false } finally { setBusy(false) } // 위 알림은 화면 위에 있어 내려와 있을 때도 보이게 토스트를 같이 둔다
   }
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
