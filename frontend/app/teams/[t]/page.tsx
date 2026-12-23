@@ -83,7 +83,7 @@ export default function Ledger() {
   useEffect(() => {
     if (q1Id == null) return
     let live = true
-    api<Quote[]>(`/teams/${t}/decisions/${q1Id}/evidence`).then(x => { if (live) setQ1Ev({ id: q1Id, q: x.at(-1) ?? null }) }).catch(() => {})
+    api<Quote[]>(`/teams/${t}/decisions/${q1Id}/evidence`).then(x => { if (live) setQ1Ev({ id: q1Id, q: x[0] ?? null /* R184: 서버가 최신순으로 준다 */ }) }).catch(() => {})
     return () => { live = false }
   }, [t, q1Id])
   const ev1 = q1Ev && q1Ev.id === q1Id ? q1Ev.q : null

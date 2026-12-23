@@ -153,7 +153,7 @@ export default function TeamTab() {
                 <input id={`c${p.id}`} className="input" maxLength={50} list={`cl${p.id}`} value={names[p.id] ?? dflt(p)} onChange={e => setNames({ ...names, [p.id]: e.target.value })} aria-describedby={`ch${p.id}`} />
                 <datalist id={`cl${p.id}`}>{chat.filter(c => !c.linked).map(c => <option key={c.name} value={c.name} />)}</datalist>
                 <p className="help" id={`ch${p.id}`}>{chatErr ? "대화 속 이름을 불러오지 못했어요. 직접 적어 주세요" : chat.length === 0 ? "아직 올린 대화가 없어요" : hit ? `이 이름의 마지막 메시지 ${day(hit.lastAt)} ${hit.lastAt.slice(11, 16)}${hit.linked ? ", 이미 팀원에 이어진 이름이에요" : ""}` : "올린 대화에 없는 이름이에요"}{same > 0 ? `. 같은 이름의 다른 요청 ${same}개` : ""}</p></div>
-              {isEnded(team) && <p className="help">끝난 팀이라 승인할 수 없어요</p>}
+              {isLocked(team) && <p className="help">{isEnded(team) ? "끝난 팀이라" : "삭제가 예약된 팀이라"} 승인할 수 없어요</p>} {/* R183 */}
               {!org && !p.chatName && <p className="help">처음 들어오는 사람은 정리 담당이 승인해요</p>}
               <div className="acts">
                 <button className="btn primary sm" disabled={busy || !approver || isLocked(team) || (!org && !p.chatName)} onClick={() => act(() => api(`/teams/${t}/members/${p.id}/approve`, { body: { chatName: names[p.id] ?? dflt(p) } }), "승인했어요")}>승인</button>
@@ -192,7 +192,7 @@ export default function TeamTab() {
               <td><b>{m.chatName ?? m.writtenName}</b>{m.id === team?.memberId && " (나)"}</td><td>{m.writtenName}</td>
               <td>{m.role === "ORGANIZER" ? "정리 담당" : "팀원"}</td><td>{m.joinedOn ? day(m.joinedOn) : "—"}</td>
               {org && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{org && m.id !== team?.memberId && <> {/* R177: 삭제 예약 중에도 역할·내보내기는 된다(서버와 같게) */}
-                <button className="btn sm" disabled={busy} aria-label={`${m.chatName ?? m.writtenName} ${m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}`} onClick={() => (m.role === "ORGANIZER" || confirm(`${m.chatName ?? m.writtenName}님에게 정리 담당을 맡길까요?\n\n팀원 내보내기, 초대 링크 바꾸기, 팀 삭제도 할 수 있게 돼요`)) && act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>{" "}
+                <button className="btn sm" disabled={busy} aria-label={`${m.chatName ?? m.writtenName} ${m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}`} onClick={() => (m.role === "ORGANIZER" ? confirm(`${m.chatName ?? m.writtenName}님의 정리 담당을 풀까요?`) /* R183 */ : confirm(`${m.chatName ?? m.writtenName}님에게 정리 담당을 맡길까요?\n\n팀원 내보내기, 초대 링크 바꾸기, 팀 삭제도 할 수 있게 돼요`)) && act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>{" "}
                 <button className="btn sm danger" aria-label={`${m.chatName ?? m.writtenName} 팀에서 내보내기`} onClick={() => setOut(m)}>팀에서 내보내기</button></>}</td>}
             </tr>
           ))}</tbody>
@@ -205,7 +205,7 @@ export default function TeamTab() {
               <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{m.chatName ?? m.writtenName}</span>{m.role === "ORGANIZER" && <span className="tag">정리 담당</span>}</span>
             {org && m.id !== team?.memberId && (
               <span style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
-                <button className="btn sm" disabled={busy} aria-label={`${m.chatName ?? m.writtenName} ${m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}`} onClick={() => (m.role === "ORGANIZER" || confirm(`${m.chatName ?? m.writtenName}님에게 정리 담당을 맡길까요?\n\n팀원 내보내기, 초대 링크 바꾸기, 팀 삭제도 할 수 있게 돼요`)) && act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>
+                <button className="btn sm" disabled={busy} aria-label={`${m.chatName ?? m.writtenName} ${m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}`} onClick={() => (m.role === "ORGANIZER" ? confirm(`${m.chatName ?? m.writtenName}님의 정리 담당을 풀까요?`) /* R183 */ : confirm(`${m.chatName ?? m.writtenName}님에게 정리 담당을 맡길까요?\n\n팀원 내보내기, 초대 링크 바꾸기, 팀 삭제도 할 수 있게 돼요`)) && act(() => api(`/teams/${t}/members/${m.id}/role`, { method: "PUT", body: { organizer: m.role !== "ORGANIZER" } }), m.role === "ORGANIZER" ? "담당을 풀었어요" : "정리 담당을 맡겼어요")}>{m.role === "ORGANIZER" ? "담당 풀기" : "담당 맡기기"}</button>
                 <button className="btn sm danger" aria-label={`${m.chatName ?? m.writtenName} 팀에서 내보내기`} onClick={() => setOut(m)}>팀에서 내보내기</button>
               </span>
             )}
@@ -295,7 +295,7 @@ export default function TeamTab() {
       {sec === "me" && <>
       <div className="list">
         <Link className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} href={`/me/opt-out?t=${t}`}>내 메시지 빼기</Link>
-        <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => (org && members.length > 1 && members.filter(m => m.role === "ORGANIZER").length === 1 ? void setErr("나가기 전에 다른 팀원에게 정리 담당을 맡겨 주세요") /* R150·R177: 서버가 거절할 걸 미리 */ : true) && confirm("팀에서 나갈까요?\n\n내 메시지와 정리된 결정은 팀에 남아요. 메시지는 나간 뒤에도 뺄 수 있지만, 다른 팀원이 같은 대화 속 이름을 쓰면 정리 담당에게 부탁해야 해요.\n맡은 할 일은 담당자 없음이 되고, 다시 들어오려면 초대 링크로 요청해요") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); forgetLedger() /* R144: 나간 팀의 저장본을 남기지 않는다 */; router.replace("/start") })}>팀 나가기</button>
+        <button className="opt" style={{ padding: "0 16px", color: "var(--bad)" }} onClick={() => (org && members.length > 1 && members.filter(m => m.role === "ORGANIZER").length === 1 ? void (setErr("나가기 전에 다른 팀원에게 정리 담당을 맡겨 주세요"), toast("나가기 전에 다른 팀원에게 정리 담당을 맡겨 주세요")) /* R150·R177: 서버가 거절할 걸 미리 */ : true) && confirm("팀에서 나갈까요?\n\n내 메시지와 정리된 결정은 팀에 남아요. 메시지는 나간 뒤에도 뺄 수 있지만, 다른 팀원이 같은 대화 속 이름을 쓰면 정리 담당에게 부탁해야 해요.\n맡은 할 일은 담당자 없음이 되고, 다시 들어오려면 초대 링크로 요청해요") && act(async () => { await api(`/teams/${t}/leave`, { method: "POST" }); forgetLedger() /* R144: 나간 팀의 저장본을 남기지 않는다 */; router.replace("/start") })}>팀 나가기</button>
         <button className="opt" style={{ padding: "0 16px" }} onClick={() => disablePush().catch(() => {}).then(() => api("/auth/logout", { method: "POST" })).then(() => router.replace("/login"), () => alert("로그아웃하지 못했어요. 연결을 확인하고 다시 해 주세요"))}><Icon n="out" />로그아웃</button>
       </div>
       </>}
