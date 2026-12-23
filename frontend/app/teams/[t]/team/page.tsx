@@ -320,7 +320,7 @@ export default function TeamTab() {
           <div className="list">
             {!isEnded(team) && <button className="row go" disabled={busy}
               onClick={() => confirm(`팀을 지금 끝낼까요? 읽기만 할 수 있게 되고, 원문·인용문은 ${y(addDays(kstToday(), 30))}에 지워져요. ${team.extended ? "이미 끝나는 날을 한 번 늘린 팀이라 다시 열 수 없어요" : "끝난 뒤 한 번 끝나는 날을 늘려 다시 열 수 있어요"}`) &&
-                act(async () => { await api(`/teams/${t}/end`, { method: "POST" }); window.location.reload() })}>
+                act(async () => { await api(`/teams/${t}/end`, { method: "POST" }); refreshTeam?.() }, "팀을 끝냈어요. 이제 읽기 전용이에요") /* R183: 새로고침 대신 팀 정보만 다시 */}>
               <span>팀 끝내기<span className="sub" style={{ display: "block", margin: 0 }}>읽기 전용으로 바꿔요</span></span><Icon n="chev" /></button>}
             <button className="row go" onClick={() => { setTyped(""); setErr(null); setDel(true) }}>
               <span style={{ color: "var(--bad)" }}>팀 삭제<span className="sub" style={{ display: "block", margin: 0, color: "var(--bad)" }}>7일 뒤 모든 기록을 지워요</span></span><Icon n="chev" /></button>
