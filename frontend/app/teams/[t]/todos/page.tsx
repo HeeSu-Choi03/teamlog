@@ -94,6 +94,10 @@ export default function Todos() {
             {late && <span className="tag warn" style={{ marginLeft: 6 }}>마감 지남</span>}
             {x.recheck && !x.done && !reason && <span className="tag warn" style={{ marginLeft: 6 }}>다시 확인</span>}</div>
           {reason && x.recheck && <div className="tag warn mt" style={{ whiteSpace: "normal", borderRadius: 8, padding: "4px 8px" }}>{why(x)}</div>}
+          {(org || own) && !ro && !x.done && ( // R182: 좁은 화면에서도 마감을 바꿀 수 있게(서버는 정리 담당·맡은 사람만 허용)
+            <input type="date" className="input mt" key={x.due ?? ""} defaultValue={x.due ?? ""} disabled={busy} style={{ minHeight: 44, width: "auto", maxWidth: "100%" }} aria-label={`${x.task} 마감 날짜`}
+              onChange={e => { const v = e.target.value; if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return; act(() => api(`/teams/${t}/todos/${x.id}/due`, { method: "PUT", body: { due: v || null } }), v ? `마감을 ${day(v)}로 바꿨어요` : "마감을 지웠어요") }} />
+          )}
           {org && !x.done && !mine && (
             <select className="input mt" disabled={ro} style={{ minHeight: 44, width: "auto", maxWidth: "100%" }} aria-label={`${x.task} 담당 지정`} value={x.ownerId ?? ""}
               onChange={e => { const id = e.target.value ? Number(e.target.value) : null; const who = members.find(m => m.id === id); act(() => api(`/teams/${t}/todos/${x.id}/owner`, { method: "PUT", body: { memberId: id } }), who ? `${who.chatName ?? who.writtenName}님 담당으로 옮겼어요` : "담당자 없음으로 옮겼어요") }}>
