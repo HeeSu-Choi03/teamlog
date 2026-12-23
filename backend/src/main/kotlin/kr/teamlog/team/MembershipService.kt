@@ -88,6 +88,17 @@ class MembershipService(private val db: JdbcClient, private val tx: org.springfr
             .query(Long::class.java).list().forEach { db.sql("delete from notice where member_id = ? and kind = 'JOIN_REQUEST'").param(it).update() }
     }
 
+    /** D1 팀 정보: 이름 바꾸기(정리 담당, 끝난 팀은 읽기 전용) */
+    @Transactional
+    fun rename(teamId: Long, userId: Long, name: String) {
+        db.lockTeam(teamId)
+        requireOrganizer(teamId, userId)
+        db.requireOpen(teamId)
+        val n = name.trim()
+        require(n.length in 1..50) { "팀 이름은 1~50자로 써 주세요" }
+        db.sql("update team set name = ? where id = ?").params(n, teamId).update()
+    }
+
     /** 정리 담당이 링크를 새로 만든다(A12b): 옛 링크로는 더 요청할 수 없다 */
     @Transactional
     fun resetInvite(teamId: Long, userId: Long): String {

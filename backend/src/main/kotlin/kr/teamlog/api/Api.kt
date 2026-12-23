@@ -140,6 +140,7 @@ data class Join(val writtenName: String)
 data class Approve(val chatName: String)
 data class Role(val organizer: Boolean)
 data class EndsOn(val endsOn: LocalDate)
+data class TeamName(val name: String)
 data class Paste(val text: String, val date: LocalDate)
 data class MeetingUpload(val text: String, val startedAt: LocalDateTime, val attendees: List<String> = emptyList(), val externals: List<String> = emptyList())
 data class Confirm(val value: String, val expected: String? = null)
@@ -171,6 +172,8 @@ class TeamApi(private val members: MembershipService, private val retention: Ret
     @DeleteMapping("/{t}/deletion") fun cancel(me: Me, @PathVariable t: Long) = members.cancelDeletion(t, me.userId)
     /** A6: 정리 담당이 단톡 고지 메시지를 복사했다. 처음 한 번만 기록(대화 올리기는 6시간 뒤부터) */
     @PostMapping("/{t}/noticed") fun noticed(me: Me, @PathVariable t: Long) = members.noticed(t, me.userId)
+    /** D1 팀 정보: 정리 담당이 팀 이름을 바꾼다 */
+    @PutMapping("/{t}/name") fun rename(me: Me, @PathVariable t: Long, @RequestBody b: TeamName) = members.rename(t, me.userId, b.name)
     @PutMapping("/{t}/ends-on") fun endsOn(me: Me, @PathVariable t: Long, @RequestBody b: EndsOn) = retention.setEndsOn(t, me.userId, b.endsOn)
     // 지금 끝내기: 어제를 서버(KST) 날짜로 정한다(기기 시계가 틀려도 보관 기간이 맞게)
     @PostMapping("/{t}/end") fun end(me: Me, @PathVariable t: Long) = retention.setEndsOn(t, me.userId, RetentionService.today().minusDays(1))

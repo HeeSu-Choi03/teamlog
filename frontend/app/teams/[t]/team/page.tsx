@@ -11,7 +11,7 @@ import { Sheet } from "@/components/Sheet"
 import { LoadError } from "@/components/LoadError"
 
 type Channel = { kind: string; channel: string }
-const TITLE: Record<string, string> = { members: "멤버", reports: "들어온 신고", invite: "초대 링크", import: "대화 가져오기", data: "팀 데이터", me: "내 정보" }
+const TITLE: Record<string, string> = { info: "팀 정보", members: "멤버", reports: "들어온 신고", invite: "초대 링크", import: "대화 가져오기", data: "팀 데이터", me: "내 정보" }
 
 /** D1 팀 탭 + D2 멤버·승인 + D3 내보내기 확인 + D4 초대 링크 + D11 대화 가져오기 연결 + D6 팀 데이터 + D7 삭제 예약 + P5 내 메시지 빼기 */
 export default function TeamTab() {
@@ -24,7 +24,7 @@ export default function TeamTab() {
   const live = org && !isEnded(team) // 끝난 팀은 읽기 전용: 바꾸는 버튼을 숨긴다(나가기·내 메시지 빼기는 남김)
   const raw = useSearchParams().get("s") // D1: 없으면 메뉴, 있으면 그 하위 화면
   const wide = useMedia("(min-width:1024px)") // W7: 넓은 화면은 왼쪽 메뉴 + 오른쪽 하위 화면(기본 멤버)
-  const sec = (raw && raw in TITLE && (org || !["invite", "reports"].includes(raw)) ? raw : null) ?? (wide ? "members" : null)
+  const sec = (raw && raw in TITLE && (org || !["invite", "reports", "info"].includes(raw)) ? raw : null) ?? (wide ? "members" : null)
   const head = useRef<HTMLHeadingElement>(null)
   useEffect(() => { if (raw && sec && !wide) head.current?.focus() }, [raw, sec, wide]) // 넓은 화면은 메뉴에 포커스를 둔다 // 하위 화면으로 가면 제목에서 읽기 시작
   const [members, setMembers] = useState<Member[]>([])
@@ -82,7 +82,7 @@ export default function TeamTab() {
   return (
     <main className={"body" + (wide ? " setgrid" : "")}>
       {wide && <nav className="subnav" aria-label="팀 설정">
-        {Object.entries(TITLE).filter(([k]) => (org || !["invite", "reports"].includes(k)) && (k !== "reports" || reports.length > 0 || sec === "reports"))
+        {Object.entries(TITLE).filter(([k]) => (org || !["invite", "reports", "info"].includes(k)) && (k !== "reports" || reports.length > 0 || sec === "reports"))
           .map(([k, v]) => <Link key={k} href={`?s=${k}`} aria-current={sec === k ? "page" : undefined}>{v}
             {k === "members" && org && pending.length > 0 && <span className="meta">승인 대기 {pending.length}</span>}
             {k === "reports" && !failed && <span className="meta">{reports.length}건</span>}</Link>)}
@@ -104,6 +104,7 @@ export default function TeamTab() {
 
       {!sec && <>
         <div className="list mt">
+          {org && <Link className="row go" href="?s=info"><span style={{ minWidth: 0 }}>팀 정보<span className="sub" style={{ display: "block", margin: 0, overflowWrap: "anywhere" }}>{team?.name}, {team && day(team.endsOn)}까지</span></span><Icon n="chev" /></Link>}
           <Link className="row go" href="?s=members"><span>멤버</span><span className="meta">{failed ? "" : `${members.length}명`}{!failed && org && pending.length > 0 && `, 승인 대기 ${pending.length}`}</span><Icon n="chev" /></Link>
           {org && reports.length > 0 && <Link className="row go" href="?s=reports"><span>들어온 신고</span><span className="meta">{reports.length}건</span><Icon n="chev" /></Link>}
           {org && <Link className="row go" href="?s=invite"><span>초대 링크</span><Icon n="chev" /></Link>}
@@ -181,6 +182,7 @@ export default function TeamTab() {
 
       </>}
 
+      {sec === "info" && org && team && <TeamInfo key={team.id} />}
       {sec === "invite" && org && <>
         <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
           <button className="btn sm" onClick={() => navigator.clipboard.writeText(link).then(() => toast("링크를 복사했어요"))}><Icon n="copy" />복사</button></div>
@@ -310,5 +312,38 @@ export default function TeamTab() {
       {view}
       </div>
     </main>
+  )
+}
+
+/** D1·W7 팀 정보: 이름과 끝나는 날(늘리기는 한 번 30일까지, 당기기는 팀 데이터의 끝내기로) */
+function TeamInfo() {
+  const team = useTeam()!
+  const refreshTeam = useContext(TeamRefresh)
+  const { toast, view } = useToast()
+  const [name, setName] = useState(team.name)
+  const [ends, setEnds] = useState(team.endsOn)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const ro = isEnded(team)
+  const max = team.extended ? team.endsOn : addDays(team.endsOn, 30)
+  const changed = name.trim() !== team.name || ends !== team.endsOn
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); if (busy) return
+    setBusy(true); setErr(null)
+    try {
+      if (name.trim() !== team.name) await api(`/teams/${team.id}/name`, { method: "PUT", body: { name: name.trim() } })
+      if (ends !== team.endsOn) await api(`/teams/${team.id}/ends-on`, { method: "PUT", body: { endsOn: ends } })
+      toast("팀 정보를 바꿨어요"); refreshTeam()
+    } catch (x) { setErr((x as Error).message); refreshTeam() } finally { setBusy(false) }
+  }
+  return (
+    <form onSubmit={save}>
+      <div className="field"><label htmlFor="tn">팀 이름</label><input id="tn" className="input" required maxLength={50} disabled={ro} value={name} onChange={e => setName(e.target.value)} /></div>
+      <div className="field"><label htmlFor="te">팀이 끝나는 날</label><input id="te" className="input" type="date" required disabled={ro} min={kstToday()} max={max} value={ends} onChange={e => setEnds(e.target.value)} />
+        <p className="help">{team.extended ? "끝나는 날은 이미 한 번 늘렸어요. 앞당길 수는 있어요" : "한 번, 30일까지 늘릴 수 있어요"}. 원문은 끝난 다음 날부터 30일 뒤 지워요</p></div>
+      {err && <p className="err" role="alert">{err}</p>}
+      {!ro && <button className="btn primary block mt2" disabled={busy || !changed || !name.trim()}>{busy ? "저장하는 중" : "저장"}</button>}
+      {view}
+    </form>
   )
 }
