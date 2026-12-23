@@ -21,9 +21,10 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
   const [report, setReport] = useState(false)
   const [todos, setTodos] = useState<Todo[]>([])
   const [quotes, setQuotes] = useState<Quote[]>([])
+  const [evOk, setEvOk] = useState(false)
   const [evBad, setEvBad] = useState(false) // 근거를 못 받은 것과 근거가 가려진 것을 구분
   const [evTry, setEvTry] = useState(0)
-  useEffect(() => { api<Quote[]>(`/teams/${t}/decisions/${d}/evidence`).then(q => { setQuotes(q); setEvBad(false) }).catch(() => setEvBad(true)) }, [t, d, evTry])
+  useEffect(() => { setEvOk(false); api<Quote[]>(`/teams/${t}/decisions/${d}/evidence`).then(q => { setQuotes(q); setEvBad(false); setEvOk(true) }).catch(() => setEvBad(true)) }, [t, d, evTry]) // eslint-disable-line react-hooks/set-state-in-effect
   useEffect(() => { api<Todo[]>(`/teams/${t}/board?mine=false`).then(xs => setTodos(xs.filter(x => String(x.decisionId) === d))).catch(() => {}) }, [t, d])
   const [kind, setKind] = useState<"WRONG" | "PRIVACY">("WRONG")
   const [note, setNote] = useState("")
@@ -102,7 +103,7 @@ export function DecisionDetail({ t, d, embedded = false, onChange, startFix = fa
       </>}
 
       {evBad && <LoadError what="근거 대화를" retry={() => setEvTry(n => n + 1)} />}
-      {!evBad && quotes.length === 0 && <p className="sub mt">남아 있는 근거 대화가 없어요. 보관 기간이 지나 지웠거나 말한 팀원이 나갔어요</p>}
+      {evOk && quotes.length === 0 && <p className="sub mt">남아 있는 근거 대화가 없어요. 보관 기간이 지나 지웠거나 말한 팀원이 나갔어요</p>}
       {quotes.length > 0 && <>
         <h2>근거 대화</h2>
         <ul className="plain">{quotes.map((q, i) => <li key={i} className="mt">
