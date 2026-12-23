@@ -46,7 +46,7 @@ function Login() {
     try { await api("/auth/email/start", { body: { email } }); const t = Date.now(); sessionStorage.setItem("loginCode", JSON.stringify({ email, t })); setResent(sent); setSentAt(t); setNow(t); setSent(true); setCode(""); requestAnimationFrame(() => document.getElementById("code")?.focus()) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   async function verify(e: React.FormEvent) {
-    e.preventDefault(); if (expired) return; setBusy(true); setErr(null)
+    e.preventDefault(); if (expired || Date.now() >= sentAt + 600_000) { setNow(Date.now()); return } /* CR#97: 타이머가 아직 안 돌았어도 누른 때 기준으로 */ setBusy(true); setErr(null)
     try { await api("/auth/email/verify", { body: { email, code } }); sessionStorage.removeItem("next"); sessionStorage.removeItem("loginCode"); forgetLedger(); router.replace(nextPath()) } catch (x) { setErr((x as Error).message); setBusy(false) } // R91: 이동하는 동안 확인을 다시 열지 않는다
   }
 
