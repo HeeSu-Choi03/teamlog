@@ -217,8 +217,9 @@ export default function TeamTab() {
 
       {sec === "info" && org && team && <TeamInfo key={team.id} />}
       {sec === "invite" && org && <>
-        <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
-          <button className="btn sm" onClick={() => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast("초대 링크를 복사했어요"), () => toast("복사하지 못했어요. 초대 링크를 길게 눌러 복사해 주세요"))}><Icon n="copy" />복사</button></div>
+        {isLocked(team) && <p className="help">{isEnded(team) ? "끝난 팀이라" : "삭제가 예약된 팀이라"} 초대 링크로 새로 들어올 수 없어요</p>} {/* R183 */}
+        {!isLocked(team) && <div className="quote" style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ flex: 1, overflowWrap: "anywhere", fontSize: 15 }}>{link}</span>
+          <button className="btn sm" onClick={() => Promise.resolve().then(() => navigator.clipboard.writeText(link)).then(() => toast("초대 링크를 복사했어요"), () => toast("복사하지 못했어요. 초대 링크를 길게 눌러 복사해 주세요"))}><Icon n="copy" />복사</button></div>}
         {open && <Link className="row go list mt" href={`/teams/${t}/notice`}><span>단톡방에 알릴 메시지</span><Icon n="chev" /></Link>}
         <fieldset className="field mt2"><legend>누가 승인할 수 있나요</legend>
           <div className="list">
